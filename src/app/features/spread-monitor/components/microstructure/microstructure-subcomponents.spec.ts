@@ -119,6 +119,34 @@ describe('Microstructure Modular Subcomponents (S1, S3)', () => {
     newRow?.dispatchEvent(new FocusEvent('focusout'));
     fixture.detectChanges();
     expect(hoverSpy).toHaveBeenLastCalledWith(null);
+
+    // Regression: What-If dock lives AFTER .dom-bids (outside .spread-bridge) so hovering Bid rows never shifts layout
+    fixture.componentRef.setInput('buyOffers', [
+      makeEnriched({ advNo: 'B_REAL', side: 'BUY', price: 860 }),
+    ]);
+    fixture.componentRef.setInput('whatIfPreview', {
+      side: 'BUY',
+      price: 860,
+      estimatedUsdt: 232.5,
+      merchantName: 'Merchant_B_REAL',
+      deltaVsBreakEvenVes: null,
+      estimatedSpreadPct: 0.93,
+      source: 'DOM_ROW_WHAT_IF',
+    });
+    fixture.detectChanges();
+
+    const bridge = el.querySelector('.spread-bridge');
+    const bidStack = el.querySelector('.dom-bids');
+    const whatIfDock = el.querySelector('.whatif-dock');
+    const whatIfStrip = el.querySelector('[data-testid="whatif-preview-strip"]');
+    expect(bridge?.contains(whatIfStrip)).toBe(false);
+    expect(whatIfDock?.contains(whatIfStrip)).toBe(true);
+    expect(
+      Boolean(bidStack && whatIfDock && (bidStack.compareDocumentPosition(whatIfDock) & Node.DOCUMENT_POSITION_FOLLOWING)),
+    ).toBe(true);
+    expect(bidStack?.textContent).toContain('Merchant_B_REAL');
+    expect(bidStack?.textContent).toContain('98%');
+    expect(bidStack?.textContent).toContain('200 ord.');
   });
 
   it('MicrostructureQuantAdvisorComponent supports keyboard tab navigation and highlights weakest SQS factor', () => {

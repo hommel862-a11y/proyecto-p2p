@@ -17,9 +17,9 @@
     </div>
   } @else {
     <!-- SELL / ASK STACK -->
-    <div class="dom-side-label">
+    <div class="dom-side-label side-sell">
       <span>VENTA (ASK · Tú vendes / Competencia)</span>
-      <span class="num-tabular">Acum. USDT</span>
+      <span class="num-tabular">Precio · Acum. USDT</span>
     </div>
 
     <div class="dom-stack dom-asks" role="list" aria-label="Ofertas de venta">
@@ -49,8 +49,8 @@
         >
           <span class="depth-fill depth-sell" [style.transform]="'scaleX(' + row.depthScaleX + ')'" aria-hidden="true"></span>
 
-          <div class="row-main">
-            <div class="row-top-line">
+          <div class="row-top-header">
+            <div class="merchant-cluster">
               <span class="side-pill sell">Ask</span>
               <span class="merchant-name" [title]="row.item.offer.merchantName">{{ row.item.offer.merchantName }}</span>
 
@@ -75,9 +75,20 @@
               }
             </div>
 
+            <span class="row-price sell num-tabular">{{ row.item.offer.price | number: '1.2-2' }} Bs</span>
+          </div>
+
+          <div class="row-bottom-footer">
             <div class="row-sub-line num-tabular">
-              <span>{{ row.item.estimatedUsdt | number: '1.0-0' }} USDT</span>
-              <span>· Acum {{ row.cumulativeUsdt | number: '1.0-0' }}</span>
+              <span class="vol-pill">{{ row.item.estimatedUsdt | number: '1.0-0' }} USDT</span>
+              <span class="meta-sep">·</span>
+              <span>Acum {{ row.cumulativeUsdt | number: '1.0-0' }}</span>
+              @if (row.item.offer.orderCount > 0) {
+                <span class="meta-sep">·</span>
+                <span class="merchant-stats">
+                  {{ row.item.offer.finishRatePct | number: '1.0-1' }}% ({{ row.item.offer.orderCount }} ord.)
+                </span>
+              }
               @if (row.item.flashDirection === 'up') {
                 <span class="tick-chip up">+{{ row.item.deltaPrice | number: '1.2-2' }}</span>
               } @else if (row.item.flashDirection === 'down') {
@@ -86,41 +97,40 @@
                 <span class="tick-chip new">NEW</span>
               }
             </div>
-          </div>
 
-          <div class="row-right">
-            <span class="row-price num-tabular">{{ row.item.offer.price | number: '1.2-2' }} Bs</span>
-            <button
-              type="button"
-              class="btn-fix-row"
-              data-testid="btn-fix-row"
-              [disabled]="executionLocked()"
-              [attr.aria-disabled]="executionLocked()"
-              [attr.aria-label]="'Fijar precio ' + (row.item.offer.price | number: '1.2-2') + ' Bs de ' + row.item.offer.merchantName"
-              (click)="onFixRow(row)"
-            >
-              Fijar
-            </button>
-            <button
-              type="button"
-              class="btn-fix-row"
-              title="Ir directo al anuncio en Binance P2P"
-              [attr.aria-label]="'Tomar anuncio ' + (row.item.offer.price | number: '1.2-2') + ' Bs de ' + row.item.offer.merchantName"
-              (click)="onTakeRow($event, row, false)"
-            >
-              ⚡
-            </button>
-            @if (hasAdvertiserId(row)) {
+            <div class="row-actions">
               <button
                 type="button"
                 class="btn-fix-row"
-                title="Ver perfil del anunciante en Binance"
-                [attr.aria-label]="'Perfil de ' + row.item.offer.merchantName"
-                (click)="onTakeRow($event, row, true)"
+                data-testid="btn-fix-row"
+                [disabled]="executionLocked()"
+                [attr.aria-disabled]="executionLocked()"
+                [attr.aria-label]="'Fijar precio ' + (row.item.offer.price | number: '1.2-2') + ' Bs de ' + row.item.offer.merchantName"
+                (click)="onFixRow(row)"
               >
-                👤
+                Fijar
               </button>
-            }
+              <button
+                type="button"
+                class="btn-fix-row btn-icon"
+                title="Ir directo al anuncio en Binance P2P"
+                [attr.aria-label]="'Tomar anuncio ' + (row.item.offer.price | number: '1.2-2') + ' Bs de ' + row.item.offer.merchantName"
+                (click)="onTakeRow($event, row, false)"
+              >
+                ⚡
+              </button>
+              @if (hasAdvertiserId(row)) {
+                <button
+                  type="button"
+                  class="btn-fix-row btn-icon"
+                  title="Ver perfil del anunciante en Binance"
+                  [attr.aria-label]="'Perfil de ' + row.item.offer.merchantName"
+                  (click)="onTakeRow($event, row, true)"
+                >
+                  👤
+                </button>
+              }
+            </div>
           </div>
         </div>
       }
@@ -133,7 +143,7 @@
       }
     </div>
 
-    <!-- CENTRAL SPREAD BRIDGE (Functional Liquid Glass) -->
+    <!-- CENTRAL SPREAD BRIDGE (Fixed Height — Zero Layout Shift on Row Hover) -->
     <div class="spread-bridge functional-glass" [class.is-trap]="trap()?.isTrap">
       <div class="bridge-primary-row num-tabular">
         @if (trap(); as t) {
@@ -156,28 +166,12 @@
           <span>{{ trap()!.message }}</span>
         </div>
       }
-
-      @if (whatIfPreview(); as preview) {
-        <div class="whatif-strip num-tabular" data-testid="whatif-preview-strip">
-          <span>What-If · {{ preview.merchantName }}:</span>
-          <strong>{{ preview.price | number: '1.2-2' }} Bs</strong>
-          <span>({{ preview.estimatedUsdt | number: '1.0-0' }} USDT)</span>
-          @if (preview.deltaVsBreakEvenVes !== null) {
-            <span [class.negative]="preview.deltaVsBreakEvenVes < 0">
-              vs FIFO: {{ preview.deltaVsBreakEvenVes >= 0 ? '+' : '' }}{{ preview.deltaVsBreakEvenVes | number: '1.2-2' }} Bs
-            </span>
-          }
-          @if (preview.estimatedSpreadPct !== null) {
-            <span>· Est. Spread {{ preview.estimatedSpreadPct | number: '1.2-2' }}%</span>
-          }
-        </div>
-      }
     </div>
 
     <!-- BUY / BID STACK -->
-    <div class="dom-side-label">
+    <div class="dom-side-label side-buy">
       <span>COMPRA (BID · Tú compras / Demanda)</span>
-      <span class="num-tabular">Acum. USDT</span>
+      <span class="num-tabular">Precio · Acum. USDT</span>
     </div>
 
     <div class="dom-stack dom-bids" role="list" aria-label="Ofertas de compra">
@@ -199,8 +193,8 @@
         >
           <span class="depth-fill depth-buy" [style.transform]="'scaleX(' + row.depthScaleX + ')'" aria-hidden="true"></span>
 
-          <div class="row-main">
-            <div class="row-top-line">
+          <div class="row-top-header">
+            <div class="merchant-cluster">
               <span class="side-pill buy">Bid</span>
               <span class="merchant-name" [title]="row.item.offer.merchantName">{{ row.item.offer.merchantName }}</span>
 
@@ -221,9 +215,20 @@
               }
             </div>
 
+            <span class="row-price buy num-tabular">{{ row.item.offer.price | number: '1.2-2' }} Bs</span>
+          </div>
+
+          <div class="row-bottom-footer">
             <div class="row-sub-line num-tabular">
-              <span>{{ row.item.estimatedUsdt | number: '1.0-0' }} USDT</span>
-              <span>· Acum {{ row.cumulativeUsdt | number: '1.0-0' }}</span>
+              <span class="vol-pill">{{ row.item.estimatedUsdt | number: '1.0-0' }} USDT</span>
+              <span class="meta-sep">·</span>
+              <span>Acum {{ row.cumulativeUsdt | number: '1.0-0' }}</span>
+              @if (row.item.offer.orderCount > 0) {
+                <span class="meta-sep">·</span>
+                <span class="merchant-stats">
+                  {{ row.item.offer.finishRatePct | number: '1.0-1' }}% ({{ row.item.offer.orderCount }} ord.)
+                </span>
+              }
               @if (row.item.flashDirection === 'up') {
                 <span class="tick-chip up">+{{ row.item.deltaPrice | number: '1.2-2' }}</span>
               } @else if (row.item.flashDirection === 'down') {
@@ -232,43 +237,65 @@
                 <span class="tick-chip new">NEW</span>
               }
             </div>
-          </div>
 
-          <div class="row-right">
-            <span class="row-price num-tabular">{{ row.item.offer.price | number: '1.2-2' }} Bs</span>
-            <button
-              type="button"
-              class="btn-fix-row"
-              data-testid="btn-fix-row"
-              [disabled]="executionLocked()"
-              [attr.aria-disabled]="executionLocked()"
-              [attr.aria-label]="'Fijar precio ' + (row.item.offer.price | number: '1.2-2') + ' Bs de ' + row.item.offer.merchantName"
-              (click)="onFixRow(row)"
-            >
-              Fijar
-            </button>
-            <button
-              type="button"
-              class="btn-fix-row"
-              title="Ir directo al anuncio en Binance P2P"
-              [attr.aria-label]="'Tomar anuncio ' + (row.item.offer.price | number: '1.2-2') + ' Bs de ' + row.item.offer.merchantName"
-              (click)="onTakeRow($event, row, false)"
-            >
-              ⚡
-            </button>
-            @if (hasAdvertiserId(row)) {
+            <div class="row-actions">
               <button
                 type="button"
                 class="btn-fix-row"
-                title="Ver perfil del anunciante en Binance"
-                [attr.aria-label]="'Perfil de ' + row.item.offer.merchantName"
-                (click)="onTakeRow($event, row, true)"
+                data-testid="btn-fix-row"
+                [disabled]="executionLocked()"
+                [attr.aria-disabled]="executionLocked()"
+                [attr.aria-label]="'Fijar precio ' + (row.item.offer.price | number: '1.2-2') + ' Bs de ' + row.item.offer.merchantName"
+                (click)="onFixRow(row)"
               >
-                👤
+                Fijar
               </button>
-            }
+              <button
+                type="button"
+                class="btn-fix-row btn-icon"
+                title="Ir directo al anuncio en Binance P2P"
+                [attr.aria-label]="'Tomar anuncio ' + (row.item.offer.price | number: '1.2-2') + ' Bs de ' + row.item.offer.merchantName"
+                (click)="onTakeRow($event, row, false)"
+              >
+                ⚡
+              </button>
+              @if (hasAdvertiserId(row)) {
+                <button
+                  type="button"
+                  class="btn-fix-row btn-icon"
+                  title="Ver perfil del anunciante en Binance"
+                  [attr.aria-label]="'Perfil de ' + row.item.offer.merchantName"
+                  (click)="onTakeRow($event, row, true)"
+                >
+                  👤
+                </button>
+              }
+            </div>
           </div>
         </div>
+      }
+    </div>
+
+    <!-- FIXED BOTTOM WHAT-IF DOCK (Placed below both books so hovering Bid rows NEVER shifts layout) -->
+    <div class="whatif-dock num-tabular" [class.has-preview]="!!whatIfPreview()">
+      @if (whatIfPreview(); as preview) {
+        <div class="whatif-strip" data-testid="whatif-preview-strip">
+          <span class="whatif-label">What-If · {{ preview.merchantName }}:</span>
+          <strong>{{ preview.price | number: '1.2-2' }} Bs</strong>
+          <span>({{ preview.estimatedUsdt | number: '1.0-0' }} USDT)</span>
+          @if (preview.deltaVsBreakEvenVes !== null) {
+            <span [class.negative]="preview.deltaVsBreakEvenVes < 0">
+              vs FIFO: {{ preview.deltaVsBreakEvenVes >= 0 ? '+' : '' }}{{ preview.deltaVsBreakEvenVes | number: '1.2-2' }} Bs
+            </span>
+          }
+          @if (preview.estimatedSpreadPct !== null) {
+            <span>· Est. Spread {{ preview.estimatedSpreadPct | number: '1.2-2' }}%</span>
+          }
+        </div>
+      } @else {
+        <span class="whatif-placeholder">
+          Pasa el cursor sobre cualquier nivel para ver simulación What-If vs FIFO y spread estimado.
+        </span>
       }
     </div>
   }

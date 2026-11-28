@@ -13,7 +13,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px;
+  padding: 16px;
   min-width: 0;
   border-radius: var(--radius);
   background: var(--panel);
@@ -40,20 +40,20 @@
 .ladder-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 0.94rem;
+  font-size: 0.98rem;
   font-weight: 700;
   color: var(--text);
 }
 
 .ladder-subtitle {
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   color: var(--muted);
 }
 
 .mode-badge {
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: var(--radius-full);
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
   border: 1px solid var(--line-strong);
   background: var(--panel-2);
@@ -67,9 +67,9 @@
 }
 
 .ladder-empty {
-  padding: 20px 12px;
+  padding: 24px 12px;
   text-align: center;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   color: var(--muted);
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-sm);
@@ -79,20 +79,31 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.66rem;
+  padding: 2px 4px;
+  font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   color: var(--muted);
   text-transform: uppercase;
+
+  &.side-sell {
+    color: color-mix(in srgb, var(--danger) 75%, var(--text));
+  }
+
+  &.side-buy {
+    color: color-mix(in srgb, var(--accent) 75%, var(--text));
+  }
 }
 
 .dom-stack {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  max-height: 250px;
+  gap: 6px;
+  max-height: 310px;
   overflow-y: auto;
-  padding-right: 2px;
+  scrollbar-gutter: stable;
+  contain: layout style;
+  padding-right: 4px;
 }
 
 .fifo-breakeven-line {
@@ -100,13 +111,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 10px;
+  padding: 5px 10px;
   border-top: 2px dashed var(--gold);
   border-bottom: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
   background: color-mix(in srgb, var(--gold) 12%, var(--panel-2));
   color: var(--gold-strong);
-  font-size: 0.72rem;
-  border-radius: 4px;
+  font-size: 0.74rem;
+  border-radius: 6px;
 }
 
 .fifo-tag {
@@ -119,10 +130,9 @@
 .dom-row {
   position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 9px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
   border-radius: var(--radius-sm);
   background: var(--row-bg);
   border: 1px solid var(--line);
@@ -178,7 +188,7 @@
   inset: 0;
   transform-origin: left center;
   pointer-events: none;
-  opacity: 0.16;
+  opacity: 0.13;
   transition: transform 0.3s var(--ease-out);
 
   &.depth-sell {
@@ -189,39 +199,57 @@
   }
 }
 
-.row-main,
-.row-right {
+.row-top-header,
+.row-bottom-footer {
   position: relative;
   z-index: 1;
-}
-
-.row-main {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   min-width: 0;
-  flex: 1 1 auto;
 }
 
-.row-top-line,
-.row-sub-line {
+.merchant-cluster {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
   flex-wrap: wrap;
 }
 
 .row-sub-line {
-  font-size: 0.7rem;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.vol-pill {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.meta-sep {
+  opacity: 0.5;
+}
+
+.merchant-stats {
   color: var(--muted);
 }
 
 .side-pill {
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: 4px;
   font-size: 0.64rem;
   font-weight: 700;
   text-transform: uppercase;
+  flex-shrink: 0;
 
   &.sell {
     background: color-mix(in srgb, var(--danger) 18%, var(--panel));
@@ -234,10 +262,10 @@
 }
 
 .merchant-name {
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: 0.84rem;
+  font-weight: 700;
   color: var(--text);
-  max-width: 145px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -251,6 +279,7 @@
   border-radius: var(--radius-full);
   font-size: 0.62rem;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .crm-badge {
@@ -298,23 +327,33 @@
   }
 }
 
-.row-right {
+.row-price {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text);
+  flex-shrink: 0;
+  white-space: nowrap;
+
+  &.sell {
+    color: color-mix(in srgb, var(--danger) 85%, var(--text));
+  }
+
+  &.buy {
+    color: color-mix(in srgb, var(--accent) 85%, var(--text));
+  }
+}
+
+.row-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
-.row-price {
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: var(--text);
-}
-
 .btn-fix-row {
-  min-height: 30px;
-  min-width: 48px;
-  padding: 4px 10px;
+  min-height: 28px;
+  min-width: 52px;
+  padding: 3px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong);
   background: var(--panel-2);
@@ -323,6 +362,11 @@
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease;
+
+  &.btn-icon {
+    min-width: 30px;
+    padding: 3px 7px;
+  }
 
   &:hover:not(:disabled) {
     border-color: var(--gold);
@@ -376,17 +420,43 @@
   }
 }
 
+.whatif-dock {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: 0.72rem;
+  transition: border-color 0.16s ease;
+
+  &.has-preview {
+    border-color: color-mix(in srgb, var(--accent-2) 55%, var(--line));
+    background: color-mix(in srgb, var(--accent-2) 10%, var(--panel-2));
+  }
+}
+
 .whatif-strip {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  font-size: 0.71rem;
   color: var(--accent-2);
+
+  .whatif-label {
+    font-weight: 700;
+  }
 
   .negative {
     color: var(--danger);
   }
+}
+
+.whatif-placeholder {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  color: var(--muted);
 }
 
 @keyframes tickFlashUp {
@@ -425,8 +495,13 @@
 @media (max-width: 768px) {
   .btn-fix-row {
     min-width: 44px;
-    min-height: 44px;
-    padding: 8px 12px;
+    min-height: 40px;
+    padding: 6px 10px;
+
+    &.btn-icon {
+      min-width: 38px;
+      padding: 6px 8px;
+    }
   }
 }
 
