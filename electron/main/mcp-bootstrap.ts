@@ -13,6 +13,7 @@ import type {
 import type { P2PDatabaseService } from './db/database';
 import { refreshFinancialSkillMarketData } from './gemini-skills';
 import { mcpHostManager, type McpLoadedModule } from './mcp-host';
+import { attachElectronRuntimeBridge } from './mcp-connectors';
 
 export interface McpBootstrapStatus {
   enabled: boolean;
@@ -549,6 +550,9 @@ export async function getMcpToolSchemaMap(): Promise<Map<string, unknown>> {
 
 export function attachMcpDatabase(db: P2PDatabaseService): void {
   mcpHostManager.attachDatabase(db);
+  if (cachedMcpModule) {
+    attachElectronRuntimeBridge(cachedMcpModule as McpLoadedModule, db);
+  }
 }
 
 /**
@@ -567,6 +571,7 @@ export async function bootstrapMcpServer(): Promise<McpBootstrapStatus> {
 
   try {
     const mcpModule = (await loadMcpModule()) as McpLoadedModule;
+    attachElectronRuntimeBridge(mcpModule, mcpHostManager.getDatabase());
 
     if (mcpModule && typeof mcpModule.createP2PMcpServer === 'function') {
       const enableSse = process.env['MCP_ENABLE_SSE'] === 'true';
@@ -695,6 +700,12 @@ export async function handleMcpConnectors(
   id?: string,
   enabled?: boolean,
 ): Promise<{ connectors: McpExternalConnectorDto[]; probeResult?: McpConnectorProbeResult }> {
+  try {
+    const mcpModule = (await loadMcpModule()) as McpLoadedModule;
+    attachElectronRuntimeBridge(mcpModule, mcpHostManager.getDatabase());
+  } catch {
+    // Allow listing/probing connectors even if compiled bundle is not yet loaded
+  }
   if (action === 'toggle' && id && typeof enabled === 'boolean') {
     const connectors = await mcpHostManager.toggleConnector(id, enabled);
     return { connectors };

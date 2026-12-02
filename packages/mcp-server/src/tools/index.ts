@@ -68,6 +68,15 @@ import {
   f360GenerateQuoteEstimateTool,
   f360AuditOverdueAndRunwayTool,
 } from './f360_tools.js';
+// High-Value External & Native Bridge Connectors (P0 SQLite/Omnichannel + P1 TronGrid/VE Bank Probe)
+import {
+  sqliteQueryLedgerTool,
+  sqliteAuditSummaryTool,
+  omnichannelInboxStatusTool,
+  verifyTrc20UsdtTxTool,
+  inspectTronWalletLiveTool,
+  probeVeBankPortalLiveTool,
+} from './external_connectors_tools.js';
 
 export const ALL_MCP_TOOLS = [
   calculateSpreadTool,
@@ -138,6 +147,13 @@ export const ALL_MCP_TOOLS = [
   f360CheckPymeDrawersAndStockTool,
   f360GenerateQuoteEstimateTool,
   f360AuditOverdueAndRunwayTool,
+  // External & Native Bridge Connectors
+  sqliteQueryLedgerTool,
+  sqliteAuditSummaryTool,
+  omnichannelInboxStatusTool,
+  verifyTrc20UsdtTxTool,
+  inspectTronWalletLiveTool,
+  probeVeBankPortalLiveTool,
 ];
 
 export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
@@ -164,6 +180,12 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
     f360CheckPymeDrawersAndStockTool,
     f360GenerateQuoteEstimateTool,
     f360AuditOverdueAndRunwayTool,
+    sqliteQueryLedgerTool,
+    sqliteAuditSummaryTool,
+    omnichannelInboxStatusTool,
+    verifyTrc20UsdtTxTool,
+    inspectTronWalletLiveTool,
+    probeVeBankPortalLiveTool,
   ],
   'p2p-finance-360': [
     f360GetTreasurySummaryTool,
@@ -176,6 +198,8 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
   'p2p-aml-forensics': [
     screenWalletAddressTool,
     inspectTxTaintTool,
+    verifyTrc20UsdtTxTool,
+    inspectTronWalletLiveTool,
     checkCounterpartyBlacklistTool,
     registerBlacklistedEntityTool,
     auditAndRiskAnalyticsTool,
@@ -193,6 +217,7 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
   'p2p-bank-sentinel': [
     verifyInboundTransferTool,
     checkBankOperationalStatusTool,
+    probeVeBankPortalLiveTool,
     auditPaymentProofOcrTool,
     executeBrowserOperatorTaskTool,
     evaluateFxDeskPlanTool,
@@ -210,6 +235,7 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
   'p2p-omnichannel': [
     dispatchOrderInstructionsTool,
     sendMultichannelAlertTool,
+    omnichannelInboxStatusTool,
     processRemoteSentinelCommandTool,
     processConciergeInquiryTool,
     routeFintechPayrollSettlementTool,
@@ -317,4 +343,11 @@ export {
   f360CheckPymeDrawersAndStockTool,
   f360GenerateQuoteEstimateTool,
   f360AuditOverdueAndRunwayTool,
+  // External & Native Bridge Connectors
+  sqliteQueryLedgerTool,
+  sqliteAuditSummaryTool,
+  omnichannelInboxStatusTool,
+  verifyTrc20UsdtTxTool,
+  inspectTronWalletLiveTool,
+  probeVeBankPortalLiveTool,
 };

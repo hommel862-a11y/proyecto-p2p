@@ -1,7 +1,10 @@
 /**
  * Google Auth & API Adapter for Google Drive and Google Sheets.
- * Supports Service Account JWT, environment variables, and seamless simulation fallback.
+ * Supports real RS256 Service Account JWT token minting, OAuth accessToken,
+ * environment variables, and honest fallback reporting.
  */
+
+import crypto from 'node:crypto';
 
 export interface GoogleAuthConfig {
   serviceAccountKeyJson?: string;
@@ -21,6 +24,7 @@ export interface GoogleAuthStatus {
 class GoogleAuthAdapter {
   private config: GoogleAuthConfig = {};
   private readonly folderIdCache = new Map<string, string>();
+  private cachedJwtToken: { token: string; expiresAtMs: number } | null = null;
 
   constructor() {
     this.detectEnvironmentCredentials();
@@ -28,6 +32,7 @@ class GoogleAuthAdapter {
 
   clearFolderCache(): void {
     this.folderIdCache.clear();
+    this.cachedJwtToken = null;
   }
 
   detectEnvironmentCredentials(): void {
@@ -400,8 +405,71 @@ class GoogleAuthAdapter {
 
   private async getAccessToken(): Promise<string | null> {
     if (this.config.accessToken) return this.config.accessToken;
-    // In node environment with service account, token generation can be injected or passed via env
-    return null;
+
+    if (this.cachedJwtToken && Date.now() < this.cachedJwtToken.expiresAtMs - 60_000) {
+      return this.cachedJwtToken.token;
+    }
+
+    if (!this.config.serviceAccountKeyJson) {
+      return null;
+    }
+
+    try {
+      const parsed = JSON.parse(this.config.serviceAccountKeyJson) as {
+        client_email?: string;
+        private_key?: string;
+        token_uri?: string;
+      };
+      if (
+        !parsed.client_email ||
+        !parsed.private_key ||
+        !parsed.private_key.includes('BEGIN PRIVATE KEY')
+      ) {
+        return null;
+      }
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const tokenUri = parsed.token_uri || 'https://oauth2.googleapis.com/token';
+      const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+      const claimSet = Buffer.from(
+        JSON.stringify({
+          iss: parsed.client_email,
+          scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/spreadsheets',
+          aud: tokenUri,
+          exp: nowSec + 3600,
+          iat: nowSec,
+        }),
+      ).toString('base64url');
+
+      const signingInput = `${header}.${claimSet}`;
+      const signer = crypto.createSign('RSA-SHA256');
+      signer.update(signingInput);
+      signer.end();
+      const signature = signer.sign(parsed.private_key).toString('base64url');
+      const assertion = `${signingInput}.${signature}`;
+
+      const res = await fetch(tokenUri, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+          assertion,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (!res.ok) return null;
+      const body = (await res.json()) as { access_token?: string; expires_in?: number };
+      if (!body.access_token) return null;
+
+      this.cachedJwtToken = {
+        token: body.access_token,
+        expiresAtMs: Date.now() + (body.expires_in ?? 3500) * 1000,
+      };
+      return body.access_token;
+    } catch {
+      return null;
+    }
   }
 }
 

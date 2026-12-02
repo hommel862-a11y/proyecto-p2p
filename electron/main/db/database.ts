@@ -1849,6 +1849,25 @@ export class P2PDatabaseService {
     }));
   }
 
+  listRecentInboundBankEvents(limit = 50): InboundBankEventRecord[] {
+    const safeLimit = Math.max(1, Math.min(limit, 200));
+    const rows = this.db
+      .prepare('SELECT * FROM inbound_bank_events ORDER BY received_at DESC LIMIT ?')
+      .all(safeLimit) as Record<string, unknown>[];
+    return rows.map((r) => ({
+      id: Number(r['id']),
+      bank: String(r['bank'] ?? ''),
+      reference: String(r['reference'] ?? ''),
+      payerName: r['payer_name'] ? String(r['payer_name']) : undefined,
+      payerIdDoc: r['payer_id_doc'] ? String(r['payer_id_doc']) : undefined,
+      amountFiat: Number(r['amount_fiat'] ?? 0),
+      rawText: r['raw_text'] ? String(r['raw_text']) : undefined,
+      status: (r['status'] as InboundBankEventRecord['status']) ?? 'PENDING',
+      matchedOrderId: r['matched_order_id'] ? String(r['matched_order_id']) : undefined,
+      receivedAt: Number(r['received_at'] ?? 0),
+    }));
+  }
+
   /**
    * Saves or updates a bank account record in SQLite.
    */
