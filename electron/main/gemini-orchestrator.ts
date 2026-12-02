@@ -63,11 +63,19 @@ import {
   type UniversalToolDefinition,
   type ChatMessage,
 } from './ai-gateway';
+import {
+  MCP_PREFERRED_OVER_LOCAL_SKILL,
+  resolveDynamicToolAllowlist,
+} from './ai-core/tool-router';
+import { parseGeminiSseResponse } from './ai-core/stream-client';
+import { runSwarmBackedConsensus } from './ai-core/consensus-bridge';
+import { searchHybridEngramMemory } from './ai-core/hybrid-engram';
 
 /**
  * Dynamic Domain Tool Router: selects only the MCP + financial skills relevant to the
  * operator's prompt, attachments, and active context scope (~50% lower input token cost
- * and higher function-calling accuracy compared to dumping 55+ tools every turn).
+ * and higher function-calling accuracy) while unlocking all 71+ real MCP tools and `ext.*`
+ * federated servers with zero ghost tools.
  */
 export function resolveDomainToolAllowlist(
   prompt: string,
@@ -75,101 +83,12 @@ export function resolveDomainToolAllowlist(
   explicitSkills?: Set<string>,
   hasAttachments = false,
 ): Set<string> | undefined {
-  if (explicitSkills && explicitSkills.size > 0) {
-    return explicitSkills;
-  }
-
-  const lower = (prompt || '').toLowerCase();
-  const routed = new Set<string>([
-    // Core P2P financial skills always available
-    'evaluate_golden_spread',
-    'predict_bcv_market_intelligence',
-    'calculate_spread',
-    'get_binance_p2p_orderbook',
-    'get_bcv_rates',
-    'get_parallel_rates',
-    'calculate_rate_gap',
-    'evaluate_account_saturation',
-    'evaluate_trade_risk',
-    'detect_usdt_depeg',
-  ]);
-
-  // Ad Desk, Repricing & Arbitrage
-  if (
-    /anuncio|repric|arbitraj|sint[eé]tic|spread|orderbook|libro|volatilidad|cross|exchange|triangul/i.test(
-      lower,
-    ) ||
-    contextScope?.orderbook
-  ) {
-    for (const s of [
-      'audit_ad_competitiveness',
-      'analyze_orderbook_pressure',
-      'evaluate_ad_repricing',
-      'recommend_competitive_pricing',
-      'scan_synthetic_stable_arbitrage',
-      'fetch_cross_exchange_spread',
-      'forecast_volatility_window',
-      'simulate_trade_impact',
-    ]) {
-      routed.add(s);
-    }
-  }
-
-  // Security, OCR & Fraud (auto-enabled whenever an image/receipt attachment is pasted)
-  if (
-    hasAttachments ||
-    /fraude|ocr|comprobante|recibo|captura|disputa|lista negra|blacklist|banco|transfer|pago m[oó]vil|wallet|billetera/i.test(
-      lower,
-    )
-  ) {
-    for (const s of [
-      'audit_payment_proof_ocr',
-      'verify_inbound_transfer',
-      'lookup_counterparty_reputation',
-      'check_counterparty_blacklist',
-      'compile_dispute_dossier',
-      'screen_wallet_address',
-      'check_bank_operational_status',
-    ]) {
-      routed.add(s);
-    }
-  }
-
-  // Finance 360, Treasury & Macro BCV
-  if (
-    /cashea|tesorer|finanza|360|bcv|runway|gaveta|pyme|n[oó]mina|capex|ocioso|yield|rebalance/i.test(
-      lower,
-    ) ||
-    contextScope?.finance360
-  ) {
-    for (const s of [
-      'f360_get_treasury_summary',
-      'f360_analyze_cashea_capacity',
-      'f360_simulate_cashea_ally_margin',
-      'f360_audit_overdue_and_runway',
-      'f360_check_pyme_drawers_and_stock',
-      'check_bcv_intervention_window',
-      'predict_bcv_macro_regime',
-      'optimize_treasury_idle_yield',
-      'rebalance_capital_allocation',
-    ]) {
-      routed.add(s);
-    }
-  }
-
-  // ARM CRM (only when explicitly requested)
-  if (/arm|lead|prospecto|kanban|whatsapp|hsm|agenda|closer|cotiz/i.test(lower)) {
-    for (const s of [
-      'route_conversation',
-      'search_lead_memories',
-      'get_catalog_items',
-      'check_calendar_slots',
-    ]) {
-      routed.add(s);
-    }
-  }
-
-  return routed;
+  return resolveDynamicToolAllowlist(
+    prompt,
+    undefined,
+    explicitSkills !== undefined ? Array.from(explicitSkills) : undefined,
+    { contextScope, hasAttachments },
+  );
 }
 
 const QUOTA_ENGINE_NOTE =
@@ -297,6 +216,13 @@ const MODEL_PRICING_PER_1M_USD: Record<string, { input: number; output: number }
   'gpt-4.1-mini': { input: 0.4, output: 1.6 },
   'deepseek-chat': { input: 0.27, output: 1.1 },
   'claude-3-5-sonnet-20241022': { input: 3.0, output: 15.0 },
+  'qwen-plus': { input: 0.4, output: 1.2 },
+  'qwen-max': { input: 1.6, output: 6.4 },
+  'llama-3.3-70b-versatile': { input: 0.59, output: 0.79 },
+  'llama-3.1-8b-instant': { input: 0.05, output: 0.08 },
+  'llama3.2:latest': { input: 0, output: 0 },
+  'qwen2.5:14b': { input: 0, output: 0 },
+  'deepseek-r1:14b': { input: 0, output: 0 },
 };
 
 function estimateTokenCostUsd(model: string, tokensIn: number, tokensOut: number): number {
@@ -361,13 +287,8 @@ const mcpSchemaFailureLogged = new Set<string>();
 
 async function buildUnifiedToolDeclarations(
   allowedSkills?: Set<string>,
+  strictEnforcement = false,
 ): Promise<UniversalToolDefinition[]> {
-  const skillTools: UniversalToolDefinition[] = GEMINI_FINANCIAL_SKILLS.map((s) => ({
-    name: s.name,
-    description: s.description,
-    parameters: s.parameters as UniversalToolDefinition['parameters'],
-  }));
-
   const schemaMap = await getMcpToolSchemaMap();
   const dynamicTools = await listMcpToolsWithSchemas().catch(() => []);
   const sourceTools: Array<{
@@ -383,7 +304,19 @@ async function buildUnifiedToolDeclarations(
         }))
       : MCP_SERVER_REGISTRY.flatMap((srv) => srv.tools);
 
-  const seenNames = new Set(GEMINI_FINANCIAL_SKILLS.map((s) => s.name));
+  const mcpAvailableNames = new Set(sourceTools.map((t) => t.name));
+
+  // De-shadow: when a tool is in MCP_PREFERRED_OVER_LOCAL_SKILL and backed by the real MCP server,
+  // omit the legacy local skill declaration so the MCP tool schema takes precedence.
+  const skillTools: UniversalToolDefinition[] = GEMINI_FINANCIAL_SKILLS.filter(
+    (s) => !(MCP_PREFERRED_OVER_LOCAL_SKILL.has(s.name) && mcpAvailableNames.has(s.name)),
+  ).map((s) => ({
+    name: s.name,
+    description: s.description,
+    parameters: s.parameters as UniversalToolDefinition['parameters'],
+  }));
+
+  const seenNames = new Set(skillTools.map((s) => s.name));
   const mcpToolsOnly: UniversalToolDefinition[] = sourceTools
     .filter((t) => {
       if (seenNames.has(t.name)) return false;
@@ -434,6 +367,10 @@ async function buildUnifiedToolDeclarations(
     });
 
   const combined = [...skillTools, ...mcpToolsOnly];
+  if (strictEnforcement) {
+    // Fail-closed for READ-ONLY daemons: never widen with `ext.*` or fallback to `combined`.
+    return allowedSkills ? combined.filter((t) => allowedSkills.has(t.name)) : [];
+  }
   if (allowedSkills && allowedSkills.size > 0) {
     const filtered = combined.filter(
       (t) => allowedSkills.has(t.name) || t.name.startsWith('ext.'),
@@ -890,6 +827,24 @@ export class GeminiOrchestrator {
     return true;
   }
 
+  /**
+   * Creates an isolated per-turn paid-call budget so concurrent background daemons
+   * and interactive operator chat turns never clobber each other's budget counters.
+   */
+  private createTurnPaidBudget(): { calls: number; limit: number; consume: () => boolean } {
+    const budget = {
+      calls: 0,
+      limit: this.paidCallsBudget,
+      consume: () => {
+        if (budget.calls >= budget.limit) return false;
+        budget.calls++;
+        this.paidCallsThisTurn = budget.calls;
+        return true;
+      },
+    };
+    return budget;
+  }
+
   setSwarmOrchestrator(swarm: AgentSwarmOrchestrator): void {
     this.swarm = swarm;
   }
@@ -924,10 +879,19 @@ export class GeminiOrchestrator {
     configuredProviders: Record<AiProviderType, boolean>;
   } {
     const { provider, model } = this.getActiveProvider();
-    const providers: AiProviderType[] = ['gemini', 'openai', 'anthropic', 'deepseek', 'qwen'];
+    const providers: AiProviderType[] = [
+      'gemini',
+      'openai',
+      'anthropic',
+      'deepseek',
+      'qwen',
+      'openrouter',
+      'groq',
+      'ollama',
+    ];
     const configuredProviders = {} as Record<AiProviderType, boolean>;
     for (const p of providers) {
-      configuredProviders[p] = Boolean(this.getEffectiveApiKey(p));
+      configuredProviders[p] = p === 'ollama' ? true : Boolean(this.getEffectiveApiKey(p));
     }
     return {
       activeProvider: provider,
@@ -985,6 +949,12 @@ export class GeminiOrchestrator {
       return process.env['DEEPSEEK_API_KEY'];
     } else if (target === 'qwen' && process.env['QWEN_API_KEY']) {
       return process.env['QWEN_API_KEY'];
+    } else if (target === 'openrouter' && process.env['OPENROUTER_API_KEY']) {
+      return process.env['OPENROUTER_API_KEY'];
+    } else if (target === 'groq' && process.env['GROQ_API_KEY']) {
+      return process.env['GROQ_API_KEY'];
+    } else if (target === 'ollama') {
+      return 'ollama-local';
     }
 
     return this.readPersistedApiKey(target);
@@ -1028,11 +998,14 @@ export class GeminiOrchestrator {
     }
   }
 
-  private getCandidateModels(provider: AiProviderType = this.getActiveProvider().provider): string[] {
+  private getCandidateModels(
+    provider: AiProviderType = this.getActiveProvider().provider,
+    preferredModel?: string,
+  ): string[] {
     if (provider === 'gemini') {
       const custom = process.env['GEMINI_MODEL'];
       if (custom) return [custom];
-      const selectedModel = this.getActiveProvider().model;
+      const selectedModel = preferredModel || this.getActiveProvider().model;
       const baseModels = [
         selectedModel,
         'gemini-3.8-flash',
@@ -1044,7 +1017,7 @@ export class GeminiOrchestrator {
     }
     const defaultModel = DEFAULT_PROVIDER_MODELS[provider] || 'gpt-4o';
     const persisted = this.db.getConfigValue(`ai_model_${provider}`);
-    return [persisted || this.customModel || defaultModel];
+    return [preferredModel || persisted || this.customModel || defaultModel];
   }
 
   private extractRetryDelayMs(errText: string): number {
@@ -1082,7 +1055,10 @@ export class GeminiOrchestrator {
     key?: string,
   ): Promise<{ success: boolean; model: string; message: string }> {
     const targetProvider = provider || this.getActiveProvider().provider;
-    const effectiveKey = key || this.getEffectiveApiKey(targetProvider);
+    const effectiveKey =
+      targetProvider === 'ollama'
+        ? key || 'ollama-local'
+        : key || this.getEffectiveApiKey(targetProvider);
     if (!effectiveKey) {
       return {
         success: false,
@@ -1090,7 +1066,11 @@ export class GeminiOrchestrator {
         message: `No se ha detectado ninguna API Key configurada para ${targetProvider.toUpperCase()}.`,
       };
     }
-    const model = this.getActiveProvider().model;
+    const model =
+      this.db.getConfigValue(`ai_model_${targetProvider}`) ||
+      (targetProvider === this.getActiveProvider().provider ? this.getActiveProvider().model : undefined) ||
+      DEFAULT_PROVIDER_MODELS[targetProvider] ||
+      'gemini-3.8-flash';
     return this.aiGateway.testConnection(targetProvider, effectiveKey, model);
   }
 
@@ -1114,18 +1094,26 @@ export class GeminiOrchestrator {
     const { prompt } = params;
     const lowerPrompt = prompt.toLowerCase();
     const requestId = params.requestId || `REQ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-    this.beginPaidCallTurn();
+    const turnBudget = this.createTurnPaidBudget();
 
-    if (params.provider) {
-      this.setActiveProvider(params.provider as AiProviderType, params.model);
-    } else if (params.model) {
-      this.setActiveProvider(this.getActiveProvider().provider, params.model);
-    }
-    const { provider, model } = this.getActiveProvider();
+    // Isolated per-turn provider/model resolution: NEVER mutate global activeProvider/customModel
+    // during a single turn so background daemons cannot hijack the user's UI provider selection.
+    const activeCfg = this.getActiveProvider();
+    const provider: AiProviderType = (params.provider as AiProviderType | undefined) ?? activeCfg.provider;
+    const model: string =
+      params.model ??
+      (params.provider
+        ? this.db.getConfigValue(`ai_model_${provider}`) || DEFAULT_PROVIDER_MODELS[provider] || activeCfg.model
+        : activeCfg.model);
 
     if (params.apiKey) {
       this.setApiKey(params.apiKey, provider);
     }
+
+    const effectiveMaxSteps = Math.max(
+      1,
+      Math.min(8, typeof params.maxSteps === 'number' && Number.isFinite(params.maxSteps) ? Math.floor(params.maxSteps) : 5),
+    );
 
     // Resolve persistent thread & bounded multi-turn history (last 16 non-system messages)
     let activeThreadId = params.threadId;
@@ -1159,12 +1147,32 @@ export class GeminiOrchestrator {
     }
 
     const agentPersona = this.resolveCustomAgentPersona(params.agentId, prompt);
-    const allowedSkills =
-      agentPersona && agentPersona.skills.length > 0 ? new Set(agentPersona.skills) : undefined;
+    const hasStrictAllowedSkills = Array.isArray(params.allowedSkills);
+    const allowedSkills: Set<string> | undefined = hasStrictAllowedSkills
+      ? new Set(params.allowedSkills)
+      : agentPersona && agentPersona.skills.length > 0
+        ? new Set(agentPersona.skills)
+        : undefined;
 
-    // 1. Recover empirical context from SQLite & verified Engram Persistent Memory (active only)
+    // 1. Recover empirical context from SQLite + Hybrid Engram FTS5/Federated memory (active only)
     const recentLearnings = this.db.listMarketLearnings(undefined, 5);
-    const engramSummary = this.db.getEngramContextSummary(6);
+    let engramSummary = '';
+    try {
+      const hybridMatches = await searchHybridEngramMemory(this.db, prompt, 6);
+      if (hybridMatches.length > 0) {
+        engramSummary = hybridMatches
+          .map(
+            (m) =>
+              `[ENGRAM MEMORY | source: ${m.source} | topic: ${m.topicKey} | type: ${m.type} | score: ${m.score}]\n` +
+              `• What: ${m.what}` +
+              (m.why ? `\n• Why: ${m.why}` : '') +
+              (m.learned ? `\n• Learned: ${m.learned}` : ''),
+          )
+          .join('\n\n');
+      }
+    } catch {
+      engramSummary = this.db.getEngramContextSummary(6);
+    }
     const learningsContext =
       engramSummary ||
       recentLearnings
@@ -1213,9 +1221,9 @@ export class GeminiOrchestrator {
       return enriched;
     };
 
-    // 1b. Multi-Agent Consensus Mode (`/evaluar`) with unilateral RiskGatekeeper veto
+    // 1b. Multi-Agent Consensus Mode (`/evaluar`) backed by real AgentSwarmOrchestrator + RiskGatekeeper veto
     if (lowerPrompt.startsWith('/evaluar')) {
-      return persistTurn(this.runMultiAgentConsensus(prompt));
+      return persistTurn(await this.runMultiAgentConsensus(prompt));
     }
 
     // 2. Semantic / exact response cache for history-free, attachment-free, read-only turns
@@ -1223,7 +1231,7 @@ export class GeminiOrchestrator {
     const feed = resolveMarketFeed();
     const feedEpoch = feed.live ? `${feed.bestBuyPrice ?? 0}:${feed.bestSellPrice ?? 0}` : 'offline';
     const cacheKey = `${provider}:${model}:${agentPersona?.id ?? 'default'}:${feedEpoch}:${prompt.trim().toLowerCase()}`;
-    if (historyMessages.length === 0 && !params.agentId && !hasAttachments) {
+    if (historyMessages.length === 0 && !params.agentId && !hasAttachments && !hasStrictAllowedSkills) {
       const cachedEntry = this.responseCache.get(cacheKey);
       if (cachedEntry && Date.now() < cachedEntry.expiresAt) {
         const latencyMs = Math.max(1, Date.now() - turnStartedAt);
@@ -1255,8 +1263,8 @@ export class GeminiOrchestrator {
     }
 
     const effectiveKey = this.getEffectiveApiKey(provider);
-    if (effectiveKey) {
-      const candidateModels = this.getCandidateModels(provider);
+    if (effectiveKey || provider === 'ollama') {
+      const candidateModels = this.getCandidateModels(provider, model);
       const allCoolingDown =
         provider === 'gemini' && candidateModels.every((m) => this.isModelCoolingDown(m));
       if (allCoolingDown) {
@@ -1265,7 +1273,9 @@ export class GeminiOrchestrator {
 
       const turnController = new AbortController();
       this.activeTurns.set(requestId, turnController);
-      this.lastActiveRequestId = requestId;
+      if (!hasStrictAllowedSkills) {
+        this.lastActiveRequestId = requestId;
+      }
       this.emitStream({
         requestId,
         phase: 'started',
@@ -1285,7 +1295,7 @@ export class GeminiOrchestrator {
             ? await this.callGeminiApi(
                 prompt,
                 learningsContext,
-                effectiveKey,
+                effectiveKey!,
                 historyMessages,
                 params.contextScope,
                 agentPersona,
@@ -1294,20 +1304,32 @@ export class GeminiOrchestrator {
                 turnController.signal,
                 turnStartedAt,
                 params.attachments,
+                {
+                  preferredModel: model,
+                  maxSteps: effectiveMaxSteps,
+                  strictAllowedSkills: hasStrictAllowedSkills ? allowedSkills : undefined,
+                  turnBudget,
+                },
               )
             : await this.callUniversalAiGateway(
                 prompt,
                 learningsContext,
-                effectiveKey,
+                effectiveKey ?? 'ollama-local',
                 provider,
                 model,
                 historyMessages,
                 params.contextScope,
                 agentPersona,
-                allowedSkills,
+                routedSkills,
                 requestId,
                 turnController.signal,
                 turnStartedAt,
+                params.attachments,
+                {
+                  maxSteps: effectiveMaxSteps,
+                  strictAllowedSkills: hasStrictAllowedSkills ? allowedSkills : undefined,
+                  turnBudget,
+                },
               );
 
         if (response.usage) {
@@ -1536,8 +1558,80 @@ export class GeminiOrchestrator {
   }
 
   /**
-   * Executes Gemini Flash REST API with an autonomous multi-step ReAct (Reasoning + Action) loop.
-   * Can chain up to MAX_REACT_STEPS (5) tool calls dynamically before synthesizing final answer.
+   * Unified tool dispatcher with defense-in-depth strict allowlist enforcement and
+   * MCP-first de-shadowing for tools backed by real SQLite/IMAP/OFAC/OCR bridges.
+   */
+  private async executeDispatchedTool(
+    name: string,
+    args: Record<string, unknown>,
+    prompt: string,
+    apiKey: string,
+    liveSources: GroundingSource[],
+    strictAllowedSkills?: Set<string>,
+  ): Promise<{ skillData: unknown; isSuccess: boolean; errorMessage?: string }> {
+    if (strictAllowedSkills && !strictAllowedSkills.has(name)) {
+      return {
+        skillData: undefined,
+        isSuccess: false,
+        errorMessage: `TOOL_DENIED_BY_GUARDRAIL: La herramienta "${name}" está bloqueada por el guardrail READ-ONLY del agente.`,
+      };
+    }
+
+    if (name === 'search_google_live') {
+      const queryArg = typeof args['query'] === 'string' ? args['query'] : prompt;
+      const geminiKey = this.getEffectiveApiKey('gemini') || apiKey;
+      const searchRes = await executeLiveWebSearch(queryArg, geminiKey);
+      if (searchRes.sources && searchRes.sources.length > 0) {
+        liveSources.push(...searchRes.sources);
+      }
+      return { skillData: searchRes, isSuccess: true };
+    }
+
+    // De-shadow: execute real MCP bridge FIRST for the 5 upgraded tools
+    if (MCP_PREFERRED_OVER_LOCAL_SKILL.has(name)) {
+      try {
+        const mcpRes = await executeMcpToolTest(name, args, 'Copilot');
+        if (mcpRes.success || (mcpRes.error && !mcpRes.error.includes('no encontrada') && !mcpRes.error.includes('Unknown tool'))) {
+          return {
+            skillData: mcpRes.result,
+            isSuccess: mcpRes.success,
+            errorMessage: mcpRes.error,
+          };
+        }
+      } catch {
+        // Fall through to local skill fallback if MCP host is unavailable
+      }
+    }
+
+    const localSkill = executeFinancialSkill(name, args);
+    if (localSkill.success || !localSkill.error?.includes('no reconocida')) {
+      return {
+        skillData: localSkill.data,
+        isSuccess: localSkill.success,
+        errorMessage: localSkill.error,
+      };
+    }
+
+    try {
+      const mcpRes = await executeMcpToolTest(name, args, 'Copilot');
+      return {
+        skillData: mcpRes.result,
+        isSuccess: mcpRes.success,
+        errorMessage: mcpRes.error,
+      };
+    } catch (mcpErr: unknown) {
+      return {
+        skillData: undefined,
+        isSuccess: false,
+        errorMessage: mcpErr instanceof Error ? mcpErr.message : String(mcpErr),
+      };
+    }
+  }
+
+  /**
+   * Executes Gemini Flash REST/SSE API with an autonomous multi-step ReAct (Reasoning + Action) loop.
+   * Streams tokens in real time via `:streamGenerateContent?alt=sse` and enforces per-turn budgets
+   * and strict READ-ONLY guardrails when invoked from background daemons.
    */
   private async callGeminiApi(
     prompt: string,
@@ -1551,8 +1645,14 @@ export class GeminiOrchestrator {
     callerSignal?: AbortSignal,
     turnStartedAt = Date.now(),
     attachments?: CopilotAttachmentDto[],
+    turnOptions?: {
+      preferredModel?: string;
+      maxSteps?: number;
+      strictAllowedSkills?: Set<string>;
+      turnBudget?: { calls: number; limit: number; consume: () => boolean };
+    },
   ): Promise<CopilotResponse> {
-    const candidateModels = this.getCandidateModels();
+    const candidateModels = this.getCandidateModels('gemini', turnOptions?.preferredModel);
     const systemInstruction = buildSystemInstruction(
       learningsContext,
       this.db,
@@ -1560,10 +1660,15 @@ export class GeminiOrchestrator {
       agentPersona,
     );
 
-    const toolDeclarations = await buildUnifiedToolDeclarations(allowedSkills);
+    const strictAllowedSkills = turnOptions?.strictAllowedSkills;
+    const toolDeclarations = await buildUnifiedToolDeclarations(
+      strictAllowedSkills ?? allowedSkills,
+      Boolean(strictAllowedSkills),
+    );
+    const turnBudget = turnOptions?.turnBudget ?? this.createTurnPaidBudget();
 
     let lastError: Error | null = null;
-    const MAX_REACT_STEPS = 5;
+    const MAX_REACT_STEPS = Math.max(1, Math.min(8, turnOptions?.maxSteps ?? 5));
 
     const geminiFeed = resolveMarketFeed();
     const geminiFeedLive = geminiFeed.live;
@@ -1581,11 +1686,11 @@ export class GeminiOrchestrator {
       if (this.isModelCoolingDown(model)) {
         continue;
       }
-      if (!this.consumePaidCall()) {
+      if (!turnBudget.consume()) {
         budgetExhausted = true;
         break;
       }
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
       const userParts: any[] = [{ text: prompt }];
       if (attachments && attachments.length > 0) {
         for (const att of attachments) {
@@ -1630,14 +1735,16 @@ export class GeminiOrchestrator {
         }
         step++;
 
-        const requestBody = {
+        const requestBody: Record<string, unknown> = {
           systemInstruction: { parts: [{ text: systemInstruction }] },
           contents: conversationContents,
           generationConfig: {
             temperature: 0.2,
             maxOutputTokens: 2048,
           },
-          tools: [{ functionDeclarations: toolDeclarations }],
+          ...(toolDeclarations.length > 0
+            ? { tools: [{ functionDeclarations: toolDeclarations }] }
+            : {}),
         };
 
         let res!: Response;
@@ -1702,7 +1809,14 @@ export class GeminiOrchestrator {
           break;
         }
 
-        const data = (await res.json()) as {
+        const parsedSse = await parseGeminiSseResponse(res, (delta) => {
+          this.emitStream({
+            requestId,
+            phase: 'delta',
+            delta,
+          });
+        });
+        const data = parsedSse as unknown as {
           candidates?: {
             content?: {
               parts?: Array<{
@@ -1750,8 +1864,8 @@ export class GeminiOrchestrator {
           const finalReply =
             textPart?.text ||
             'He analizado tu consulta con base en las directivas de mercado actuales.';
-          // Emit progressive delta chunks so the renderer displays streaming text immediately
-          if (finalReply.length > 0) {
+          // Only synthesize progressive chunks when the server responded with non-SSE JSON
+          if (!parsedSse.streamedDeltas && finalReply.length > 0) {
             const chunkSize = 80;
             for (let i = 0; i < finalReply.length; i += chunkSize) {
               this.emitStream({
@@ -1787,8 +1901,8 @@ export class GeminiOrchestrator {
               liveMarketFeedConnected: geminiFeedLive,
               marketFeedReason: geminiFeed.reason,
               marketFeedNote: describeMarketFeed(geminiFeed),
-              paidCallsThisTurn: this.paidCallsThisTurn,
-              paidCallsBudget: this.paidCallsBudget,
+              paidCallsThisTurn: turnBudget.calls,
+              paidCallsBudget: turnBudget.limit,
               budgetExhausted,
             },
           };
@@ -1820,36 +1934,17 @@ export class GeminiOrchestrator {
             message: `Ejecutando herramienta ${name}...`,
           });
 
-          let skillData: unknown;
-          let isSuccess = true;
-          let errorMessage: string | undefined;
-
-          if (name === 'search_google_live') {
-            const queryArg = typeof args['query'] === 'string' ? args['query'] : prompt;
-            const searchRes = await executeLiveWebSearch(queryArg, apiKey);
-            skillData = searchRes;
-            isSuccess = true;
-            if (searchRes.sources && searchRes.sources.length > 0) {
-              liveSources.push(...searchRes.sources);
-            }
-          } else {
-            const localSkill = executeFinancialSkill(name, args || {});
-            if (localSkill.success || !localSkill.error?.includes('no reconocida')) {
-              skillData = localSkill.data;
-              isSuccess = localSkill.success;
-              errorMessage = localSkill.error;
-            } else {
-              try {
-                const mcpRes = await executeMcpToolTest(name, args || {}, 'Copilot');
-                skillData = mcpRes.result;
-                isSuccess = mcpRes.success;
-                errorMessage = mcpRes.error;
-              } catch (mcpErr: unknown) {
-                isSuccess = false;
-                errorMessage = mcpErr instanceof Error ? mcpErr.message : String(mcpErr);
-              }
-            }
-          }
+          const dispatched = await this.executeDispatchedTool(
+            name,
+            args || {},
+            prompt,
+            apiKey,
+            liveSources,
+            strictAllowedSkills,
+          );
+          const skillData = dispatched.skillData;
+          const isSuccess = dispatched.isSuccess;
+          const errorMessage = dispatched.errorMessage;
 
           const toolDuration = Math.max(1, Date.now() - toolStart);
           toolTraces.push({
@@ -1949,13 +2044,18 @@ export class GeminiOrchestrator {
         });
 
         if (synthRes.ok) {
-          const synthData = (await synthRes.json()) as {
-            candidates?: { content?: { parts?: { text?: string }[] } }[];
-            usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
-          };
+          const synthData = await parseGeminiSseResponse(synthRes, (delta) => {
+            this.emitStream({
+              requestId,
+              phase: 'delta',
+              delta,
+            });
+          });
           totalPromptTokens += Number(synthData.usageMetadata?.promptTokenCount ?? 0);
           totalCompletionTokens += Number(synthData.usageMetadata?.candidatesTokenCount ?? 0);
-          const finalText = synthData.candidates?.[0]?.content?.parts?.find((p) => p.text)?.text;
+          const finalText = synthData.candidates?.[0]?.content?.parts?.find(
+            (p) => typeof p['text'] === 'string',
+          )?.['text'] as string | undefined;
           if (finalText && finalText.trim().length > 0) {
             const latencyMs = Math.max(1, Date.now() - turnStartedAt);
             return {
@@ -1984,8 +2084,8 @@ export class GeminiOrchestrator {
                 liveMarketFeedConnected: geminiFeedLive,
                 marketFeedReason: geminiFeed.reason,
                 marketFeedNote: describeMarketFeed(geminiFeed),
-                paidCallsThisTurn: this.paidCallsThisTurn,
-                paidCallsBudget: this.paidCallsBudget,
+                paidCallsThisTurn: turnBudget.calls,
+                paidCallsBudget: turnBudget.limit,
                 budgetExhausted,
               },
             };
@@ -2031,8 +2131,8 @@ export class GeminiOrchestrator {
           liveMarketFeedConnected: geminiFeedLive,
           marketFeedReason: geminiFeed.reason,
           marketFeedNote: describeMarketFeed(geminiFeed),
-          paidCallsThisTurn: this.paidCallsThisTurn,
-          paidCallsBudget: this.paidCallsBudget,
+          paidCallsThisTurn: turnBudget.calls,
+          paidCallsBudget: turnBudget.limit,
           budgetExhausted,
         },
       };
@@ -2040,7 +2140,7 @@ export class GeminiOrchestrator {
 
     if (budgetExhausted) {
       throw new Error(
-        `BUDGET_EXHAUSTED: se alcanzó el techo de ${this.paidCallsBudget} llamadas pagas por turno.`,
+        `BUDGET_EXHAUSTED: se alcanzó el techo de ${turnBudget.limit} llamadas pagas por turno.`,
       );
     }
 
@@ -2048,8 +2148,9 @@ export class GeminiOrchestrator {
   }
 
   /**
-   * Executes multi-provider completions via Universal AI Gateway (OpenAI, DeepSeek, Anthropic, Qwen).
-   * Runs the autonomous ReAct function calling loop with financial skills and MCP tools.
+   * Executes multi-provider completions via Universal AI Gateway (OpenAI, DeepSeek, Anthropic, Qwen,
+   * OpenRouter, Groq, Ollama local). Supports real SSE streaming, multimodal attachments,
+   * per-turn isolated budgets, and strict READ-ONLY daemon guardrails.
    */
   private async callUniversalAiGateway(
     prompt: string,
@@ -2065,6 +2166,11 @@ export class GeminiOrchestrator {
     callerSignal?: AbortSignal,
     turnStartedAt = Date.now(),
     attachments?: CopilotAttachmentDto[],
+    turnOptions?: {
+      maxSteps?: number;
+      strictAllowedSkills?: Set<string>;
+      turnBudget?: { calls: number; limit: number; consume: () => boolean };
+    },
   ): Promise<CopilotResponse> {
     const systemInstruction = buildSystemInstruction(
       learningsContext,
@@ -2073,12 +2179,30 @@ export class GeminiOrchestrator {
       agentPersona,
     );
 
-    const toolDeclarations = await buildUnifiedToolDeclarations(allowedSkills);
+    const strictAllowedSkills = turnOptions?.strictAllowedSkills;
+    const toolDeclarations = await buildUnifiedToolDeclarations(
+      strictAllowedSkills ?? allowedSkills,
+      Boolean(strictAllowedSkills),
+    );
+    const turnBudget = turnOptions?.turnBudget ?? this.createTurnPaidBudget();
+
+    const mappedAttachments =
+      attachments && attachments.length > 0
+        ? attachments
+            .filter((a) => Boolean(a?.base64 && a?.mimeType))
+            .map((a) => ({ mimeType: a.mimeType, dataBase64: a.base64 }))
+        : undefined;
 
     const messages: ChatMessage[] = [
       { role: 'system', content: systemInstruction },
       ...historyMessages.map((m) => ({ role: m.role, content: m.content })),
-      { role: 'user', content: prompt },
+      {
+        role: 'user',
+        content: prompt,
+        ...(mappedAttachments && mappedAttachments.length > 0
+          ? { attachments: mappedAttachments }
+          : {}),
+      },
     ];
 
     const executedSkills: string[] = [];
@@ -2086,7 +2210,7 @@ export class GeminiOrchestrator {
     const liveSources: GroundingSource[] = [];
     let suggestedPlan: StrategyPlanCard | undefined;
     let step = 0;
-    const MAX_REACT_STEPS = 5;
+    const MAX_REACT_STEPS = Math.max(1, Math.min(8, turnOptions?.maxSteps ?? 5));
     let totalPromptTokens = 0;
     let totalCompletionTokens = 0;
 
@@ -2103,14 +2227,27 @@ export class GeminiOrchestrator {
         };
       }
       step++;
-      if (!this.consumePaidCall()) {
+      if (!turnBudget.consume()) {
         throw new Error(
-          `BUDGET_EXHAUSTED: se alcanzó el techo de ${this.paidCallsBudget} llamadas pagas por turno.`,
+          `BUDGET_EXHAUSTED: se alcanzó el techo de ${turnBudget.limit} llamadas pagas por turno.`,
         );
       }
 
       const result = await this.aiGateway.complete(
-        { provider, apiKey, model, temperature: 0.2, signal: callerSignal },
+        {
+          provider,
+          apiKey,
+          model,
+          temperature: 0.2,
+          signal: callerSignal,
+          onTextDelta: (delta) => {
+            this.emitStream({
+              requestId,
+              phase: 'delta',
+              delta,
+            });
+          },
+        },
         messages,
         toolDeclarations,
       );
@@ -2152,9 +2289,9 @@ export class GeminiOrchestrator {
             liveMarketFeedConnected: feedLive,
             marketFeedReason: feed.reason,
             marketFeedNote: describeMarketFeed(feed),
-            paidCallsThisTurn: this.paidCallsThisTurn,
-            paidCallsBudget: this.paidCallsBudget,
-            budgetExhausted: this.paidCallsRemaining === 0,
+            paidCallsThisTurn: turnBudget.calls,
+            paidCallsBudget: turnBudget.limit,
+            budgetExhausted: turnBudget.calls >= turnBudget.limit,
           },
         };
       }
@@ -2178,37 +2315,17 @@ export class GeminiOrchestrator {
           message: `Ejecutando herramienta ${name}...`,
         });
 
-        let skillData: unknown;
-        let isSuccess = true;
-        let errorMessage: string | undefined;
-
-        if (name === 'search_google_live') {
-          const queryArg = typeof args['query'] === 'string' ? args['query'] : prompt;
-          const geminiKey = this.getEffectiveApiKey('gemini') || apiKey;
-          const searchRes = await executeLiveWebSearch(queryArg, geminiKey);
-          skillData = searchRes;
-          isSuccess = true;
-          if (searchRes.sources && searchRes.sources.length > 0) {
-            liveSources.push(...searchRes.sources);
-          }
-        } else {
-          const localSkill = executeFinancialSkill(name, args);
-          if (localSkill.success || !localSkill.error?.includes('no reconocida')) {
-            skillData = localSkill.data;
-            isSuccess = localSkill.success;
-            errorMessage = localSkill.error;
-          } else {
-            try {
-              const mcpRes = await executeMcpToolTest(name, args, 'Copilot');
-              skillData = mcpRes.result;
-              isSuccess = mcpRes.success;
-              errorMessage = mcpRes.error;
-            } catch (mcpErr: unknown) {
-              isSuccess = false;
-              errorMessage = mcpErr instanceof Error ? mcpErr.message : String(mcpErr);
-            }
-          }
-        }
+        const dispatched = await this.executeDispatchedTool(
+          name,
+          args,
+          prompt,
+          apiKey,
+          liveSources,
+          strictAllowedSkills,
+        );
+        const skillData = dispatched.skillData;
+        const isSuccess = dispatched.isSuccess;
+        const errorMessage = dispatched.errorMessage;
 
         const toolDuration = Math.max(1, Date.now() - toolStart);
         toolTraces.push({
@@ -2295,9 +2412,9 @@ export class GeminiOrchestrator {
         liveMarketFeedConnected: feedLive,
         marketFeedReason: feed.reason,
         marketFeedNote: describeMarketFeed(feed),
-        paidCallsThisTurn: this.paidCallsThisTurn,
-        paidCallsBudget: this.paidCallsBudget,
-        budgetExhausted: this.paidCallsRemaining === 0,
+        paidCallsThisTurn: turnBudget.calls,
+        paidCallsBudget: turnBudget.limit,
+        budgetExhausted: turnBudget.calls >= turnBudget.limit,
       },
     };
   }
@@ -3935,10 +4052,9 @@ export class GeminiOrchestrator {
    * unilateral veto power for Risk Gatekeeper. Strictly fail-closed when live feed or
    * treasury limits are violated.
    */
-  private runMultiAgentConsensus(prompt: string): CopilotResponse {
+  private async runMultiAgentConsensus(prompt: string): Promise<CopilotResponse> {
     const startedAt = Date.now();
     const feed = resolveMarketFeed();
-    const bcvFeed = resolveBcvRate();
     const treasury = getTreasurySnapshot();
     const amountMatch = /(\d+(?:[.,]\d+)?)\s*(?:usdt|usd|\$)/i.exec(prompt);
     const capitalUsdt = amountMatch ? Number(amountMatch[1].replace(',', '.')) : 1000;
@@ -3967,7 +4083,7 @@ export class GeminiOrchestrator {
       ? `✅ **Tesorero 360 & BCV**: Saldo VES ${Math.round(treasury.totalBalanceVes).toLocaleString('en-US')} VES · Uso diario ${treasury.totalDailyLimitVes > 0 ? ((treasury.totalSpentTodayVes / treasury.totalDailyLimitVes) * 100).toFixed(1) + '%' : 'N/D'} · Brecha BCV: ${gapPct !== null ? gapPct.toFixed(2) + '%' : 'N/D'}.`
       : `⚠️ **Tesorero 360 & BCV**: Snapshot de tesorería aún no sincronizado desde la UI · Brecha BCV: ${gapPct !== null ? gapPct.toFixed(2) + '%' : 'N/D'}.`;
 
-    // 3. Risk Gatekeeper Unilateral Veto
+    // 3. Risk Gatekeeper Unilateral Veto + Real AgentSwarmOrchestrator Pipeline (when connected)
     const vetoReasons: string[] = [];
     if (killswitchState.isTriggered) {
       vetoReasons.push(`Killswitch de emergencia activo (${killswitchState.reason ?? 'MANUAL'})`);
@@ -3984,6 +4100,28 @@ export class GeminiOrchestrator {
       );
     }
 
+    let swarmSection = '';
+    if (this.swarm && feed.live && feed.bestBuyPrice && feed.bestSellPrice) {
+      try {
+        const swarmConsensus = await runSwarmBackedConsensus({
+          swarm: this.swarm,
+          buyPrice: feed.bestBuyPrice,
+          sellPrice: feed.bestSellPrice,
+          bcvRate: bcvRate ?? undefined,
+          capitalUsdt,
+          liveFeedConnected: feed.live,
+        });
+        if (!swarmConsensus.approved && swarmConsensus.swarmResult.riskVerdict.vetoReason) {
+          vetoReasons.push(`Swarm RiskGatekeeper: ${swarmConsensus.swarmResult.riskVerdict.vetoReason}`);
+        }
+        if (swarmConsensus.monteCarloSummary) {
+          swarmSection = `\n📊 **Enjambre Cuantitativo (AgentSwarmOrchestrator)**: ${swarmConsensus.monteCarloSummary} · Score Riesgo: \`${swarmConsensus.riskScore}/100\`.`;
+        }
+      } catch (swarmErr) {
+        console.warn('[GeminiOrchestrator] Swarm consensus bridge error:', swarmErr);
+      }
+    }
+
     const vetoed = vetoReasons.length > 0;
     const gatekeeperLine = vetoed
       ? `⛔ **Oficial de Riesgo (VETO UNILATERAL)**: BLOQUEADO — ${vetoReasons.join('; ')}.`
@@ -3995,7 +4133,7 @@ export class GeminiOrchestrator {
       const expectedProfitUsdt = Number(((capitalUsdt * netSpreadPct) / 100).toFixed(2));
       const planRoute = `Binance P2P BUY ${feed.bestBuyPrice.toFixed(2)} → SELL ${feed.bestSellPrice.toFixed(2)} VES`;
       const planTitle = `Consenso Multi-Agente (${capitalUsdt} USDT)`;
-      const planRationale = `Consenso unánime 3/3 (Estratega + Tesorero 360 + Risk Gatekeeper) sobre feed en vivo.`;
+      const planRationale = `Consenso unánime 3/3 (Estratega + Tesorero 360 + Risk Gatekeeper${this.swarm ? ' + Swarm Monte Carlo' : ''}) sobre feed en vivo.`;
       suggestedPlan = {
         id: planId,
         title: planTitle,
@@ -4031,16 +4169,18 @@ export class GeminiOrchestrator {
       : `### ✅ Veredicto de Consenso Multi-Agente: **APROBADO PARA HITL**`;
 
     return {
-      reply: `${verdictHeader}\n\n${strategistLine}\n${treasuryLine}\n${gatekeeperLine}\n\n${
+      reply: `${verdictHeader}\n\n${strategistLine}\n${treasuryLine}\n${gatekeeperLine}${swarmSection}\n\n${
         vetoed
           ? '*El Risk Gatekeeper ejerció veto unilateral: no se generó ningún plan ejecutable.*'
           : '*Propuesta HITL enviada al Inspector derecho para tu aprobación humana final.*'
       }`,
       suggestedPlan,
-      skillsExecuted: ['multi_agent_consensus', 'evaluate_golden_spread', 'evaluate_trade_risk'],
+      skillsExecuted: this.swarm
+        ? ['multi_agent_consensus', 'agent_swarm_pipeline', 'evaluate_golden_spread', 'evaluate_trade_risk']
+        : ['multi_agent_consensus', 'evaluate_golden_spread', 'evaluate_trade_risk'],
       provenance: {
         source: 'deterministic',
-        model: 'multi-agent-consensus-v1',
+        model: this.swarm ? 'multi-agent-swarm-v2' : 'multi-agent-consensus-v1',
         provenanceId: `PROV-CONS-${Date.now().toString(36).toUpperCase()}`,
         timestamp: Date.now(),
         esSimulado: !feed.live,

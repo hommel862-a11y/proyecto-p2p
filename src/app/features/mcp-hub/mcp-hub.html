@@ -705,6 +705,14 @@
               <h3 class="server-name">Servidores MCP Federados (stdio / SSE)</h3>
               <span class="server-id">Conecta MCP externos oficiales con namespace ext.&lt;id&gt;.* para Playground y Copilot</span>
             </div>
+            <div class="vault-row-actions">
+              <button type="button" class="dock-btn mini" (click)="applyFederationPreset('engram')">
+                + Preset Engram (FTS5)
+              </button>
+              <button type="button" class="dock-btn mini" (click)="applyFederationPreset('playwright')">
+                + Preset Playwright
+              </button>
+            </div>
           </div>
 
           <div class="fed-form-grid">

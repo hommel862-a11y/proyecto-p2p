@@ -543,6 +543,23 @@ export class McpHub {
     }
   }
 
+  applyFederationPreset(preset: 'engram' | 'playwright'): void {
+    this.fedTransport.set('stdio');
+    if (preset === 'engram') {
+      this.fedId.set('engram');
+      this.fedName.set('Engram Persistent Memory (FTS5)');
+      this.fedCommand.set('engram');
+      this.fedArgsText.set('mcp --tools=agent');
+      this.fedMessage.set('Preset Engram cargado. Hacé clic en "+ Registrar Servidor" y luego "Conectar".');
+    } else {
+      this.fedId.set('playwright');
+      this.fedName.set('Playwright Browser MCP');
+      this.fedCommand.set('npx');
+      this.fedArgsText.set('-y @playwright/mcp');
+      this.fedMessage.set('Preset Playwright cargado. Hacé clic en "+ Registrar Servidor" y luego "Conectar".');
+    }
+  }
+
   async onAddFederatedServer(): Promise<void> {
     const transport = this.fedTransport();
     const args = this.fedArgsText()

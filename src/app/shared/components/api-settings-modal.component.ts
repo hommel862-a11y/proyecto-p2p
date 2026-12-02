@@ -41,8 +41,22 @@ export const AI_MODELS_BY_PROVIDER: Record<string, AiModelOption[]> = {
     { id: 'deepseek-reasoner', label: 'DeepSeek-R1 (Cadena de Pensamiento)', badge: 'REASONING' },
   ],
   qwen: [
-    { id: 'qwen/qwen-2.5-72b-instruct', label: 'Qwen 2.5 72B Instruct', badge: 'RECOMENDADO' },
-    { id: 'qwen/qwen-2.5-coder-32b-instruct', label: 'Qwen 2.5 Coder 32B', badge: 'CÓDIGO' },
+    { id: 'qwen-plus', label: 'Qwen Plus (DashScope / Compatible)', badge: 'RECOMENDADO' },
+    { id: 'qwen-max', label: 'Qwen Max (Alta Precisión)', badge: 'MAX' },
+  ],
+  openrouter: [
+    { id: 'anthropic/claude-3.5-sonnet', label: 'Claude 3.5 Sonnet (vía OpenRouter)', badge: 'RECOMENDADO' },
+    { id: 'google/gemini-2.5-pro', label: 'Gemini 2.5 Pro (vía OpenRouter)', badge: 'PRO' },
+    { id: 'deepseek/deepseek-r1', label: 'DeepSeek R1 (vía OpenRouter)', badge: 'REASONING' },
+  ],
+  groq: [
+    { id: 'llama-3.3-70b-versatile', label: '⚡ Llama 3.3 70B Versatile (Groq LPU Ultra-Rápido)', badge: 'ULTRA RÁPIDO' },
+    { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant (Baja Latencia)', badge: 'INSTANT' },
+  ],
+  ollama: [
+    { id: 'llama3.2:latest', label: '🦙 Llama 3.2 (Local $0 · 127.0.0.1:11434)', badge: 'LOCAL $0' },
+    { id: 'qwen2.5:14b', label: 'Qwen 2.5 14B (Local $0 · Tool Calling)', badge: 'LOCAL $0' },
+    { id: 'deepseek-r1:14b', label: 'DeepSeek-R1 14B (Local $0 · Razonamiento)', badge: 'LOCAL $0' },
   ],
 };
 
@@ -384,7 +398,7 @@ export const AI_MODELS_BY_PROVIDER: Record<string, AiModelOption[]> = {
                 <strong>Universal AI Gateway (Copiloto P2P)</strong>
               </div>
               <span class="api-desc">
-                Cerebro multi-proveedor: Google Gemini (con Búsqueda Web en tiempo real), Anthropic Claude, OpenAI, DeepSeek y Qwen.
+                Cerebro multi-proveedor con streaming SSE real: Google Gemini (Grounding Web), Anthropic Claude, OpenAI, DeepSeek, Qwen, OpenRouter, Groq LPU y Ollama local ($0).
               </span>
             </div>
 
@@ -396,11 +410,14 @@ export const AI_MODELS_BY_PROVIDER: Record<string, AiModelOption[]> = {
                 (change)="onProviderChange($event)"
                 class="font-mono form-control"
               >
-                <option value="gemini">Google Gemini (Gemini 3.8 / Pro / Flash) [Grounding Web]</option>
+                <option value="gemini">Google Gemini (Gemini 3.8 / 4 Argon / Carbon) [Grounding Web]</option>
                 <option value="anthropic">Anthropic (Claude 3.5 Sonnet / 3.7)</option>
                 <option value="openai">OpenAI (ChatGPT / GPT-4o / o3)</option>
                 <option value="deepseek">DeepSeek (DeepSeek-V3 / R1)</option>
-                <option value="qwen">Qwen 2.5 (OpenRouter / Local)</option>
+                <option value="qwen">Qwen (DashScope)</option>
+                <option value="openrouter">OpenRouter (Multi-Modelo Unificado)</option>
+                <option value="groq">Groq LPU (Llama 3.3 70B · Sub-Segundo)</option>
+                <option value="ollama">Ollama Local (127.0.0.1:11434 · $0 / Sin API Key)</option>
               </select>
             </div>
 
@@ -469,7 +486,7 @@ export const AI_MODELS_BY_PROVIDER: Record<string, AiModelOption[]> = {
                 type="button"
                 class="btn-test"
                 (click)="testGemini()"
-                [disabled]="!geminiKeyInput().trim() || isTestingGemini()"
+                [disabled]="!hasActiveAiKey() || isTestingGemini()"
               >
                 {{ isTestingGemini() ? 'Verificando...' : '🧠 Probar Conexión' }}
               </button>
@@ -794,7 +811,7 @@ export class ApiSettingsModalComponent implements OnInit {
       if (legacyVal) {
         if (!secret) {
           secret = legacyVal;
-          await this.vault.storeSecret(vaultKey, legacyVal).catch(() => {});
+          await this.vault.storeSecret(vaultKey, legacyVal).catch(() => undefined);
         }
         this.storage.remove(legacyKey);
       }
@@ -834,7 +851,9 @@ export class ApiSettingsModalComponent implements OnInit {
       : false,
   );
   readonly hasActiveAiKey = computed<boolean>(
-    () => Boolean(this.geminiKeyInput().trim() || this.vaultKeyPresent()),
+    () =>
+      this.selectedAiProvider() === 'ollama' ||
+      Boolean(this.geminiKeyInput().trim() || this.vaultKeyPresent()),
   );
   readonly isTestingGemini = signal<boolean>(false);
 
@@ -999,7 +1018,7 @@ export class ApiSettingsModalComponent implements OnInit {
     void this.loadActiveProviderKeyFromVault();
 
     const available = AI_MODELS_BY_PROVIDER[provider] || [];
-    const defaultModel = available[0]?.id || 'gemini-3.7-flash';
+    const defaultModel = available[0]?.id || 'gemini-3.8-flash';
     const savedModel = this.storage.get<string>(`p2p.ai.model.${provider}`) || defaultModel;
     this.selectedAiModel.set(savedModel);
     this.storage.set('p2p.ai.model', savedModel);
@@ -1042,9 +1061,9 @@ export class ApiSettingsModalComponent implements OnInit {
   getEffectiveModel(): string {
     const current = this.selectedAiModel();
     if (current === 'custom') {
-      return this.customModelInput().trim() || 'gemini-3.7-flash';
+      return this.customModelInput().trim() || 'gemini-3.8-flash';
     }
-    return current || 'gemini-3.7-flash';
+    return current || 'gemini-3.8-flash';
   }
 
   private syncProviderConfig(): void {
@@ -1073,7 +1092,13 @@ export class ApiSettingsModalComponent implements OnInit {
       case 'deepseek':
         return 'DeepSeek AI';
       case 'qwen':
-        return 'Qwen 2.5';
+        return 'Qwen (DashScope)';
+      case 'openrouter':
+        return 'OpenRouter';
+      case 'groq':
+        return 'Groq LPU';
+      case 'ollama':
+        return 'Ollama Local';
       case 'gemini':
       default:
         return 'Google Gemini';
@@ -1090,6 +1115,12 @@ export class ApiSettingsModalComponent implements OnInit {
         return 'sk-...';
       case 'qwen':
         return 'sk-...';
+      case 'openrouter':
+        return 'sk-or-v1-...';
+      case 'groq':
+        return 'gsk_...';
+      case 'ollama':
+        return 'No requiere API Key (localhost:11434)';
       case 'gemini':
       default:
         return 'AIzaSy...';
@@ -1149,7 +1180,7 @@ export class ApiSettingsModalComponent implements OnInit {
     const key =
       this.geminiKeyInput().trim() || ((await this.vault.getSecret(vaultKey))?.trim() ?? '');
 
-    if (!key) {
+    if (!key && provider !== 'ollama') {
       this.toast.warn(`Ingresá una API Key para ${this.getProviderDisplayName()}.`, 'Cerebro IA');
       return;
     }
