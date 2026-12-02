@@ -54,6 +54,7 @@ import type {
 import { GeminiOrchestrator } from '../gemini-orchestrator';
 import { AgentSwarmOrchestrator } from '../agents/swarm-orchestrator';
 import { AgentDaemonScheduler } from '../agents/daemon-scheduler';
+import { parseStructuredDaemonHitlProposal } from '../ai-core/daemon-guardrails';
 import { getTreasurySnapshot, setTreasurySnapshot } from './treasury-snapshot';
 import { killswitchState, triggerKillswitch } from './killswitch-state';
 import {
@@ -1956,51 +1957,58 @@ export function registerIpcHandlers(): void {
   // Custom Agent Studio & Real Background Daemon Scheduler
   const agentRepo = db.getCustomAgentRepo();
   agentRepo.seedDefaultsIfEmpty();
+  const daemonLastFeedLive = new Map<string, boolean>();
 
   const daemonScheduler = new AgentDaemonScheduler({
     repo: agentRepo,
     isKillswitchActive: () => killswitchState.isTriggered,
     onEvent: (event) => {
-      // Closed Daemon-to-HITL Bridge: if a background daemon tick produces an actionable
-      // HITL proposal, persist it into `strategy_plans` and broadcast a proactive alert.
+      // Zero-Trust Daemon-to-HITL Bridge: only persist structured JSON proposals
+      // and derive `esSimulado` strictly from verified live market feed provenance.
       if (
         event.type === 'run_completed' &&
         event.run &&
         event.run.triggerType === 'daemon_tick' &&
         event.run.status === 'success' &&
-        event.run.responseOutput &&
-        /HITL_PROPOSAL|PROPUESTA HITL|APROBACI[OÓ]N HUMANA/i.test(event.run.responseOutput)
+        event.run.responseOutput
       ) {
         try {
-          const planId = `PLAN-DMN-${Date.now().toString(36).toUpperCase()}`;
-          const spreadMatch = /(\d+(?:\.\d+)?)\s*%/.exec(event.run.responseOutput);
-          const expectedNetSpreadPct = spreadMatch ? Number(spreadMatch[1]) : 0.55;
-          const plan = {
-            id: planId,
-            title: `[Daemon] ${event.run.agentName ?? event.run.agentId}`,
-            route: `Propuesta automática READ-ONLY (${event.run.agentId})`,
-            asset: 'USDT',
-            fiat: 'VES',
-            capitalRequiredUsdt: 1000,
-            expectedNetSpreadPct,
-            expectedProfitUsdt: Number(((1000 * expectedNetSpreadPct) / 100).toFixed(2)),
-            riskLevel: 'MEDIUM' as const,
-            rationale: event.run.responseOutput.slice(0, 500),
-            status: 'PROPOSED' as const,
-            esSimulado: false,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          };
-          db.saveStrategyPlan(plan);
-          for (const win of BrowserWindow.getAllWindows()) {
-            if (!win.isDestroyed()) {
-              win.webContents.send('copilot:proactive-event-alert', {
-                id: `ALERT-${planId}`,
-                severity: 'HIGH',
-                title: `Propuesta HITL de ${event.run.agentName ?? event.run.agentId}`,
-                message: event.run.responseOutput.slice(0, 180),
-                timestamp: Date.now(),
-              });
+          const liveMarketFeedConnected = daemonLastFeedLive.get(event.run.agentId) === true;
+          daemonLastFeedLive.delete(event.run.agentId);
+          const parsedProposal = parseStructuredDaemonHitlProposal(event.run.responseOutput, {
+            agentId: event.run.agentId,
+            agentName: event.run.agentName,
+            liveMarketFeedConnected,
+          });
+          if (parsedProposal) {
+            const planId = `PLAN-DMN-${Date.now().toString(36).toUpperCase()}`;
+            const plan = {
+              id: planId,
+              title: parsedProposal.title,
+              route: parsedProposal.route,
+              asset: parsedProposal.asset,
+              fiat: parsedProposal.fiat,
+              capitalRequiredUsdt: parsedProposal.capitalRequiredUsdt,
+              expectedNetSpreadPct: parsedProposal.expectedNetSpreadPct,
+              expectedProfitUsdt: parsedProposal.expectedProfitUsdt,
+              riskLevel: parsedProposal.riskLevel,
+              rationale: parsedProposal.rationale,
+              status: 'PROPOSED' as const,
+              esSimulado: parsedProposal.esSimulado,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            };
+            db.saveStrategyPlan(plan);
+            for (const win of BrowserWindow.getAllWindows()) {
+              if (!win.isDestroyed()) {
+                win.webContents.send('copilot:proactive-event-alert', {
+                  id: `ALERT-${planId}`,
+                  severity: 'HIGH',
+                  title: `Propuesta HITL de ${event.run.agentName ?? event.run.agentId}`,
+                  message: `${parsedProposal.title} · Spread ${parsedProposal.expectedNetSpreadPct}% (${parsedProposal.esSimulado ? 'SIMULADO' : 'LIVE'})`,
+                  timestamp: Date.now(),
+                });
+              }
             }
           }
         } catch {
@@ -2018,7 +2026,7 @@ export function registerIpcHandlers(): void {
       const orch = getOrchestrator();
       const readOnlyGuard =
         req.blockedSkills.length > 0
-          ? `\n[GUARDRAIL READ-ONLY ACTIVO]: Las herramientas de mutacion (${req.blockedSkills.join(', ')}) estan bloqueadas en esta ejecucion. Si se requiere accion, formula una propuesta clara para aprobacion humana (HITL).`
+          ? `\n[GUARDRAIL READ-ONLY ACTIVO]: Las herramientas de mutacion (${req.blockedSkills.join(', ')}) estan bloqueadas a nivel de ejecucion. Si se requiere accion, responde con un bloque HITL_PROPOSAL_JSON: {"title":"...","route":"...","capitalRequiredUsdt":500,"expectedNetSpreadPct":0.65,"riskLevel":"MEDIUM","rationale":"..."} para aprobacion humana (HITL).`
           : '';
       const composedPrompt =
         `[AGENTE ACTIVO: ${req.agent.name} (${req.agent.id})]\n` +
@@ -2031,6 +2039,8 @@ export function registerIpcHandlers(): void {
         agentId: req.agent.id,
         provider: req.agent.modelProvider,
         model: req.agent.modelName,
+        allowedSkills: req.allowedSkills,
+        maxSteps: req.maxSteps,
         contextScope: {
           orderbook: req.agent.domain === 'P2P_DESK' || req.agent.domain === 'SECURITY',
           treasury: true,
@@ -2038,6 +2048,12 @@ export function registerIpcHandlers(): void {
           finance360: req.agent.domain === 'FINANCE_360',
         },
       });
+      if (req.triggerType === 'daemon_tick') {
+        daemonLastFeedLive.set(
+          req.agent.id,
+          Boolean(response.provenance?.liveMarketFeedConnected),
+        );
+      }
 
       return {
         reply: response.reply ?? '',

@@ -14,6 +14,7 @@ const ALLOWED_STDIO_COMMANDS = new Set([
   'docker',
   'bun',
   'deno',
+  'engram',
 ]);
 
 interface ConnectedFederatedSession {
@@ -56,6 +57,16 @@ export function validateFederatedServerInput(input: AddFederatedServerInput): st
     }
     if (!ALLOWED_STDIO_COMMANDS.has(cmd.toLowerCase())) {
       return `Comando "${cmd}" no permitido por política de seguridad. Permitidos: ${[...ALLOWED_STDIO_COMMANDS].join(', ')}.`;
+    }
+    // Strict subcommand fence for `engram`: ONLY exact `engram mcp [...]` with no `..` traversal
+    if (cmd.toLowerCase() === 'engram') {
+      const firstArg = input.args?.[0];
+      if (firstArg !== 'mcp') {
+        return 'El binario "engram" en federación solo permite el subcomando exacto "mcp" (ej. engram mcp --tools=agent).';
+      }
+      if (input.args?.some((a) => a.includes('..'))) {
+        return 'Los argumentos de "engram mcp" no pueden contener traversal de directorios ("..").';
+      }
     }
     if (input.args && (!Array.isArray(input.args) || input.args.length > 20)) {
       return 'Lista de argumentos inválida (máximo 20).';

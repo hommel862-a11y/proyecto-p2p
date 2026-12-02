@@ -3,7 +3,15 @@
  * Supports Google Gemini, OpenAI (ChatGPT), Anthropic (Claude), DeepSeek, and Qwen/OpenRouter.
  */
 
-export type AiProviderType = 'gemini' | 'openai' | 'anthropic' | 'deepseek' | 'qwen' | 'openrouter';
+export type AiProviderType =
+  | 'gemini'
+  | 'openai'
+  | 'anthropic'
+  | 'deepseek'
+  | 'qwen'
+  | 'openrouter'
+  | 'groq'
+  | 'ollama';
 
 export interface UniversalToolProperty {
   type:
@@ -49,6 +57,7 @@ export interface ToolCallResponse {
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  attachments?: Array<{ mimeType: string; dataBase64: string }>;
   toolCalls?: ToolCallRequest[];
   toolResponse?: ToolCallResponse;
 }
@@ -62,6 +71,7 @@ export interface AiGatewayConfig {
   maxTokens?: number;
   enableGoogleSearch?: boolean;
   signal?: AbortSignal;
+  onTextDelta?: (delta: string) => void;
 }
 
 export interface GroundingSource {

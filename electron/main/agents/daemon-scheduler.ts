@@ -19,27 +19,15 @@ import type {
   CustomAgentRepository,
 } from '../db/custom-agent.repository';
 
+import { COMPLETE_HITL_MUTATION_TOOLS } from '../ai-core/daemon-guardrails';
+
 export const MIN_DAEMON_INTERVAL_SEC = 60;
 
 /**
  * Tools that mutate live financial, CRM, or operational state and MUST require Human-in-the-Loop (HITL).
  * Background `daemon_tick` executions are strictly forbidden from calling these tools.
  */
-export const HITL_MUTATION_TOOLS: ReadonlySet<string> = new Set([
-  'publish_ad_price',
-  'toggle_ad_status',
-  'trigger_killswitch',
-  'dispatch_order_instructions',
-  'register_blacklisted_entity',
-  'add_operation_entry',
-  'execute_browser_operator_task',
-  'send_whatsapp_template',
-  'book_appointment',
-  'create_or_submit_quote',
-  'transition_pipeline_stage',
-  'update_lead_bant_and_profile',
-  'send_multichannel_alert',
-]);
+export const HITL_MUTATION_TOOLS: ReadonlySet<string> = COMPLETE_HITL_MUTATION_TOOLS;
 
 export interface AgentExecutionRequest {
   agent: CustomAgentRecord;
@@ -359,7 +347,7 @@ export class AgentDaemonScheduler {
     const allowedSkills: string[] = [];
     const blockedSkills: string[] = [];
     for (const skill of agent.skills) {
-      if (enforceReadOnly && HITL_MUTATION_TOOLS.has(skill)) {
+      if (enforceReadOnly && (HITL_MUTATION_TOOLS.has(skill) || skill.startsWith('ext.'))) {
         blockedSkills.push(skill);
       } else {
         allowedSkills.push(skill);

@@ -1166,6 +1166,8 @@ export type ExecutionProvenance =
   | 'deepseek'
   | 'qwen'
   | 'openrouter'
+  | 'groq'
+  | 'ollama'
   | 'deterministic'
   | 'heuristic'
   | 'simulated';
@@ -1263,6 +1265,8 @@ export interface CopilotSendMessageParams {
   provider?: string;
   model?: string;
   attachments?: CopilotAttachmentDto[];
+  allowedSkills?: string[];
+  maxSteps?: number;
 }
 
 export interface CopilotThreadDto {

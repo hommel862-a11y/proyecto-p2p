@@ -17,6 +17,7 @@ import type {
   AiGatewayConfig,
   GroundingSource,
 } from './types';
+import { parseOpenAiSseResponse } from '../ai-core/stream-client';
 
 export const DEFAULT_PROVIDER_MODELS: Record<AiProviderType, string> = {
   gemini: 'gemini-3.8-flash',
@@ -25,6 +26,8 @@ export const DEFAULT_PROVIDER_MODELS: Record<AiProviderType, string> = {
   deepseek: 'deepseek-chat',
   qwen: 'qwen/qwen-2.5-72b-instruct',
   openrouter: 'qwen/qwen-2.5-72b-instruct',
+  groq: 'llama-3.3-70b-versatile',
+  ollama: 'llama3.2:latest',
 };
 
 export class UniversalAiGateway {
@@ -62,6 +65,8 @@ export class UniversalAiGateway {
       case 'deepseek':
       case 'qwen':
       case 'openrouter':
+      case 'groq':
+      case 'ollama':
         return this.completeOpenAiCompatible(provider, config.apiKey, model, messages, tools, config);
       case 'anthropic':
         return this.completeAnthropic(
@@ -114,11 +119,35 @@ export class UniversalAiGateway {
         };
       }
 
+      if (provider === 'ollama') {
+        const safeChatUrl = this.assertLoopbackOllamaEndpoint(customEndpoint);
+        const base = safeChatUrl.replace(/\/v1\/chat\/completions\/?$/, '');
+        const res = await fetch(`${base}/api/tags`, {
+          method: 'GET',
+          signal: this.buildFetchSignal(undefined, 6_000),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { models?: Array<{ name?: string }> };
+          const count = Array.isArray(json.models) ? json.models.length : 0;
+          return {
+            success: true,
+            model: effectiveModel,
+            message: `¡Ollama local conectado (${count} modelos disponibles en ${base})!`,
+          };
+        }
+        return {
+          success: false,
+          model: effectiveModel,
+          message: `Ollama local respondió HTTP ${res.status}. Verificá que ollama serve esté activo.`,
+        };
+      }
+
       if (
         provider === 'openai' ||
         provider === 'deepseek' ||
         provider === 'qwen' ||
-        provider === 'openrouter'
+        provider === 'openrouter' ||
+        provider === 'groq'
       ) {
         const endpoint = this.resolveEndpoint(provider, customEndpoint);
         const res = await fetch(endpoint, {
@@ -433,6 +462,18 @@ export class UniversalAiGateway {
           })),
         };
       }
+      if (m.role === 'user' && Array.isArray(m.attachments) && m.attachments.length > 0) {
+        const parts: Array<Record<string, unknown>> = [{ type: 'text', text: m.content }];
+        for (const att of m.attachments) {
+          if (att.mimeType.startsWith('image/') && att.dataBase64) {
+            parts.push({
+              type: 'image_url',
+              image_url: { url: `data:${att.mimeType};base64,${att.dataBase64}` },
+            });
+          }
+        }
+        return { role: 'user', content: parts };
+      }
       return {
         role: m.role,
         content: m.content,
@@ -453,11 +494,13 @@ export class UniversalAiGateway {
       },
     }));
 
+    const wantsStream = Boolean(config.onTextDelta);
     const body: Record<string, unknown> = {
       model,
       messages: formattedMessages,
       temperature: config.temperature ?? 0.2,
       max_tokens: config.maxTokens ?? 2048,
+      ...(wantsStream ? { stream: true } : {}),
     };
 
     if (formattedTools.length > 0) {
@@ -465,12 +508,18 @@ export class UniversalAiGateway {
       body['tool_choice'] = 'auto';
     }
 
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (apiKey && provider !== 'ollama') {
+      headers['Authorization'] = `Bearer ${apiKey}`;
+    } else if (apiKey && provider === 'ollama') {
+      headers['Authorization'] = `Bearer ${apiKey}`;
+    }
+
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
+      headers,
       body: JSON.stringify(body),
       signal: this.buildFetchSignal(config.signal, 30_000),
     });
@@ -480,53 +529,16 @@ export class UniversalAiGateway {
       throw new Error(`${provider.toUpperCase()} API Error (HTTP ${res.status}): ${errText}`);
     }
 
-    const data = (await res.json()) as {
-      choices?: {
-        message?: {
-          content?: string | null;
-          tool_calls?: {
-            id: string;
-            function?: { name: string; arguments: string };
-          }[];
-        };
-      }[];
-      usage?: {
-        prompt_tokens?: number;
-        completion_tokens?: number;
-        total_tokens?: number;
-      };
-    };
-
-    const choice = data.choices?.[0]?.message;
-    const text = choice?.content || '';
-
-    let toolCalls: ToolCallRequest[] | undefined;
-    if (choice?.tool_calls && choice.tool_calls.length > 0) {
-      toolCalls = choice.tool_calls.map((tc) => {
-        let parsedArgs = {};
-        try {
-          parsedArgs = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {};
-        } catch {
-          parsedArgs = {};
-        }
-        return {
-          id: tc.id,
-          name: tc.function?.name || '',
-          args: parsedArgs,
-        };
-      });
-    }
+    const parsed = await parseOpenAiSseResponse(res, config.onTextDelta);
+    const toolCalls: ToolCallRequest[] | undefined =
+      parsed.toolCalls.length > 0 ? parsed.toolCalls : undefined;
 
     return {
-      text,
+      text: parsed.text,
       toolCalls,
       provider,
       model,
-      usage: {
-        promptTokens: data.usage?.prompt_tokens,
-        completionTokens: data.usage?.completion_tokens,
-        totalTokens: data.usage?.total_tokens,
-      },
+      usage: parsed.usage,
     };
   }
 
@@ -663,7 +675,32 @@ export class UniversalAiGateway {
   // ───────────────────────────────────────────────────────────────────────────
   // Helper Utilities
   // ───────────────────────────────────────────────────────────────────────────
+  private assertLoopbackOllamaEndpoint(customEndpoint?: string): string {
+    const raw = (customEndpoint || 'http://127.0.0.1:11434/v1/chat/completions').trim();
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      throw new Error('Ollama endpoint inválido: debe ser una URL HTTP loopback (127.0.0.1 o localhost).');
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (
+      parsed.protocol !== 'http:' ||
+      (host !== '127.0.0.1' && host !== 'localhost') ||
+      parsed.username ||
+      parsed.password
+    ) {
+      throw new Error(
+        `Ollama bloqueado por política anti-SSRF: solo se permite http://127.0.0.1 o http://localhost sin credenciales (recibido: ${parsed.origin}).`,
+      );
+    }
+    return parsed.toString();
+  }
+
   private resolveEndpoint(provider: AiProviderType, customEndpoint?: string): string {
+    if (provider === 'ollama') {
+      return this.assertLoopbackOllamaEndpoint(customEndpoint);
+    }
     if (customEndpoint) return customEndpoint;
     switch (provider) {
       case 'openai':
@@ -673,6 +710,8 @@ export class UniversalAiGateway {
       case 'qwen':
       case 'openrouter':
         return 'https://openrouter.ai/api/v1/chat/completions';
+      case 'groq':
+        return 'https://api.groq.com/openai/v1/chat/completions';
       default:
         return 'https://api.openai.com/v1/chat/completions';
     }
