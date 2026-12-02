@@ -3,6 +3,7 @@ import {
   type VerifyInboundTransferInput,
 } from '../schemas/index.js';
 import { unverifiedVerdict } from '../core/verdict.js';
+import { getMcpRuntimeBridge } from '../runtime-bridge.js';
 
 /**
  * This is the highest-consequence fabricated verdict in the toolset.
@@ -30,6 +31,35 @@ export const verifyInboundTransferTool = {
   inputSchema: VerifyInboundTransferInputSchema,
   execute: (input: VerifyInboundTransferInput) => {
     const ref = input.referenceNumber.trim();
+
+    const dbCheck = getMcpRuntimeBridge()?.verifyInboundTransfer?.({
+      reference: ref,
+      expectedAmountVes: input.amountVes,
+      bank: input.bankCode,
+    });
+    if (dbCheck?.found && dbCheck.event) {
+      return {
+        verdict: dbCheck.amountMatches
+          ? ('VERIFIED_BANK_EMAIL_MATCH' as const)
+          : ('AMOUNT_MISMATCH_IN_BANK_EVENT' as const),
+        actionable: dbCheck.amountMatches,
+        referenceNumber: ref,
+        amountVes: input.amountVes,
+        observedBankAmountVes: dbCheck.event.amountFiat,
+        bankCode: input.bankCode,
+        matchedBank: dbCheck.event.bank,
+        status: dbCheck.amountMatches ? 'MATCH_FOUND_IMAP_BANK_EMAIL' : 'AMOUNT_MISMATCH',
+        bankContacted: false,
+        source: 'LOCAL_SQLITE_IMAP_BANK_EMAIL',
+        payerName: dbCheck.event.payerName ?? null,
+        payerIdDoc: dbCheck.event.payerIdDoc ?? null,
+        ledgerReceiptId: dbCheck.event.id ?? null,
+        recommendation: dbCheck.amountMatches
+          ? 'CONFIRMED_VIA_OFFICIAL_BANK_EMAIL_VERIFY_KYC_NAME_BEFORE_RELEASE'
+          : 'DO_NOT_RELEASE_AMOUNT_MISMATCH',
+        timestamp: new Date().toISOString(),
+      };
+    }
 
     return unverifiedVerdict(
       {

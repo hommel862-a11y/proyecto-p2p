@@ -71,6 +71,46 @@ export interface McpRuntimeBridge {
   }) => Promise<McpRuntimeAlertDispatchResult>;
   getOmnichannelStatus?: () => Promise<Record<string, unknown>>;
   invokeIpc?: (channel: string, args: unknown) => Promise<Record<string, unknown>>;
+  getSecret?: (key: string) => string | undefined;
+  screenOfacAddress?: (address: string) => {
+    synced: boolean;
+    sanctioned: boolean | null;
+    totalIndexed: number;
+    lastSyncedAt: string | null;
+    match?: { address: string; currency: string; entityName: string; program: string };
+  };
+  verifyInboundTransfer?: (params: {
+    reference: string;
+    expectedAmountVes: number;
+    bank?: string;
+  }) => {
+    found: boolean;
+    amountMatches: boolean;
+    totalEventsInDb: number;
+    event?: {
+      id?: number;
+      bank: string;
+      reference: string;
+      amountFiat: number;
+      payerName?: string;
+      payerIdDoc?: string;
+      receivedAt?: number;
+    };
+  };
+  executeBinanceSapi?: (request: {
+    action: 'LIST_ADS' | 'UPDATE_AD' | 'POST_AD' | 'UPDATE_STATUS';
+    payload?: Record<string, unknown>;
+    humanConfirm?: boolean;
+  }) => Promise<Record<string, unknown>>;
+  saveEvidenceDossier?: (params: {
+    filename: string;
+    content: string | Record<string, unknown>;
+    kind: 'dossier' | 'fifo_export' | 'backup' | 'other';
+  }) => { filename: string; sizeBytes: number; sha256: string; createdAt: string; kind: string };
+  listEvidenceVault?: () => {
+    vaultDir: string;
+    files: Array<{ filename: string; sizeBytes: number; sha256: string; createdAt: string; kind: string }>;
+  };
 }
 
 let activeBridge: McpRuntimeBridge | null = null;

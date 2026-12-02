@@ -216,6 +216,16 @@ export function createP2PApi(ipc: IpcInvoke, onEvent?: IpcOn): P2PApi {
         ipc('p2p:mcp-prompts', name ? { action, name } : { action }) as Promise<any>,
       connectors: (action: 'list' | 'toggle' | 'probe', id?: string, enabled?: boolean) =>
         ipc('p2p:mcp-connectors', { action, id, enabled }) as Promise<any>,
+      vault: (action: 'list' | 'set' | 'delete', key?: string, value?: string) =>
+        ipc('p2p:mcp-vault', { action, key, value }) as Promise<any>,
+      federation: (
+        action: 'list' | 'add' | 'remove' | 'connect' | 'disconnect',
+        params?: { id?: string; server?: unknown },
+      ) => ipc('p2p:mcp-federation', { action, ...params }) as Promise<any>,
+      ofac: (action: 'status' | 'sync') => ipc('p2p:mcp-ofac', { action }) as Promise<any>,
+      imap: (action: 'status' | 'sync', lookbackDays?: number) =>
+        ipc('p2p:mcp-imap', lookbackDays ? { action, lookbackDays } : { action }) as Promise<any>,
+      evidence: (action: 'list') => ipc('p2p:mcp-evidence', { action }) as Promise<any>,
     },
     clipboard: {
       toggleWatcher: (enabled: boolean) =>
@@ -420,6 +430,11 @@ export const ALLOWED_CHANNELS = [
   'p2p:mcp-resources',
   'p2p:mcp-prompts',
   'p2p:mcp-connectors',
+  'p2p:mcp-vault',
+  'p2p:mcp-federation',
+  'p2p:mcp-ofac',
+  'p2p:mcp-imap',
+  'p2p:mcp-evidence',
   'p2p:clipboard-watcher-toggle',
   'p2p:clipboard-watcher-status',
   'agents:list',

@@ -2,10 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { P2PDatabaseService } from './db/database';
 import type {
+  BinanceMerchantSapiAction,
   McpConnectorProbeResult,
   McpExternalConnectorDto,
+  McpVaultKeyName,
 } from '../shared/types';
 import { mcpHostManager, type McpLoadedModule } from './mcp-host';
+import { mcpVaultService, isAllowedMcpVaultKey } from './mcp-vault';
+import { screenAddressLocalOfac } from './ofac-sdn-store';
+import {
+  getImapConciliatorStatus,
+  verifyInboundTransferInDb,
+} from './bank-email-conciliator';
+import { evidenceVaultService } from './evidence-vault';
+import { executeBinanceMerchantSapi } from './binance-merchant-sapi';
+import { getBinanceVaultStatus } from './binance-vault-config';
+import { killswitchState } from './ipc/killswitch-state';
 
 interface ConnectorDefinition {
   id: string;
@@ -51,26 +63,61 @@ const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
   },
   {
     id: 'trongrid-usdt-blockchain',
-    name: 'TronGrid / EVM Blockchain MCP',
+    name: 'OFAC SDN + Multi-Chain (TronGrid & EVM) MCP',
     priority: 'P1',
     category: 'blockchain',
     transport: 'http-api',
     description:
-      'Verificación on-chain en vivo de transacciones USDT TRC-20, saldo real de wallets, antigüedad de cuenta y banderas antifraude.',
+      'Verificación on-chain USDT/USDC en Tron TRC-20, BSC BEP-20, Polygon y Arbitrum + screening local OFAC SDN en SQLite (<5 ms).',
     defaultEnabled: true,
-    tools: ['verify_trc20_usdt_tx', 'inspect_tron_wallet_live'],
-    requiredEnvOrVaultKeys: ['TRONGRID_API_KEY (opcional)'],
+    tools: ['verify_trc20_usdt_tx', 'inspect_tron_wallet_live', 'verify_evm_stablecoin_tx', 'screen_wallet_address'],
+    requiredEnvOrVaultKeys: ['TRONGRID_API_KEY (opcional)', 'EVM_RPC_BSC_URL (opcional)'],
   },
   {
-    id: 'playwright-bank-monitor',
-    name: 'VE Bank Portal & Browser Probe MCP',
+    id: 'binance-merchant-sapi',
+    name: 'Binance Merchant SAPI & Operator Dock MCP',
+    priority: 'P0',
+    category: 'omnichannel',
+    transport: 'internal-bridge',
+    description:
+      'Lectura y escritura firmada HMAC-SHA256 contra Binance Merchant SAPI con proxy IP estática, bóveda DPAPI y bloqueo por Kill-Switch + HITL.',
+    defaultEnabled: true,
+    tools: ['list_binance_merchant_ads', 'execute_binance_merchant_sapi', 'publish_ad_price'],
+    requiredEnvOrVaultKeys: ['Binance Vault DPAPI (configurado en Mercado / Ad Studio)'],
+  },
+  {
+    id: 'bank-email-imap',
+    name: 'Bank Email Conciliator MCP (IMAP Read-Only)',
     priority: 'P1',
     category: 'browser',
     transport: 'http-api',
     description:
-      'Sondeo HTTPS anti-SSRF en vivo a portales bancarios oficiales de Venezuela (Banesco, Mercantil, BDV, BCV, Bancamiga, BNC, Provincial).',
+      'Cliente TLS IMAP solo lectura (EXAMINE INBOX) con lista blanca de 7 bancos VE que alimenta inbound_bank_events y verifica transferencias reales.',
     defaultEnabled: true,
-    tools: ['probe_ve_bank_portal_live', 'execute_browser_operator_task'],
+    tools: ['verify_inbound_transfer'],
+    requiredEnvOrVaultKeys: ['IMAP_HOST', 'IMAP_USER', 'IMAP_PASS'],
+  },
+  {
+    id: 'playwright-bank-monitor',
+    name: 'VE Bank Portal & BCV Official Fail-Over MCP',
+    priority: 'P1',
+    category: 'browser',
+    transport: 'http-api',
+    description:
+      'Sondeo HTTPS anti-SSRF a 7 portales bancarios oficiales de Venezuela + fail-over directo a bcv.org.ve cuando CotizaVe cae.',
+    defaultEnabled: true,
+    tools: ['probe_ve_bank_portal_live', 'fetch_bcv_official_failover', 'execute_browser_operator_task'],
+  },
+  {
+    id: 'evidence-vault-sandbox',
+    name: 'Evidence Vault & Fiscal Export MCP',
+    priority: 'P1',
+    category: 'database',
+    transport: 'internal-bridge',
+    description:
+      'Almacenamiento sandboxed (anti path-traversal) en userData/evidence-vault con checksums SHA-256 para dossieres de disputa y reportes FIFO.',
+    defaultEnabled: true,
+    tools: ['export_evidence_dossier', 'list_evidence_vault', 'compile_dispute_dossier'],
   },
   {
     id: 'google-workspace-oauth',
@@ -91,10 +138,10 @@ const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     category: 'crm',
     transport: 'http-api',
     description:
-      'Conector de datos para Agencia Digital 360 y CRM multi-sede usando certificado TLS local supabase-ca.pem y credenciales en entorno.',
+      'Consulta solo lectura PostgREST HTTPS para cruzar leads, clientes, cotizaciones y cobranzas de Agencia Digital 360 con Finanzas 360.',
     defaultEnabled: false,
-    tools: ['f360_get_treasury_summary', 'f360_audit_overdue_and_runway'],
-    requiredEnvOrVaultKeys: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY / DATABASE_URL'],
+    tools: ['supabase_crm_query', 'f360_get_treasury_summary', 'f360_audit_overdue_and_runway'],
+    requiredEnvOrVaultKeys: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'],
   },
 ];
 
@@ -125,16 +172,46 @@ function computeDefaultStatus(
         status: 'READY',
         detailMessage: 'Lista blanca de 7 portales bancarios VE activa para sondeo HTTPS en vivo.',
       };
+    case 'binance-merchant-sapi': {
+      if (!db) return { status: 'OFFLINE', detailMessage: 'SQLite no adjunto.' };
+      const st = getBinanceVaultStatus(db);
+      return st.hasCredentials
+        ? {
+            status: 'CONNECTED',
+            detailMessage: `Binance Vault DPAPI activo (Nivel ${st.merchantLevel}).`,
+          }
+        : {
+            status: 'NEEDS_CONFIG',
+            detailMessage: 'Configurá tus API Keys de Binance Merchant en la Bóveda de Ad Studio.',
+          };
+    }
+    case 'bank-email-imap': {
+      const imapSt = getImapConciliatorStatus();
+      return imapSt.configured
+        ? { status: 'CONNECTED', detailMessage: `IMAP Read-Only configurado (${imapSt.host}).` }
+        : {
+            status: 'NEEDS_CONFIG',
+            detailMessage: 'Configurá IMAP_HOST, IMAP_USER e IMAP_PASS en la Bóveda DPAPI MCP.',
+          };
+    }
+    case 'evidence-vault-sandbox': {
+      const listed = evidenceVaultService.listFiles();
+      return {
+        status: 'CONNECTED',
+        detailMessage: `Sandbox activo (${listed.files.length} archivos verificados con SHA-256).`,
+      };
+    }
     case 'google-workspace-oauth': {
       const configured = Boolean(
-        process.env['GOOGLE_ACCESS_TOKEN'] || process.env['GOOGLE_SERVICE_ACCOUNT_KEY_JSON'],
+        mcpVaultService.getSecret('GOOGLE_ACCESS_TOKEN') ||
+          mcpVaultService.getSecret('GOOGLE_SERVICE_ACCOUNT_KEY_JSON'),
       );
       return configured
         ? { status: 'CONNECTED', detailMessage: 'Credenciales Google Drive/Sheets detectadas (RS256/OAuth).' }
         : { status: 'NEEDS_CONFIG', detailMessage: 'Falta GOOGLE_ACCESS_TOKEN o GOOGLE_SERVICE_ACCOUNT_KEY_JSON.' };
     }
     case 'supabase-crm-postgres': {
-      const hasUrl = Boolean(process.env['SUPABASE_URL'] || process.env['DATABASE_URL']);
+      const hasUrl = Boolean(mcpVaultService.getSecret('SUPABASE_URL') || process.env['DATABASE_URL']);
       const hasCa = fs.existsSync(path.join(process.cwd(), 'supabase-ca.pem'));
       if (hasUrl) {
         return {
@@ -145,8 +222,8 @@ function computeDefaultStatus(
       return {
         status: 'NEEDS_CONFIG',
         detailMessage: hasCa
-          ? 'Certificado supabase-ca.pem encontrado; falta SUPABASE_URL / DATABASE_URL.'
-          : 'Falta configurar SUPABASE_URL o DATABASE_URL.',
+          ? 'Certificado supabase-ca.pem encontrado; falta SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.'
+          : 'Falta configurar SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en la Bóveda DPAPI.',
       };
     }
     default:
@@ -289,16 +366,66 @@ export async function probeExternalConnector(connectorId: string): Promise<McpCo
         };
       }
 
+      case 'binance-merchant-sapi': {
+        if (!db) {
+          return {
+            connectorId,
+            ok: false,
+            status: 'OFFLINE',
+            latencyMs: Date.now() - start,
+            message: 'SQLite no adjunto.',
+            checkedAt,
+          };
+        }
+        const st = getBinanceVaultStatus(db);
+        return {
+          connectorId,
+          ok: st.hasCredentials,
+          status: st.hasCredentials ? 'CONNECTED' : 'NEEDS_CONFIG',
+          latencyMs: Date.now() - start,
+          message: st.hasCredentials
+            ? `Binance Vault DPAPI listo (Tier: ${st.merchantLevel}, Proxy: ${st.hasProxyUrl ? 'ON' : 'DIRECT'}).`
+            : 'Configurá tus credenciales de Binance Merchant en la Bóveda DPAPI.',
+          checkedAt,
+        };
+      }
+
+      case 'bank-email-imap': {
+        const imapSt = getImapConciliatorStatus();
+        return {
+          connectorId,
+          ok: imapSt.configured,
+          status: imapSt.configured ? 'CONNECTED' : 'NEEDS_CONFIG',
+          latencyMs: Date.now() - start,
+          message: imapSt.configured
+            ? `IMAP TLS listo (${imapSt.host}). Usá el botón "Conciliar Correo IMAP" para escanear pagos VE.`
+            : imapSt.error ?? 'IMAP no configurado.',
+          checkedAt,
+        };
+      }
+
+      case 'evidence-vault-sandbox': {
+        const listed = evidenceVaultService.listFiles();
+        return {
+          connectorId,
+          ok: true,
+          status: 'CONNECTED',
+          latencyMs: Date.now() - start,
+          message: `Evidence Vault OK (${listed.files.length} archivos SHA-256 en ${listed.vaultDir}).`,
+          checkedAt,
+        };
+      }
+
       case 'google-workspace-oauth': {
-        const hasToken = Boolean(process.env['GOOGLE_ACCESS_TOKEN']);
-        const hasSa = Boolean(process.env['GOOGLE_SERVICE_ACCOUNT_KEY_JSON']);
+        const hasToken = Boolean(mcpVaultService.getSecret('GOOGLE_ACCESS_TOKEN'));
+        const hasSa = Boolean(mcpVaultService.getSecret('GOOGLE_SERVICE_ACCOUNT_KEY_JSON'));
         if (!hasToken && !hasSa) {
           return {
             connectorId,
             ok: false,
             status: 'NEEDS_CONFIG',
             latencyMs: Date.now() - start,
-            message: 'Configurá GOOGLE_ACCESS_TOKEN o GOOGLE_SERVICE_ACCOUNT_KEY_JSON para habilitar Drive/Sheets en vivo.',
+            message: 'Configurá GOOGLE_ACCESS_TOKEN o GOOGLE_SERVICE_ACCOUNT_KEY_JSON en la Bóveda DPAPI MCP.',
             checkedAt,
           };
         }
@@ -315,7 +442,7 @@ export async function probeExternalConnector(connectorId: string): Promise<McpCo
       }
 
       case 'supabase-crm-postgres': {
-        const url = process.env['SUPABASE_URL'];
+        const url = mcpVaultService.getSecret('SUPABASE_URL');
         const dbUrl = process.env['DATABASE_URL'];
         if (!url && !dbUrl) {
           return {
@@ -323,7 +450,7 @@ export async function probeExternalConnector(connectorId: string): Promise<McpCo
             ok: false,
             status: 'NEEDS_CONFIG',
             latencyMs: Date.now() - start,
-            message: 'Configurá SUPABASE_URL o DATABASE_URL para sincronizar CRM Agencia 360.',
+            message: 'Configurá SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en la Bóveda DPAPI MCP.',
             checkedAt,
           };
         }
@@ -454,8 +581,8 @@ export function attachElectronRuntimeBridge(
       messageMarkdown: string;
       orderId?: string;
     }) => {
-      const tgToken = process.env['TELEGRAM_BOT_TOKEN'];
-      const tgChatId = process.env['TELEGRAM_CHAT_ID'];
+      const tgToken = mcpVaultService.getSecret('TELEGRAM_BOT_TOKEN');
+      const tgChatId = mcpVaultService.getSecret('TELEGRAM_CHAT_ID');
       if ((params.channel === 'TELEGRAM' || params.channel === 'ALL') && tgToken && tgChatId) {
         try {
           const res = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
@@ -525,5 +652,44 @@ export function attachElectronRuntimeBridge(
       }
       return { error: `Channel ${channel} not bridged in Electron MCP host` };
     },
+
+    getSecret: (key: string) =>
+      isAllowedMcpVaultKey(key) ? mcpVaultService.getSecret(key as McpVaultKeyName) : undefined,
+
+    screenOfacAddress: (address: string) => screenAddressLocalOfac(db, address),
+
+    verifyInboundTransfer: (params: {
+      reference: string;
+      expectedAmountVes: number;
+      bank?: string;
+    }) => verifyInboundTransferInDb(db, params),
+
+    executeBinanceSapi: db
+      ? async (request: {
+          action: BinanceMerchantSapiAction;
+          payload?: Record<string, unknown>;
+        }) => {
+          const res = await executeBinanceMerchantSapi(
+            db,
+            {
+              action: request.action,
+              payload: request.payload,
+            },
+            {
+              fetchImpl: (url, init) => fetch(url, init),
+              isKillswitchActive: () => killswitchState.isTriggered,
+            },
+          );
+          return res as unknown as Record<string, unknown>;
+        }
+      : undefined,
+
+    saveEvidenceDossier: (params: {
+      filename: string;
+      content: string | Record<string, unknown>;
+      kind: 'dossier' | 'fifo_export' | 'backup' | 'other';
+    }) => evidenceVaultService.saveArtifact(params),
+
+    listEvidenceVault: () => evidenceVaultService.listFiles(),
   });
 }

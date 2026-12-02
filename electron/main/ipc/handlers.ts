@@ -68,6 +68,11 @@ import {
   handleMcpResources,
   handleMcpPrompts,
   handleMcpConnectors,
+  handleMcpVault,
+  handleMcpFederation,
+  handleMcpOfac,
+  handleMcpImap,
+  handleMcpEvidence,
 } from '../mcp-bootstrap';
 import { AlphaWatcher } from '../alpha-watcher';
 import { BinanceOperatorDock, isAllowedBinanceDockUrl } from '../binance-operator-dock';
@@ -1857,6 +1862,76 @@ export function registerIpcHandlers(): void {
       typeof id === 'string' ? id : undefined,
       typeof enabled === 'boolean' ? enabled : undefined,
     );
+  });
+
+  ipcMain.removeHandler('p2p:mcp-vault');
+  ipcMain.handle('p2p:mcp-vault', async (_event: IpcMainInvokeEvent, rawParams: unknown) => {
+    if (!rawParams || typeof rawParams !== 'object') {
+      throw new Error('Parámetros IPC de mcp-vault inválidos.');
+    }
+    const { action, key, value } = rawParams as Record<string, unknown>;
+    if (action !== 'list' && action !== 'set' && action !== 'delete') {
+      throw new Error(`Acción MCP vault no permitida: ${String(action)}`);
+    }
+    return handleMcpVault(
+      action,
+      typeof key === 'string' ? key : undefined,
+      typeof value === 'string' ? value : undefined,
+    );
+  });
+
+  ipcMain.removeHandler('p2p:mcp-federation');
+  ipcMain.handle('p2p:mcp-federation', async (_event: IpcMainInvokeEvent, rawParams: unknown) => {
+    if (!rawParams || typeof rawParams !== 'object') {
+      throw new Error('Parámetros IPC de mcp-federation inválidos.');
+    }
+    const { action, id, server } = rawParams as Record<string, unknown>;
+    if (
+      action !== 'list' &&
+      action !== 'add' &&
+      action !== 'remove' &&
+      action !== 'connect' &&
+      action !== 'disconnect'
+    ) {
+      throw new Error(`Acción MCP federation no permitida: ${String(action)}`);
+    }
+    return handleMcpFederation(action, {
+      id: typeof id === 'string' ? id : undefined,
+      server: server && typeof server === 'object' ? (server as any) : undefined,
+    });
+  });
+
+  ipcMain.removeHandler('p2p:mcp-ofac');
+  ipcMain.handle('p2p:mcp-ofac', async (_event: IpcMainInvokeEvent, rawParams: unknown) => {
+    if (!rawParams || typeof rawParams !== 'object') {
+      throw new Error('Parámetros IPC de mcp-ofac inválidos.');
+    }
+    const { action } = rawParams as Record<string, unknown>;
+    if (action !== 'status' && action !== 'sync') {
+      throw new Error(`Acción MCP OFAC no permitida: ${String(action)}`);
+    }
+    return handleMcpOfac(action);
+  });
+
+  ipcMain.removeHandler('p2p:mcp-imap');
+  ipcMain.handle('p2p:mcp-imap', async (_event: IpcMainInvokeEvent, rawParams: unknown) => {
+    if (!rawParams || typeof rawParams !== 'object') {
+      throw new Error('Parámetros IPC de mcp-imap inválidos.');
+    }
+    const { action, lookbackDays } = rawParams as Record<string, unknown>;
+    if (action !== 'status' && action !== 'sync') {
+      throw new Error(`Acción MCP IMAP no permitida: ${String(action)}`);
+    }
+    const days =
+      typeof lookbackDays === 'number' && Number.isInteger(lookbackDays) && lookbackDays >= 1 && lookbackDays <= 14
+        ? lookbackDays
+        : undefined;
+    return handleMcpImap(action, days);
+  });
+
+  ipcMain.removeHandler('p2p:mcp-evidence');
+  ipcMain.handle('p2p:mcp-evidence', async () => {
+    return handleMcpEvidence();
   });
 
   ipcMain.removeHandler('p2p:clipboard-watcher-toggle');

@@ -1,5 +1,6 @@
 import { ScreenWalletAddressInputSchema, type ScreenWalletAddressInput } from '../schemas/index.js';
 import { unverifiedVerdict } from '../core/verdict.js';
+import { getMcpRuntimeBridge } from '../runtime-bridge.js';
 
 /**
  * AML screening requires the sanctions feed (OFAC SDN, UN Consolidated List).
@@ -40,6 +41,46 @@ export const screenWalletAddressTool = {
 
     if (input.expectedAmountUsdt && input.expectedAmountUsdt > 10000) {
       flags.push('HIGH_VALUE_TRANSACTION_DECLARED_BY_CALLER');
+    }
+
+    const ofac = getMcpRuntimeBridge()?.screenOfacAddress?.(addr);
+    if (ofac?.synced) {
+      if (ofac.sanctioned && ofac.match) {
+        return {
+          verdict: 'SANCTIONED_OFAC_MATCH' as const,
+          actionable: true,
+          address: addr,
+          network,
+          declaredAmountUsdt: input.expectedAmountUsdt ?? null,
+          structuralFlags: [...flags, 'OFAC_SDN_EXACT_MATCH'],
+          riskScore: 100,
+          riskLevel: 'CRITICAL' as const,
+          recommendation: 'BLOCK_IMMEDIATELY_OFAC_SANCTIONED',
+          sanctionedMatch: true,
+          ofacMatch: ofac.match,
+          ofacIndexSize: ofac.totalIndexed,
+          ofacSyncedAt: ofac.lastSyncedAt,
+          timestamp: new Date().toISOString(),
+        };
+      }
+      return {
+        verdict: 'CLEAR_OFAC_LOCAL_DB' as const,
+        actionable: true,
+        address: addr,
+        network,
+        declaredAmountUsdt: input.expectedAmountUsdt ?? null,
+        structuralFlags: flags,
+        riskScore: flags.length > 0 ? 35 : 5,
+        riskLevel: flags.length > 0 ? ('MEDIUM' as const) : ('LOW' as const),
+        recommendation:
+          flags.length > 0
+            ? 'REVIEW_STRUCTURAL_FLAGS_MANUAL'
+            : 'NO_OFAC_SDN_MATCH_PROCEED_WITH_STANDARD_KYC',
+        sanctionedMatch: false,
+        ofacIndexSize: ofac.totalIndexed,
+        ofacSyncedAt: ofac.lastSyncedAt,
+        timestamp: new Date().toISOString(),
+      };
     }
 
     return unverifiedVerdict(

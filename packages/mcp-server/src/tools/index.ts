@@ -77,6 +77,16 @@ import {
   inspectTronWalletLiveTool,
   probeVeBankPortalLiveTool,
 } from './external_connectors_tools.js';
+// Enterprise Connectors (Binance SAPI, EVM Multi-Chain, BCV Fail-Over, Evidence Vault, Supabase CRM)
+import {
+  listBinanceMerchantAdsTool,
+  executeBinanceMerchantSapiTool,
+  verifyEvmStablecoinTxTool,
+  fetchBcvOfficialFailoverTool,
+  exportEvidenceDossierTool,
+  listEvidenceVaultTool,
+  supabaseCrmQueryTool,
+} from './enterprise_mcp_tools.js';
 
 export const ALL_MCP_TOOLS = [
   calculateSpreadTool,
@@ -154,6 +164,14 @@ export const ALL_MCP_TOOLS = [
   verifyTrc20UsdtTxTool,
   inspectTronWalletLiveTool,
   probeVeBankPortalLiveTool,
+  // Enterprise Connectors
+  listBinanceMerchantAdsTool,
+  executeBinanceMerchantSapiTool,
+  verifyEvmStablecoinTxTool,
+  fetchBcvOfficialFailoverTool,
+  exportEvidenceDossierTool,
+  listEvidenceVaultTool,
+  supabaseCrmQueryTool,
 ];
 
 export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
@@ -186,6 +204,13 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
     verifyTrc20UsdtTxTool,
     inspectTronWalletLiveTool,
     probeVeBankPortalLiveTool,
+    listBinanceMerchantAdsTool,
+    executeBinanceMerchantSapiTool,
+    verifyEvmStablecoinTxTool,
+    fetchBcvOfficialFailoverTool,
+    exportEvidenceDossierTool,
+    listEvidenceVaultTool,
+    supabaseCrmQueryTool,
   ],
   'p2p-finance-360': [
     f360GetTreasurySummaryTool,
@@ -200,6 +225,7 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
     inspectTxTaintTool,
     verifyTrc20UsdtTxTool,
     inspectTronWalletLiveTool,
+    verifyEvmStablecoinTxTool,
     checkCounterpartyBlacklistTool,
     registerBlacklistedEntityTool,
     auditAndRiskAnalyticsTool,
@@ -222,7 +248,11 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
     executeBrowserOperatorTaskTool,
     evaluateFxDeskPlanTool,
   ],
-  'p2p-dispute-dossier': [compileDisputeDossierTool],
+  'p2p-dispute-dossier': [
+    compileDisputeDossierTool,
+    exportEvidenceDossierTool,
+    listEvidenceVaultTool,
+  ],
   'p2p-sudeban-radar': [evaluateAccountSaturationTool],
   'p2p-portfolio-risk': [
     calculateDeltaNeutralHedgeTool,
@@ -242,6 +272,7 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
   ],
   'p2p-macro-predictor': [
     getBcvRatesTool,
+    fetchBcvOfficialFailoverTool,
     getParallelRatesTool,
     calculateRateGapTool,
     checkBcvInterventionWindowTool,
@@ -249,7 +280,12 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
     predictBcvMacroRegimeTool,
     evaluateFxDeskPlanTool,
   ],
-  'p2p-google-workspace': [gdriveBackupReceiptTool, gsheetsSyncTradeTool, gdriveSyncDbBackupTool],
+  'p2p-google-workspace': [
+    gdriveBackupReceiptTool,
+    gsheetsSyncTradeTool,
+    gdriveSyncDbBackupTool,
+    supabaseCrmQueryTool,
+  ],
   'p2p-counterparty-mesh': [
     consultZkMarketMeshTool,
     lookupCounterpartyReputationTool,
@@ -260,6 +296,8 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
     publishAdPriceTool,
     toggleAdStatusTool,
     auditAdCompetitivenessTool,
+    listBinanceMerchantAdsTool,
+    executeBinanceMerchantSapiTool,
   ],
   'p2p-arbitrage-engine': [
     calculateSpreadTool,
@@ -350,4 +388,12 @@ export {
   verifyTrc20UsdtTxTool,
   inspectTronWalletLiveTool,
   probeVeBankPortalLiveTool,
+  // Enterprise Connectors
+  listBinanceMerchantAdsTool,
+  executeBinanceMerchantSapiTool,
+  verifyEvmStablecoinTxTool,
+  fetchBcvOfficialFailoverTool,
+  exportEvidenceDossierTool,
+  listEvidenceVaultTool,
+  supabaseCrmQueryTool,
 };

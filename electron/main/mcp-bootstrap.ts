@@ -14,6 +14,11 @@ import type { P2PDatabaseService } from './db/database';
 import { refreshFinancialSkillMarketData } from './gemini-skills';
 import { mcpHostManager, type McpLoadedModule } from './mcp-host';
 import { attachElectronRuntimeBridge } from './mcp-connectors';
+import { mcpVaultService, isAllowedMcpVaultKey } from './mcp-vault';
+import { mcpFederationClient, type AddFederatedServerInput } from './mcp-federation';
+import { getOfacSyncStatus, syncOfacSdnList } from './ofac-sdn-store';
+import { getImapConciliatorStatus, syncBankEmailsViaImap } from './bank-email-conciliator';
+import { evidenceVaultService } from './evidence-vault';
 
 export interface McpBootstrapStatus {
   enabled: boolean;
@@ -550,6 +555,8 @@ export async function getMcpToolSchemaMap(): Promise<Map<string, unknown>> {
 
 export function attachMcpDatabase(db: P2PDatabaseService): void {
   mcpHostManager.attachDatabase(db);
+  mcpVaultService.attachDatabase(db);
+  mcpFederationClient.attachDatabase(db);
   if (cachedMcpModule) {
     attachElectronRuntimeBridge(cachedMcpModule as McpLoadedModule, db);
   }
@@ -599,6 +606,7 @@ export async function bootstrapMcpServer(): Promise<McpBootstrapStatus> {
 }
 
 export async function shutdownMcpHost(): Promise<void> {
+  await mcpFederationClient.disconnectAll();
   await mcpHostManager.stop();
   mcpStatus.started = false;
 }
@@ -715,6 +723,98 @@ export async function handleMcpConnectors(
     return { connectors: mcpHostManager.getConnectors(), probeResult };
   }
   return { connectors: mcpHostManager.getConnectors() };
+}
+
+export async function handleMcpVault(
+  action: 'list' | 'set' | 'delete',
+  key?: string,
+  value?: string,
+) {
+  if (action === 'set') {
+    if (!isAllowedMcpVaultKey(key) || typeof value !== 'string') {
+      return {
+        ok: false,
+        encryptionAvailable: mcpVaultService.isEncryptionAvailable(),
+        entries: mcpVaultService.listStatus(),
+        error: 'Clave o valor inválido para la bóveda MCP.',
+      };
+    }
+    const res = mcpVaultService.setSecret(key, value);
+    return {
+      ok: res.ok,
+      encryptionAvailable: mcpVaultService.isEncryptionAvailable(),
+      entries: mcpVaultService.listStatus(),
+      error: res.error,
+    };
+  }
+  if (action === 'delete') {
+    if (!isAllowedMcpVaultKey(key)) {
+      return {
+        ok: false,
+        encryptionAvailable: mcpVaultService.isEncryptionAvailable(),
+        entries: mcpVaultService.listStatus(),
+        error: 'Clave de bóveda MCP inválida.',
+      };
+    }
+    const res = mcpVaultService.deleteSecret(key);
+    return {
+      ok: res.ok,
+      encryptionAvailable: mcpVaultService.isEncryptionAvailable(),
+      entries: mcpVaultService.listStatus(),
+      error: res.error,
+    };
+  }
+  return {
+    ok: true,
+    encryptionAvailable: mcpVaultService.isEncryptionAvailable(),
+    entries: mcpVaultService.listStatus(),
+  };
+}
+
+export async function handleMcpFederation(
+  action: 'list' | 'add' | 'remove' | 'connect' | 'disconnect',
+  params?: { id?: string; server?: AddFederatedServerInput },
+) {
+  if (action === 'add') {
+    if (!params?.server) {
+      return { ok: false, servers: mcpFederationClient.listServers(), error: 'Falta configuración de servidor.' };
+    }
+    const res = mcpFederationClient.addServer(params.server);
+    return { ok: res.ok, servers: mcpFederationClient.listServers(), error: res.error };
+  }
+  if (action === 'remove' && params?.id) {
+    await mcpFederationClient.removeServer(params.id);
+    return { ok: true, servers: mcpFederationClient.listServers() };
+  }
+  if (action === 'connect' && params?.id) {
+    const res = await mcpFederationClient.connectServer(params.id);
+    return { ok: res.ok, servers: mcpFederationClient.listServers(), error: res.error };
+  }
+  if (action === 'disconnect' && params?.id) {
+    await mcpFederationClient.disconnectServer(params.id);
+    return { ok: true, servers: mcpFederationClient.listServers() };
+  }
+  return { ok: true, servers: mcpFederationClient.listServers() };
+}
+
+export async function handleMcpOfac(action: 'status' | 'sync') {
+  const db = mcpHostManager.getDatabase();
+  if (action === 'sync') {
+    return syncOfacSdnList(db);
+  }
+  return getOfacSyncStatus(db);
+}
+
+export async function handleMcpImap(action: 'status' | 'sync', lookbackDays?: number) {
+  const db = mcpHostManager.getDatabase();
+  if (action === 'sync') {
+    return syncBankEmailsViaImap(db, lookbackDays);
+  }
+  return getImapConciliatorStatus();
+}
+
+export function handleMcpEvidence() {
+  return evidenceVaultService.listFiles();
 }
 
 export async function executeMcpToolTest(
