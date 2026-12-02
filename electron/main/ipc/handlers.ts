@@ -60,7 +60,15 @@ import {
   MonteCarloSimulator,
   type MonteCarloSimulationConfig,
 } from '../agents/monte-carlo-simulator';
-import { getMcpFullStatus, executeMcpToolTest } from '../mcp-bootstrap';
+import {
+  getMcpFullStatus,
+  executeMcpToolTest,
+  handleMcpLifecycle,
+  listMcpToolsWithSchemas,
+  handleMcpResources,
+  handleMcpPrompts,
+  handleMcpConnectors,
+} from '../mcp-bootstrap';
 import { AlphaWatcher } from '../alpha-watcher';
 import { BinanceOperatorDock, isAllowedBinanceDockUrl } from '../binance-operator-dock';
 import {
@@ -1768,8 +1776,54 @@ export function registerIpcHandlers(): void {
   ipcMain.removeHandler('p2p:mcp-test-tool');
   ipcMain.handle(
     'p2p:mcp-test-tool',
-    async (_event: IpcMainInvokeEvent, params: { toolName: string; args: unknown }) => {
-      return executeMcpToolTest(params.toolName, params.args);
+    async (
+      _event: IpcMainInvokeEvent,
+      params: { toolName: string; args: unknown; caller?: string },
+    ) => {
+      return executeMcpToolTest(params.toolName, params.args, params.caller);
+    },
+  );
+
+  ipcMain.removeHandler('p2p:mcp-lifecycle');
+  ipcMain.handle(
+    'p2p:mcp-lifecycle',
+    async (
+      _event: IpcMainInvokeEvent,
+      params: { action: 'start' | 'stop' | 'restart' | 'toggle-sse'; ssePort?: number },
+    ) => {
+      return handleMcpLifecycle(params.action, params.ssePort);
+    },
+  );
+
+  ipcMain.removeHandler('p2p:mcp-list-tools');
+  ipcMain.handle('p2p:mcp-list-tools', async () => {
+    return listMcpToolsWithSchemas();
+  });
+
+  ipcMain.removeHandler('p2p:mcp-resources');
+  ipcMain.handle(
+    'p2p:mcp-resources',
+    async (_event: IpcMainInvokeEvent, params: { action: 'list' | 'read'; uri?: string }) => {
+      return handleMcpResources(params.action, params.uri);
+    },
+  );
+
+  ipcMain.removeHandler('p2p:mcp-prompts');
+  ipcMain.handle(
+    'p2p:mcp-prompts',
+    async (_event: IpcMainInvokeEvent, params: { action: 'list' | 'get'; name?: string }) => {
+      return handleMcpPrompts(params.action, params.name);
+    },
+  );
+
+  ipcMain.removeHandler('p2p:mcp-connectors');
+  ipcMain.handle(
+    'p2p:mcp-connectors',
+    async (
+      _event: IpcMainInvokeEvent,
+      params: { action: 'list' | 'toggle' | 'probe'; id?: string; enabled?: boolean },
+    ) => {
+      return handleMcpConnectors(params.action, params.id, params.enabled);
     },
   );
 

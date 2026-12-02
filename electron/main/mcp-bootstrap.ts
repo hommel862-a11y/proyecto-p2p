@@ -1,7 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { McpStatusDto, McpServerRuntimeInfo, McpAuditLogDto } from '../shared/types';
+import type {
+  McpStatusDto,
+  McpServerRuntimeInfo,
+  McpToolDescriptorDto,
+  McpResourceDto,
+  McpPromptDto,
+  McpExternalConnectorDto,
+  McpConnectorProbeResult,
+  McpToolTruthfulness,
+} from '../shared/types';
+import type { P2PDatabaseService } from './db/database';
 import { refreshFinancialSkillMarketData } from './gemini-skills';
+import { mcpHostManager, type McpLoadedModule } from './mcp-host';
 
 export interface McpBootstrapStatus {
   enabled: boolean;
@@ -17,9 +28,6 @@ const mcpStatus: McpBootstrapStatus = {
   startTime: Date.now(),
   totalCalls: 0,
 };
-
-const inMemoryAuditLogs: McpAuditLogDto[] = [];
-let activeServerInstance: any = null;
 
 /**
  * Static catalog metadata of the 4 strategic categories plus the master server.
@@ -539,12 +547,18 @@ export async function getMcpToolSchemaMap(): Promise<Map<string, unknown>> {
   return map;
 }
 
+export function attachMcpDatabase(db: P2PDatabaseService): void {
+  mcpHostManager.attachDatabase(db);
+}
+
 /**
- * Initializes the embedded P2P MCP server if MCP_ENABLED=1 or --enable-mcp flag is passed.
- * Does not block Electron application startup if disabled or fails.
+ * Initializes the embedded P2P MCP host over real MCP In-Memory JSON-RPC protocol.
+ * Enabled by default in desktop runtime unless MCP_ENABLED=0 is explicitly passed.
+ * Optional local SSE server starts when MCP_ENABLE_SSE=true or toggled via UI lifecycle.
  */
 export async function bootstrapMcpServer(): Promise<McpBootstrapStatus> {
-  const isEnabled = process.env['MCP_ENABLED'] === '1' || process.argv.includes('--enable-mcp');
+  const explicitlyDisabled = process.env['MCP_ENABLED'] === '0';
+  const isEnabled = !explicitlyDisabled;
   mcpStatus.enabled = isEnabled;
 
   if (!isEnabled) {
@@ -552,16 +566,17 @@ export async function bootstrapMcpServer(): Promise<McpBootstrapStatus> {
   }
 
   try {
-    const mcpModule = await loadMcpModule();
+    const mcpModule = (await loadMcpModule()) as McpLoadedModule;
 
     if (mcpModule && typeof mcpModule.createP2PMcpServer === 'function') {
-      activeServerInstance = mcpModule.createP2PMcpServer();
-      mcpStatus.started = Boolean(activeServerInstance);
-      mcpStatus.startTime = Date.now();
-      console.log('🚀 [MCP Bootstrap] P2P MCP Server successfully initialized inside Electron.');
-      // Alimenta el caché de datos en vivo que consumen los skills financieros
-      // síncronos de gemini-skills (misma fuente Binance C2C del server embebido).
-      // Fire-and-forget: nunca bloquea ni revienta el arranque.
+      const enableSse = process.env['MCP_ENABLE_SSE'] === 'true';
+      await mcpHostManager.start(mcpModule, { enableSse });
+      mcpStatus.started = mcpHostManager.isRunning();
+      mcpStatus.startTime = mcpHostManager.getStartTime();
+      mcpStatus.error = undefined;
+      console.log(
+        `🚀 [MCP Bootstrap] P2P MCP Host started via real MCP protocol (${mcpModule.ALL_MCP_TOOLS?.length ?? 0} tools${enableSse ? `, SSE :${mcpHostManager.getSsePort()}` : ''}).`,
+      );
       void refreshFinancialSkillMarketData()
         .then((r) => console.log(`📡 [MCP Bootstrap] ${r.message}`))
         .catch(() => undefined);
@@ -573,94 +588,147 @@ export async function bootstrapMcpServer(): Promise<McpBootstrapStatus> {
     const msg = err instanceof Error ? err.message : String(err);
     console.warn('⚠️ [MCP Bootstrap] Could not initialize embedded MCP server:', msg);
     mcpStatus.error = msg;
+    mcpStatus.started = false;
     return mcpStatus;
   }
 }
 
+export async function shutdownMcpHost(): Promise<void> {
+  await mcpHostManager.stop();
+  mcpStatus.started = false;
+}
+
 export function getMcpStatus(): McpBootstrapStatus {
-  return mcpStatus;
+  return {
+    ...mcpStatus,
+    started: mcpHostManager.isRunning(),
+    totalCalls: mcpHostManager.getTelemetry().totalCalls || mcpStatus.totalCalls,
+  };
 }
 
 export function getMcpFullStatus(): McpStatusDto {
-  const now = Date.now();
-  const uptimeSeconds = Math.floor((now - mcpStatus.startTime) / 1000);
+  return mcpHostManager.buildFullStatus(
+    cachedMcpModule as McpLoadedModule | null,
+    MCP_SERVER_REGISTRY,
+    resolveMcpDistPath(),
+  );
+}
 
-  const servers = MCP_SERVER_REGISTRY.map((s) => ({
-    ...s,
-    status: (mcpStatus.started || process.env['NODE_ENV'] !== 'production'
-      ? 'ONLINE'
-      : 'STANDBY') as 'ONLINE' | 'STANDBY',
-    uptimeSeconds,
-  }));
+export async function handleMcpLifecycle(
+  action: 'start' | 'stop' | 'restart' | 'toggle-sse',
+  ssePort?: number,
+): Promise<McpStatusDto> {
+  const mcpModule = (await loadMcpModule()) as McpLoadedModule;
+  if (action === 'start') {
+    await mcpHostManager.start(mcpModule);
+    mcpStatus.started = mcpHostManager.isRunning();
+  } else if (action === 'stop') {
+    await mcpHostManager.stop();
+    mcpStatus.started = false;
+  } else if (action === 'restart') {
+    const wasSse = mcpHostManager.isSseRunning();
+    await mcpHostManager.stop();
+    await mcpHostManager.start(mcpModule, { enableSse: wasSse, ssePort });
+    mcpStatus.started = mcpHostManager.isRunning();
+  } else if (action === 'toggle-sse') {
+    if (mcpHostManager.isSseRunning()) {
+      await mcpHostManager.stopSse();
+    } else {
+      if (!mcpHostManager.isRunning()) {
+        await mcpHostManager.start(mcpModule);
+      }
+      await mcpHostManager.startSse(mcpModule, ssePort);
+    }
+  }
+  return getMcpFullStatus();
+}
 
-  return {
-    servers,
-    recentAuditLogs: inMemoryAuditLogs.slice(-20),
-    totalCallsServed: mcpStatus.totalCalls,
-    activeTransport: 'stdio',
-  };
+export async function listMcpToolsWithSchemas(): Promise<McpToolDescriptorDto[]> {
+  try {
+    const mcpModule = (await loadMcpModule()) as McpLoadedModule;
+    return mcpHostManager.listToolsWithSchemas(mcpModule);
+  } catch {
+    return [];
+  }
+}
+
+export async function handleMcpResources(
+  action: 'list' | 'read',
+  uri?: string,
+): Promise<{ resources?: McpResourceDto[]; content?: unknown; error?: string }> {
+  try {
+    const mcpModule = (await loadMcpModule()) as McpLoadedModule;
+    if (action === 'list') {
+      return { resources: await mcpHostManager.listResources(mcpModule) };
+    }
+    if (!uri) {
+      return { error: 'URI requerida para leer el recurso MCP.' };
+    }
+    const content = await mcpHostManager.readResource(mcpModule, uri);
+    return { content };
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function handleMcpPrompts(
+  action: 'list' | 'get',
+  name?: string,
+): Promise<{ prompts?: McpPromptDto[]; prompt?: McpPromptDto | null; error?: string }> {
+  try {
+    const mcpModule = (await loadMcpModule()) as McpLoadedModule;
+    if (action === 'list') {
+      return { prompts: await mcpHostManager.listPrompts(mcpModule) };
+    }
+    if (!name) {
+      return { error: 'Nombre de prompt requerido.' };
+    }
+    const prompt = await mcpHostManager.getPrompt(mcpModule, name);
+    return { prompt };
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function handleMcpConnectors(
+  action: 'list' | 'toggle' | 'probe',
+  id?: string,
+  enabled?: boolean,
+): Promise<{ connectors: McpExternalConnectorDto[]; probeResult?: McpConnectorProbeResult }> {
+  if (action === 'toggle' && id && typeof enabled === 'boolean') {
+    const connectors = await mcpHostManager.toggleConnector(id, enabled);
+    return { connectors };
+  }
+  if (action === 'probe' && id) {
+    const probeResult = await mcpHostManager.probeConnector(id);
+    return { connectors: mcpHostManager.getConnectors(), probeResult };
+  }
+  return { connectors: mcpHostManager.getConnectors() };
 }
 
 export async function executeMcpToolTest(
   toolName: string,
   args: unknown,
-): Promise<{ success: boolean; result?: unknown; error?: string; executionTimeMs: number }> {
-  const start = Date.now();
+  caller = 'Playground',
+): Promise<{
+  success: boolean;
+  result?: unknown;
+  error?: string;
+  executionTimeMs: number;
+  inputHash?: string;
+  outputHash?: string;
+  truthfulness?: McpToolTruthfulness;
+}> {
   mcpStatus.totalCalls += 1;
-
   try {
-    process.env['MCP_EMBEDDED_IMPORT'] = 'true';
-    const mcpModule = await loadMcpModule();
-
-    const tools: {
-      name: string;
-      inputSchema: { parse: (input: unknown) => unknown };
-      execute: (input: unknown) => unknown;
-    }[] = mcpModule.ALL_MCP_TOOLS || [];
-
-    const matchedTool = tools.find((t) => t.name === toolName);
-    if (!matchedTool) {
-      throw new Error(`Herramienta "${toolName}" no encontrada en el catálogo MCP compilado.`);
-    }
-
-    // Validate with real Zod schema and execute pure domain engine
-    const validatedArgs = matchedTool.inputSchema.parse(args);
-    const realResult = await Promise.resolve(matchedTool.execute(validatedArgs));
-    const elapsed = Date.now() - start;
-
-    const logEntry: McpAuditLogDto = {
-      timestamp: new Date().toISOString(),
-      toolName,
-      inputHash: Buffer.from(JSON.stringify(args || {}))
-        .toString('base64')
-        .substring(0, 16),
-      outputHash: Buffer.from(JSON.stringify(realResult || {}))
-        .toString('base64')
-        .substring(0, 16),
-      success: true,
-    };
-    inMemoryAuditLogs.push(logEntry);
-
-    return {
-      success: true,
-      result: realResult,
-      executionTimeMs: elapsed,
-    };
+    const mcpModule = (await loadMcpModule()) as McpLoadedModule;
+    return await mcpHostManager.executeTool(mcpModule, toolName, args, caller);
   } catch (err: unknown) {
-    const elapsed = Date.now() - start;
     const msg = err instanceof Error ? err.message : String(err);
-    inMemoryAuditLogs.push({
-      timestamp: new Date().toISOString(),
-      toolName,
-      inputHash: 'err',
-      outputHash: 'err',
-      success: false,
-      error: msg,
-    });
     return {
       success: false,
       error: msg,
-      executionTimeMs: elapsed,
+      executionTimeMs: 0,
     };
   }
 }

@@ -448,8 +448,36 @@ export interface P2PIpcChannels {
     response: McpStatusDto;
   };
   'p2p:mcp-test-tool': {
-    request: { toolName: string; args: unknown };
-    response: { success: boolean; result?: unknown; error?: string; executionTimeMs: number };
+    request: { toolName: string; args: unknown; caller?: string };
+    response: {
+      success: boolean;
+      result?: unknown;
+      error?: string;
+      executionTimeMs: number;
+      inputHash?: string;
+      outputHash?: string;
+      truthfulness?: McpToolTruthfulness;
+    };
+  };
+  'p2p:mcp-lifecycle': {
+    request: { action: 'start' | 'stop' | 'restart' | 'toggle-sse'; ssePort?: number };
+    response: McpStatusDto;
+  };
+  'p2p:mcp-list-tools': {
+    request: void;
+    response: McpToolDescriptorDto[];
+  };
+  'p2p:mcp-resources': {
+    request: { action: 'list' | 'read'; uri?: string };
+    response: { resources?: McpResourceDto[]; content?: unknown; error?: string };
+  };
+  'p2p:mcp-prompts': {
+    request: { action: 'list' | 'get'; name?: string };
+    response: { prompts?: McpPromptDto[]; prompt?: McpPromptDto | null; error?: string };
+  };
+  'p2p:mcp-connectors': {
+    request: { action: 'list' | 'toggle' | 'probe'; id?: string; enabled?: boolean };
+    response: { connectors: McpExternalConnectorDto[]; probeResult?: McpConnectorProbeResult };
   };
   'p2p:clipboard-watcher-toggle': {
     request: { enabled: boolean };
@@ -859,6 +887,69 @@ export interface ArmTreasurySettlementResult {
   settlement: ArmTreasurySettlementRecord;
 }
 
+export type McpToolTruthfulness = 'LIVE' | 'CALC' | 'BRIDGE' | 'FAIL_CLOSED';
+
+export interface McpToolDescriptorDto {
+  name: string;
+  description: string;
+  truthfulness: McpToolTruthfulness;
+  serverIds: string[];
+  inputSchema?: Record<string, unknown>;
+  requiresCredentials?: string[];
+  sourceNote?: string;
+}
+
+export interface McpResourceDto {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType: string;
+  backing?: 'LIVE' | 'SQLITE' | 'BRIDGE';
+}
+
+export interface McpPromptDto {
+  name: string;
+  description: string;
+  content?: string;
+}
+
+export interface McpTelemetryDto {
+  totalCalls: number;
+  successCount: number;
+  errorCount: number;
+  avgLatencyMs: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+  callsLastMinute: number;
+  rateLimitPerMinute: number;
+  perServerLatency: Record<string, { avgMs: number; calls: number; errors: number }>;
+}
+
+export interface McpExternalConnectorDto {
+  id: string;
+  name: string;
+  priority: 'P0' | 'P1' | 'P2';
+  category: 'database' | 'omnichannel' | 'blockchain' | 'browser' | 'cloud' | 'crm';
+  transport: 'internal-bridge' | 'http-api' | 'stdio' | 'sse';
+  description: string;
+  enabled: boolean;
+  status: 'CONNECTED' | 'READY' | 'NEEDS_CONFIG' | 'OFFLINE' | 'ERROR';
+  latencyMs?: number;
+  lastCheckedAt?: string;
+  tools: string[];
+  requiredEnvOrVaultKeys?: string[];
+  detailMessage?: string;
+}
+
+export interface McpConnectorProbeResult {
+  connectorId: string;
+  ok: boolean;
+  status: McpExternalConnectorDto['status'];
+  latencyMs: number;
+  message: string;
+  checkedAt: string;
+}
+
 export interface McpServerRuntimeInfo {
   id: string;
   name: string;
@@ -873,21 +964,29 @@ export interface McpServerRuntimeInfo {
     | 'compliance'
     | 'bancos'
     | 'legal'
-    | 'operaciones';
+    | 'operaciones'
+    | 'finanzas';
   status: 'ONLINE' | 'OFFLINE' | 'STANDBY' | 'ERROR';
-  transport: 'stdio' | 'sse';
+  transport: 'stdio' | 'sse' | 'in-memory';
   toolCount: number;
   resourceCount: number;
   uptimeSeconds: number;
-  tools: { name: string; description: string }[];
+  avgLatencyMs?: number;
+  callsServed?: number;
+  errorCount?: number;
+  truthfulnessBreakdown?: Record<McpToolTruthfulness, number>;
+  tools: { name: string; description: string; truthfulness?: McpToolTruthfulness }[];
   resources: { uri: string; name: string }[];
 }
 
 export interface McpAuditLogDto {
   timestamp: string;
   toolName: string;
+  serverId?: string;
+  caller?: string;
   inputHash: string;
   outputHash: string;
+  latencyMs?: number;
   success: boolean;
   error?: string;
 }
@@ -897,6 +996,16 @@ export interface McpStatusDto {
   recentAuditLogs: McpAuditLogDto[];
   totalCallsServed: number;
   activeTransport: string;
+  hostRunning?: boolean;
+  sseRunning?: boolean;
+  ssePort?: number;
+  sseUrl?: string;
+  bridgeTokenConfigured?: boolean;
+  runtimeDistPath?: string;
+  protocolMode?: 'MCP_INMEMORY_PROTOCOL' | 'DIRECT_FALLBACK' | 'STANDBY';
+  truthfulnessTotals?: Record<McpToolTruthfulness, number>;
+  telemetry?: McpTelemetryDto;
+  connectors?: McpExternalConnectorDto[];
 }
 
 export interface GroundingSource {
@@ -1314,7 +1423,34 @@ export interface ElectronAPI {
     testTool(
       toolName: string,
       args: unknown,
-    ): Promise<{ success: boolean; result?: unknown; error?: string; executionTimeMs: number }>;
+      caller?: string,
+    ): Promise<{
+      success: boolean;
+      result?: unknown;
+      error?: string;
+      executionTimeMs: number;
+      inputHash?: string;
+      outputHash?: string;
+      truthfulness?: McpToolTruthfulness;
+    }>;
+    lifecycle?(
+      action: 'start' | 'stop' | 'restart' | 'toggle-sse',
+      ssePort?: number,
+    ): Promise<McpStatusDto>;
+    listTools?(): Promise<McpToolDescriptorDto[]>;
+    resources?(
+      action: 'list' | 'read',
+      uri?: string,
+    ): Promise<{ resources?: McpResourceDto[]; content?: unknown; error?: string }>;
+    prompts?(
+      action: 'list' | 'get',
+      name?: string,
+    ): Promise<{ prompts?: McpPromptDto[]; prompt?: McpPromptDto | null; error?: string }>;
+    connectors?(
+      action: 'list' | 'toggle' | 'probe',
+      id?: string,
+      enabled?: boolean,
+    ): Promise<{ connectors: McpExternalConnectorDto[]; probeResult?: McpConnectorProbeResult }>;
   };
   clipboard: {
     toggleWatcher(enabled: boolean): Promise<boolean>;

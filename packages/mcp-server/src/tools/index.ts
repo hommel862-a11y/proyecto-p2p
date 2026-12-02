@@ -235,6 +235,17 @@ export const MCP_TOOLS_BY_SERVER: Record<string, typeof ALL_MCP_TOOLS> = {
     toggleAdStatusTool,
     auditAdCompetitivenessTool,
   ],
+  'p2p-arbitrage-engine': [
+    calculateSpreadTool,
+    evaluateTradeRiskTool,
+    simulateTradeImpactTool,
+    getBinanceP2POrderbookTool,
+    fetchCrossExchangeSpreadTool,
+    detectUsdtDepegTool,
+    scanSyntheticStableArbitrageTool,
+    auditDistressedLiquiditySniperTool,
+    queryOtcDarkpoolSpreadTool,
+  ],
 };
 
 export {

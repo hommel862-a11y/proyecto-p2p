@@ -205,8 +205,17 @@ export function createP2PApi(ipc: IpcInvoke, onEvent?: IpcOn): P2PApi {
     },
     mcp: {
       getStatus: () => ipc('p2p:mcp-status') as Promise<any>,
-      testTool: (toolName: string, args: unknown) =>
-        ipc('p2p:mcp-test-tool', { toolName, args }) as Promise<any>,
+      testTool: (toolName: string, args: unknown, caller?: string) =>
+        ipc('p2p:mcp-test-tool', caller ? { toolName, args, caller } : { toolName, args }) as Promise<any>,
+      lifecycle: (action: 'start' | 'stop' | 'restart' | 'toggle-sse', ssePort?: number) =>
+        ipc('p2p:mcp-lifecycle', ssePort ? { action, ssePort } : { action }) as Promise<any>,
+      listTools: () => ipc('p2p:mcp-list-tools') as Promise<any>,
+      resources: (action: 'list' | 'read', uri?: string) =>
+        ipc('p2p:mcp-resources', uri ? { action, uri } : { action }) as Promise<any>,
+      prompts: (action: 'list' | 'get', name?: string) =>
+        ipc('p2p:mcp-prompts', name ? { action, name } : { action }) as Promise<any>,
+      connectors: (action: 'list' | 'toggle' | 'probe', id?: string, enabled?: boolean) =>
+        ipc('p2p:mcp-connectors', { action, id, enabled }) as Promise<any>,
     },
     clipboard: {
       toggleWatcher: (enabled: boolean) =>
@@ -406,6 +415,11 @@ export const ALLOWED_CHANNELS = [
   'p2p:screen-pipe-capture',
   'p2p:mcp-status',
   'p2p:mcp-test-tool',
+  'p2p:mcp-lifecycle',
+  'p2p:mcp-list-tools',
+  'p2p:mcp-resources',
+  'p2p:mcp-prompts',
+  'p2p:mcp-connectors',
   'p2p:clipboard-watcher-toggle',
   'p2p:clipboard-watcher-status',
   'agents:list',

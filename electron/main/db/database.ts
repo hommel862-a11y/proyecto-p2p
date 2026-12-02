@@ -908,6 +908,32 @@ export class P2PDatabaseService {
         updated_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_f360_merchant_sales_workspace_date ON f360_cashea_merchant_sales(workspace_id, sale_date DESC);
+
+      CREATE TABLE IF NOT EXISTS mcp_audit_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        timestamp TEXT NOT NULL,
+        tool_name TEXT NOT NULL,
+        server_id TEXT NOT NULL DEFAULT 'p2p-decisor',
+        caller TEXT NOT NULL DEFAULT 'Playground',
+        input_hash TEXT NOT NULL,
+        output_hash TEXT NOT NULL,
+        latency_ms INTEGER NOT NULL DEFAULT 0,
+        success INTEGER NOT NULL DEFAULT 1,
+        error TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_mcp_audit_log_created_at ON mcp_audit_log(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_mcp_audit_log_tool_name ON mcp_audit_log(tool_name);
+
+      CREATE TABLE IF NOT EXISTS mcp_external_connectors (
+        id TEXT PRIMARY KEY,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        last_status TEXT NOT NULL DEFAULT 'READY',
+        last_latency_ms INTEGER,
+        last_message TEXT,
+        last_checked_at TEXT,
+        updated_at INTEGER NOT NULL
+      );
     `);
   }
 
@@ -2341,6 +2367,231 @@ export class P2PDatabaseService {
         realizedProfitUsdt: 0,
       };
     }
+  }
+
+  // =========================================================================
+  // MCP Audit Trail & Telemetry (Forensic SHA-256 + Real Latency Percentiles)
+  // =========================================================================
+
+  recordMcpAudit(entry: {
+    timestamp: string;
+    toolName: string;
+    serverId?: string;
+    caller?: string;
+    inputHash: string;
+    outputHash: string;
+    latencyMs: number;
+    success: boolean;
+    error?: string;
+  }): void {
+    const stmt = this.db.prepare(`
+      INSERT INTO mcp_audit_log (
+        timestamp, tool_name, server_id, caller, input_hash, output_hash, latency_ms, success, error, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    stmt.run(
+      entry.timestamp,
+      entry.toolName,
+      entry.serverId ?? 'p2p-decisor',
+      entry.caller ?? 'Playground',
+      entry.inputHash,
+      entry.outputHash,
+      Math.max(0, Math.round(entry.latencyMs)),
+      entry.success ? 1 : 0,
+      entry.error ?? null,
+      Date.now(),
+    );
+  }
+
+  listMcpAuditLogs(limit = 50, toolName?: string): Array<{
+    timestamp: string;
+    toolName: string;
+    serverId: string;
+    caller: string;
+    inputHash: string;
+    outputHash: string;
+    latencyMs: number;
+    success: boolean;
+    error?: string;
+  }> {
+    const safeLimit = Math.max(1, Math.min(limit, 500));
+    const rows = toolName
+      ? (this.db
+          .prepare(
+            `SELECT timestamp, tool_name, server_id, caller, input_hash, output_hash, latency_ms, success, error
+             FROM mcp_audit_log
+             WHERE tool_name = ?
+             ORDER BY id DESC
+             LIMIT ?`,
+          )
+          .all(toolName, safeLimit) as Record<string, unknown>[])
+      : (this.db
+          .prepare(
+            `SELECT timestamp, tool_name, server_id, caller, input_hash, output_hash, latency_ms, success, error
+             FROM mcp_audit_log
+             ORDER BY id DESC
+             LIMIT ?`,
+          )
+          .all(safeLimit) as Record<string, unknown>[]);
+
+    return rows.map((row) => ({
+      timestamp: String(row['timestamp'] ?? ''),
+      toolName: String(row['tool_name'] ?? ''),
+      serverId: String(row['server_id'] ?? 'p2p-decisor'),
+      caller: String(row['caller'] ?? 'Playground'),
+      inputHash: String(row['input_hash'] ?? ''),
+      outputHash: String(row['output_hash'] ?? ''),
+      latencyMs: Number(row['latency_ms'] ?? 0),
+      success: Number(row['success'] ?? 0) === 1,
+      error: row['error'] ? String(row['error']) : undefined,
+    }));
+  }
+
+  getMcpTelemetryMetrics(): {
+    totalCalls: number;
+    successCount: number;
+    errorCount: number;
+    avgLatencyMs: number;
+    p50LatencyMs: number;
+    p95LatencyMs: number;
+    callsLastMinute: number;
+    rateLimitPerMinute: number;
+    perServerLatency: Record<string, { avgMs: number; calls: number; errors: number }>;
+  } {
+    const oneMinAgo = Date.now() - 60_000;
+    const summary = this.db
+      .prepare(
+        `SELECT
+          COUNT(*) AS total,
+          COALESCE(SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END), 0) AS ok_count,
+          COALESCE(SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END), 0) AS err_count,
+          COALESCE(AVG(latency_ms), 0) AS avg_ms,
+          COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) AS last_min
+         FROM mcp_audit_log`,
+      )
+      .get(oneMinAgo) as Record<string, unknown> | undefined;
+
+    const latencyRows = this.db
+      .prepare(
+        `SELECT latency_ms FROM (
+           SELECT latency_ms FROM mcp_audit_log ORDER BY id DESC LIMIT 500
+         ) ORDER BY latency_ms ASC`,
+      )
+      .all() as Array<{ latency_ms: number }>;
+
+    const latencies = latencyRows.map((r) => Number(r.latency_ms ?? 0));
+    const percentile = (p: number): number => {
+      if (latencies.length === 0) return 0;
+      const idx = Math.min(latencies.length - 1, Math.floor((latencies.length - 1) * p));
+      return Math.round(latencies[idx] ?? 0);
+    };
+
+    const serverRows = this.db
+      .prepare(
+        `SELECT
+          server_id,
+          COUNT(*) AS calls,
+          COALESCE(AVG(latency_ms), 0) AS avg_ms,
+          COALESCE(SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END), 0) AS errors
+         FROM mcp_audit_log
+         GROUP BY server_id`,
+      )
+      .all() as Array<Record<string, unknown>>;
+
+    const perServerLatency: Record<string, { avgMs: number; calls: number; errors: number }> = {};
+    for (const row of serverRows) {
+      const id = String(row['server_id'] ?? 'p2p-decisor');
+      perServerLatency[id] = {
+        avgMs: Math.round(Number(row['avg_ms'] ?? 0)),
+        calls: Number(row['calls'] ?? 0),
+        errors: Number(row['errors'] ?? 0),
+      };
+    }
+
+    return {
+      totalCalls: Number(summary?.['total'] ?? 0),
+      successCount: Number(summary?.['ok_count'] ?? 0),
+      errorCount: Number(summary?.['err_count'] ?? 0),
+      avgLatencyMs: Math.round(Number(summary?.['avg_ms'] ?? 0)),
+      p50LatencyMs: percentile(0.5),
+      p95LatencyMs: percentile(0.95),
+      callsLastMinute: Number(summary?.['last_min'] ?? 0),
+      rateLimitPerMinute: 60,
+      perServerLatency,
+    };
+  }
+
+  upsertMcpConnectorState(state: {
+    id: string;
+    enabled: boolean;
+    lastStatus?: string;
+    lastLatencyMs?: number;
+    lastMessage?: string;
+    lastCheckedAt?: string;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO mcp_external_connectors (
+           id, enabled, last_status, last_latency_ms, last_message, last_checked_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           enabled = excluded.enabled,
+           last_status = COALESCE(excluded.last_status, mcp_external_connectors.last_status),
+           last_latency_ms = COALESCE(excluded.last_latency_ms, mcp_external_connectors.last_latency_ms),
+           last_message = COALESCE(excluded.last_message, mcp_external_connectors.last_message),
+           last_checked_at = COALESCE(excluded.last_checked_at, mcp_external_connectors.last_checked_at),
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        state.id,
+        state.enabled ? 1 : 0,
+        state.lastStatus ?? 'READY',
+        state.lastLatencyMs ?? null,
+        state.lastMessage ?? null,
+        state.lastCheckedAt ?? null,
+        Date.now(),
+      );
+  }
+
+  listMcpConnectorStates(): Record<
+    string,
+    {
+      enabled: boolean;
+      lastStatus: string;
+      lastLatencyMs?: number;
+      lastMessage?: string;
+      lastCheckedAt?: string;
+    }
+  > {
+    const rows = this.db
+      .prepare(
+        `SELECT id, enabled, last_status, last_latency_ms, last_message, last_checked_at FROM mcp_external_connectors`,
+      )
+      .all() as Array<Record<string, unknown>>;
+
+    const map: Record<
+      string,
+      {
+        enabled: boolean;
+        lastStatus: string;
+        lastLatencyMs?: number;
+        lastMessage?: string;
+        lastCheckedAt?: string;
+      }
+    > = {};
+    for (const row of rows) {
+      map[String(row['id'])] = {
+        enabled: Number(row['enabled'] ?? 1) === 1,
+        lastStatus: String(row['last_status'] ?? 'READY'),
+        lastLatencyMs:
+          row['last_latency_ms'] !== null && row['last_latency_ms'] !== undefined
+            ? Number(row['last_latency_ms'])
+            : undefined,
+        lastMessage: row['last_message'] ? String(row['last_message']) : undefined,
+        lastCheckedAt: row['last_checked_at'] ? String(row['last_checked_at']) : undefined,
+      };
+    }
+    return map;
   }
 
   close(): void {

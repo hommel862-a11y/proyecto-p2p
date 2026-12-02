@@ -23,7 +23,11 @@ import {
 import { createBrowserWindowDock } from './binance-operator-dock';
 import { killswitchState, resetKillswitch } from './ipc/killswitch-state';
 import { getTreasurySnapshot } from './ipc/treasury-snapshot';
-import { bootstrapMcpServer } from './mcp-bootstrap';
+import {
+  attachMcpDatabase,
+  bootstrapMcpServer,
+  shutdownMcpHost,
+} from './mcp-bootstrap';
 import { AlphaWatcher } from './alpha-watcher';
 import { ClipboardWatcherService } from './services/clipboard-watcher';
 import {
@@ -784,6 +788,7 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(async () => {
+    attachMcpDatabase(getDbService());
     await bootstrapMcpServer();
     const gwBoot = await ensureInboundGatewayRunning();
     console.log(`[p2p] inbound-gateway bootstrap: ${gwBoot.status} (port ${gwBoot.port})`);
@@ -807,6 +812,7 @@ app.on('before-quit', () => {
 });
 
 app.on('will-quit', () => {
+  void shutdownMcpHost();
   stopManagedInboundGateway();
   globalShortcut.unregisterAll();
   if (tray && !tray.isDestroyed()) {
