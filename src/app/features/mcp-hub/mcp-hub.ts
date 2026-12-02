@@ -8,7 +8,122 @@ import type {
   McpToolDescriptorDto,
   McpConnectorProbeResult,
   McpVaultKeyName,
+  McpFederatedTransport,
+  McpHostRuntimesDto,
 } from '../../../../electron/shared/types';
+
+export interface McpFederationPreset {
+  id: string;
+  label: string;
+  group: 'mercado' | 'analitica' | 'operaciones';
+  name: string;
+  transport: McpFederatedTransport;
+  command?: string;
+  argsText?: string;
+  url?: string;
+  readOnly: boolean;
+  authVaultKey?: McpVaultKeyName;
+  runtimeReq: keyof McpHostRuntimesDto | 'remote';
+  hint: string;
+}
+
+export const MCP_FEDERATION_PRESETS: readonly McpFederationPreset[] = [
+  {
+    id: 'ccxt',
+    label: 'CCXT Spot/Perp (100+ Exchanges)',
+    group: 'mercado',
+    name: 'CCXT Multi-Exchange Spot/Perp (Read-Only)',
+    transport: 'stdio',
+    command: 'npx',
+    argsText: '-y ccxt-mcp',
+    readOnly: true,
+    runtimeReq: 'npx',
+    hint: 'Orderbooks Spot/Perp y funding rates reales en Binance, Bybit, OKX y Kraken con SAFE_MODE=true.',
+  },
+  {
+    id: 'coingecko',
+    label: 'CoinGecko Macro & Depeg',
+    group: 'mercado',
+    name: 'CoinGecko Official MCP (Remoto)',
+    transport: 'streamable-http',
+    url: 'https://mcp.api.coingecko.com/mcp',
+    readOnly: true,
+    authVaultKey: 'COINGECKO_API_KEY',
+    runtimeReq: 'remote',
+    hint: 'Liquidez global, DEX y alerta temprana de depeg USDT/USDC/FDUSD vía Streamable HTTP (clave Pro opcional).',
+  },
+  {
+    id: 'fred',
+    label: 'FRED Fed St. Louis (Macro USD)',
+    group: 'mercado',
+    name: 'FRED Official Economic Data (St. Louis Fed)',
+    transport: 'streamable-http',
+    url: 'https://mcp.stlouisfed.org',
+    readOnly: true,
+    runtimeReq: 'remote',
+    hint: 'Tasas Fed, DXY, CPI y rendimientos del Tesoro oficial sin API Key vía Streamable HTTP.',
+  },
+  {
+    id: 'docling',
+    label: 'Docling PDF/OCR Local (IBM)',
+    group: 'analitica',
+    name: 'Docling Local PDF & Bank Statement Parser',
+    transport: 'stdio',
+    command: 'uvx',
+    argsText: 'docling-mcp',
+    readOnly: true,
+    runtimeReq: 'uvx',
+    hint: 'Extrae tablas de estados de cuenta PDF, planillas SENIAT y contratos 100% local sin subir datos.',
+  },
+  {
+    id: 'duckdb',
+    label: 'DuckDB OLAP Local (MotherDuck)',
+    group: 'analitica',
+    name: 'DuckDB Local OLAP Analytics (Read-Only)',
+    transport: 'stdio',
+    command: 'uvx',
+    argsText: 'mcp-server-motherduck --db-path :memory:',
+    readOnly: true,
+    runtimeReq: 'uvx',
+    hint: 'Consultas SQL analíticas en milisegundos sobre CSVs de Binance, Parquet e históricos FIFO.',
+  },
+  {
+    id: 'run_python',
+    label: 'Python WASM Sandbox (Pydantic)',
+    group: 'analitica',
+    name: 'Pydantic Run Python (Pyodide/Deno WASM)',
+    transport: 'stdio',
+    command: 'uvx',
+    argsText: 'mcp-run-python',
+    readOnly: true,
+    runtimeReq: 'uvx',
+    hint: 'Ejecución matemática exacta en sandbox WebAssembly aislado para Monte Carlo, Cashea e IGTF.',
+  },
+  {
+    id: 'engram',
+    label: 'Engram Memory (FTS5)',
+    group: 'operaciones',
+    name: 'Engram Persistent Memory (FTS5)',
+    transport: 'stdio',
+    command: 'engram',
+    argsText: 'mcp --tools=agent',
+    readOnly: false,
+    runtimeReq: 'engram',
+    hint: 'Memoria persistente FTS5 del host sincronizada con el Copiloto híbrido.',
+  },
+  {
+    id: 'playwright',
+    label: 'Playwright Browser',
+    group: 'operaciones',
+    name: 'Playwright Browser MCP',
+    transport: 'stdio',
+    command: 'npx',
+    argsText: '-y @playwright/mcp',
+    readOnly: false,
+    runtimeReq: 'npx',
+    hint: 'Automatización de navegador bajo demanda para auditoría visual y portales.',
+  },
+];
 
 export type McpHubTab =
   | 'servers'
@@ -188,12 +303,15 @@ export class McpHub {
   readonly vaultMessage = signal<string | null>(null);
   readonly syncingOfac = signal<boolean>(false);
   readonly syncingImap = signal<boolean>(false);
+  readonly federationPresets = MCP_FEDERATION_PRESETS;
   readonly fedId = signal<string>('');
   readonly fedName = signal<string>('');
-  readonly fedTransport = signal<'stdio' | 'sse'>('stdio');
+  readonly fedTransport = signal<McpFederatedTransport>('streamable-http');
   readonly fedCommand = signal<string>('npx');
-  readonly fedArgsText = signal<string>('-y @playwright/mcp');
-  readonly fedUrl = signal<string>('http://127.0.0.1:51859/sse');
+  readonly fedArgsText = signal<string>('-y ccxt-mcp');
+  readonly fedUrl = signal<string>('https://mcp.api.coingecko.com/mcp');
+  readonly fedReadOnly = signal<boolean>(true);
+  readonly fedAuthVaultKey = signal<McpVaultKeyName | ''>('');
   readonly fedMessage = signal<string | null>(null);
   readonly fedBusyId = signal<string | null>(null);
 
@@ -543,21 +661,29 @@ export class McpHub {
     }
   }
 
-  applyFederationPreset(preset: 'engram' | 'playwright'): void {
-    this.fedTransport.set('stdio');
-    if (preset === 'engram') {
-      this.fedId.set('engram');
-      this.fedName.set('Engram Persistent Memory (FTS5)');
-      this.fedCommand.set('engram');
-      this.fedArgsText.set('mcp --tools=agent');
-      this.fedMessage.set('Preset Engram cargado. Hacé clic en "+ Registrar Servidor" y luego "Conectar".');
+  isPresetRuntimeReady(req: McpFederationPreset['runtimeReq']): boolean {
+    if (req === 'remote') return true;
+    const rt = this.mcpService.hostRuntimes();
+    return rt ? Boolean(rt[req]) : true;
+  }
+
+  applyFederationPreset(presetId: string): void {
+    const preset = this.federationPresets.find((p) => p.id === presetId);
+    if (!preset) return;
+    this.fedId.set(preset.id);
+    this.fedName.set(preset.name);
+    this.fedTransport.set(preset.transport);
+    this.fedReadOnly.set(preset.readOnly);
+    this.fedAuthVaultKey.set(preset.authVaultKey ?? '');
+    if (preset.transport === 'stdio') {
+      this.fedCommand.set(preset.command ?? 'npx');
+      this.fedArgsText.set(preset.argsText ?? '');
     } else {
-      this.fedId.set('playwright');
-      this.fedName.set('Playwright Browser MCP');
-      this.fedCommand.set('npx');
-      this.fedArgsText.set('-y @playwright/mcp');
-      this.fedMessage.set('Preset Playwright cargado. Hacé clic en "+ Registrar Servidor" y luego "Conectar".');
+      this.fedUrl.set(preset.url ?? '');
     }
+    this.fedMessage.set(
+      `Preset "${preset.label}" cargado (${preset.readOnly ? 'READ-ONLY' : 'ESTÁNDAR'}). ${preset.hint} Hacé clic en "+ Registrar Servidor" y luego "Conectar".`,
+    );
   }
 
   async onAddFederatedServer(): Promise<void> {
@@ -566,13 +692,16 @@ export class McpHub {
       .trim()
       .split(/\s+/)
       .filter(Boolean);
+    const authKey = this.fedAuthVaultKey();
     const res = await this.mcpService.addFederatedServer({
       id: this.fedId().trim(),
       name: this.fedName().trim(),
       transport,
       command: transport === 'stdio' ? this.fedCommand().trim() : undefined,
       args: transport === 'stdio' ? args : undefined,
-      url: transport === 'sse' ? this.fedUrl().trim() : undefined,
+      url: transport !== 'stdio' ? this.fedUrl().trim() : undefined,
+      readOnly: this.fedReadOnly(),
+      authVaultKey: authKey ? (authKey as McpVaultKeyName) : undefined,
     });
     if (res.ok) {
       this.fedId.set('');

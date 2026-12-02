@@ -11,6 +11,8 @@ import type {
   McpVaultKeyName,
   McpVaultEntryStatusDto,
   McpFederatedServerDto,
+  McpFederatedTransport,
+  McpHostRuntimesDto,
   OfacSyncStatusDto,
   ImapSyncResultDto,
   EvidenceVaultFileDto,
@@ -133,6 +135,7 @@ export class McpService {
   private readonly _vaultEntries = signal<McpVaultEntryStatusDto[]>([]);
   private readonly _vaultEncryptionAvailable = signal<boolean>(false);
   private readonly _federatedServers = signal<McpFederatedServerDto[]>([]);
+  private readonly _hostRuntimes = signal<McpHostRuntimesDto | null>(null);
   private readonly _ofacStatus = signal<OfacSyncStatusDto | null>(null);
   private readonly _imapStatus = signal<ImapSyncResultDto | null>(null);
   private readonly _evidenceFiles = signal<EvidenceVaultFileDto[]>([]);
@@ -180,6 +183,7 @@ export class McpService {
   readonly vaultEntries = computed(() => this._vaultEntries());
   readonly vaultEncryptionAvailable = computed(() => this._vaultEncryptionAvailable());
   readonly federatedServers = computed(() => this._federatedServers());
+  readonly hostRuntimes = computed(() => this._hostRuntimes());
   readonly ofacStatus = computed(() => this._ofacStatus());
   readonly imapStatus = computed(() => this._imapStatus());
   readonly evidenceFiles = computed(() => this._evidenceFiles());
@@ -357,22 +361,27 @@ export class McpService {
     if (typeof window !== 'undefined' && window.electron?.mcp?.federation) {
       const res = await window.electron.mcp.federation('list');
       this._federatedServers.set(res.servers);
+      if (res.runtimes) this._hostRuntimes.set(res.runtimes);
     }
   }
 
   async addFederatedServer(server: {
     id: string;
     name: string;
-    transport: 'stdio' | 'sse';
+    transport: McpFederatedTransport;
     command?: string;
     args?: string[];
     url?: string;
+    readOnly?: boolean;
+    authVaultKey?: McpVaultKeyName;
+    envVaultBindings?: Record<string, McpVaultKeyName>;
   }): Promise<{ ok: boolean; error?: string }> {
     if (typeof window === 'undefined' || !window.electron?.mcp?.federation) {
       return { ok: false, error: 'Federación MCP externa disponible solo en Electron Desktop.' };
     }
     const res = await window.electron.mcp.federation('add', { server });
     this._federatedServers.set(res.servers);
+    if (res.runtimes) this._hostRuntimes.set(res.runtimes);
     return { ok: res.ok, error: res.error };
   }
 
@@ -385,6 +394,7 @@ export class McpService {
     }
     const res = await window.electron.mcp.federation(action, { id });
     this._federatedServers.set(res.servers);
+    if (res.runtimes) this._hostRuntimes.set(res.runtimes);
     if (action === 'connect' || action === 'disconnect') {
       if (window.electron.mcp.listTools) {
         this._toolsCatalog.set(await window.electron.mcp.listTools());

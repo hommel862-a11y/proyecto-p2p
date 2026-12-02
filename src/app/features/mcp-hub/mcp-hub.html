@@ -702,31 +702,50 @@
         <section class="connector-card">
           <div class="connector-head">
             <div>
-              <h3 class="server-name">Servidores MCP Federados (stdio / SSE)</h3>
-              <span class="server-id">Conecta MCP externos oficiales con namespace ext.&lt;id&gt;.* para Playground y Copilot</span>
+              <h3 class="server-name">Enterprise Federation Gateway (Streamable HTTP / stdio / SSE)</h3>
+              <span class="server-id">
+                Conecta MCP externos oficiales con política READ-ONLY, Bóveda DPAPI y auditoría SHA-256 (ext.&lt;id&gt;.*)
+              </span>
             </div>
-            <div class="vault-row-actions">
-              <button type="button" class="dock-btn mini" (click)="applyFederationPreset('engram')">
-                + Preset Engram (FTS5)
+            @if (mcpService.hostRuntimes(); as rt) {
+              <div class="runtime-strip" aria-label="Runtimes detectados en este equipo">
+                <span class="env-chip" [class.rt-ready]="rt.npx">npx {{ rt.npx ? '✓' : '✕' }}</span>
+                <span class="env-chip" [class.rt-ready]="rt.uvx">uvx {{ rt.uvx ? '✓' : '✕' }}</span>
+                <span class="env-chip" [class.rt-ready]="rt.python">py {{ rt.python ? '✓' : '✕' }}</span>
+                <span class="env-chip" [class.rt-ready]="rt.deno">deno {{ rt.deno ? '✓' : '✕' }}</span>
+                <span class="env-chip" [class.rt-ready]="rt.engram">engram {{ rt.engram ? '✓' : '✕' }}</span>
+              </div>
+            }
+          </div>
+
+          <div class="preset-strip" role="group" aria-label="Presets MCP institucionales 1-clic">
+            @for (preset of federationPresets; track preset.id) {
+              <button
+                type="button"
+                class="dock-btn mini preset-btn"
+                [title]="preset.hint"
+                (click)="applyFederationPreset(preset.id)"
+              >
+                + {{ preset.label }}
+                @if (!isPresetRuntimeReady(preset.runtimeReq)) {
+                  <span class="preset-req-warn">({{ preset.runtimeReq }})</span>
+                }
               </button>
-              <button type="button" class="dock-btn mini" (click)="applyFederationPreset('playwright')">
-                + Preset Playwright
-              </button>
-            </div>
+            }
           </div>
 
           <div class="fed-form-grid">
             <input
               type="text"
               class="mcp-input"
-              placeholder="ID (ej. playwright)"
+              placeholder="ID (ej. ccxt, coingecko, fred)"
               [ngModel]="fedId()"
               (ngModelChange)="fedId.set($event)"
             />
             <input
               type="text"
               class="mcp-input"
-              placeholder="Nombre (ej. Playwright Browser MCP)"
+              placeholder="Nombre descriptivo"
               [ngModel]="fedName()"
               (ngModelChange)="fedName.set($event)"
             />
@@ -735,21 +754,32 @@
               [ngModel]="fedTransport()"
               (ngModelChange)="fedTransport.set($event)"
             >
-              <option value="stdio">stdio (proceso local seguro)</option>
-              <option value="sse">SSE (HTTPS / localhost)</option>
+              <option value="streamable-http">Streamable HTTP (Estándar MCP moderno)</option>
+              <option value="stdio">stdio (proceso local aislado)</option>
+              <option value="sse">SSE (legacy HTTPS / localhost)</option>
+            </select>
+            <select
+              class="mcp-input"
+              [ngModel]="fedAuthVaultKey()"
+              (ngModelChange)="fedAuthVaultKey.set($event)"
+            >
+              <option value="">Sin token DPAPI (Público / Local)</option>
+              @for (entry of mcpService.vaultEntries(); track entry.key) {
+                <option [value]="entry.key">Auth DPAPI: {{ entry.key }}</option>
+              }
             </select>
             @if (fedTransport() === 'stdio') {
               <input
                 type="text"
                 class="mcp-input"
-                placeholder="Comando (node, npx, uvx, python...)"
+                placeholder="Comando (npx, uvx, python, engram...)"
                 [ngModel]="fedCommand()"
                 (ngModelChange)="fedCommand.set($event)"
               />
               <input
                 type="text"
-                class="mcp-input fed-span-2"
-                placeholder="Argumentos separados por espacio (ej. -y @playwright/mcp)"
+                class="mcp-input"
+                placeholder="Argumentos (ej. -y ccxt-mcp)"
                 [ngModel]="fedArgsText()"
                 (ngModelChange)="fedArgsText.set($event)"
               />
@@ -757,11 +787,19 @@
               <input
                 type="url"
                 class="mcp-input fed-span-2"
-                placeholder="URL SSE (https://... o http://127.0.0.1:...)"
+                placeholder="URL Remota (https://mcp.api.coingecko.com/mcp o https://mcp.stlouisfed.org)"
                 [ngModel]="fedUrl()"
                 (ngModelChange)="fedUrl.set($event)"
               />
             }
+            <label class="fed-readonly-toggle">
+              <input
+                type="checkbox"
+                [ngModel]="fedReadOnly()"
+                (ngModelChange)="fedReadOnly.set($event)"
+              />
+              <span>Política READ-ONLY (bloquea órdenes, escrituras y mutaciones)</span>
+            </label>
             <button type="button" class="cta-primary" (click)="onAddFederatedServer()">
               + Registrar Servidor
             </button>
@@ -776,7 +814,9 @@
               <div class="vault-row">
                 <div>
                   <span class="mono-strong">{{ srv.name }}</span>
-                  <span class="server-id"> ({{ srv.id }} · {{ srv.transport }} · {{ srv.toolCount }} tools)</span>
+                  <span class="server-id">
+                    ({{ srv.id }} · {{ srv.resolvedTransport || srv.transport }} · {{ srv.toolCount }} tools{{ srv.readOnly ? ' · READ-ONLY' : '' }}{{ srv.authVaultKey ? ' · DPAPI:' + srv.authVaultKey : '' }})
+                  </span>
                   @if (srv.lastError) {
                     <div class="panel-desc">{{ srv.lastError }}</div>
                   }
@@ -800,7 +840,7 @@
                 </div>
               </div>
             } @empty {
-              <p class="panel-desc">Sin servidores MCP externos registrados todavía. Podés conectar @playwright/mcp o Postgres MCP acá.</p>
+              <p class="panel-desc">Elegí cualquier Preset 1-Click arriba (CCXT, CoinGecko, FRED, Docling, DuckDB, Python WASM, Engram o Playwright) para conectarlo en segundos.</p>
             }
           </div>
         </section>

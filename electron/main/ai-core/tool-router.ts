@@ -140,12 +140,27 @@ export interface DynamicToolRoutingOptions {
   hasAttachments?: boolean;
 }
 
+const FEDERATED_PREFIX_PATTERNS: Record<string, RegExp> = {
+  'ext.ccxt.':
+    /\b(ccxt|spot|perp|perpetuo|futuro|funding|okx|kraken|bybit|cobertura|hedge|delta|orderbook|libro|arbitraje|exchange|p2p)\b/i,
+  'ext.coingecko.':
+    /\b(coingecko|depeg|macro|liquidez|dex|pool|mercado|cripto|crypto|usdt|usdc|fdusd|btc|eth|precio|tasa|bcv)\b/i,
+  'ext.fred.':
+    /\b(fred|fed|reserva federal|dxy|cpi|pce|inflaci[oó]n|tesoro|treasury|macro|tasa|bcv|d[oó]lar|usd)\b/i,
+  'ext.docling.':
+    /\b(docling|pdf|estado de cuenta|extracto|documento|tabla|seniat|igtf|factura|contrato|ocr|comprobante|recibo)\b/i,
+  'ext.duckdb.':
+    /\b(duckdb|motherduck|olap|csv|parquet|hist[oó]rico|fifo|anal[ií]tica|sql|cohorte|backtest|rentabilidad|ledger|finanzas|360)\b/i,
+  'ext.run_python.':
+    /\b(python|script|simulaci[oó]n|monte carlo|cashea|amortizaci[oó]n|c[aá]lculo|estad[ií]stica|sensibilidad|backtest|modelo|f[oó]rmula)\b/i,
+};
+
 /**
  * Resolves the active tool allowlist for a turn without blocking newly added MCP tools.
  * - If `strictAllowedSkills` is provided (e.g., from a READ-ONLY daemon agent),
  *   strictly returns ONLY that allowlist (intersected with `availableToolNames` when supplied)
  *   so security guardrails can never be widened.
- * - Otherwise selects core tools + all matched domain groups + all connected `ext.*` tools.
+ * - Otherwise selects core tools + all matched domain groups + domain-matched `ext.*` tools.
  */
 export function resolveDynamicToolAllowlist(
   prompt: string,
@@ -179,15 +194,6 @@ export function resolveDynamicToolAllowlist(
   allowIfAvailable(selected, 'predict_bcv_market_intelligence');
   allowIfAvailable(selected, 'evaluate_account_saturation');
 
-  // Always expose connected external federated MCP tools (`ext.*`)
-  if (availableToolNames) {
-    for (const name of availableToolNames) {
-      if (name.startsWith('ext.')) {
-        selected.add(name);
-      }
-    }
-  }
-
   let matchedAnyDomain = false;
   for (const [groupKey, group] of Object.entries(DOMAIN_TOOL_GROUPS)) {
     const scopeForced =
@@ -199,6 +205,23 @@ export function resolveDynamicToolAllowlist(
       matchedAnyDomain = true;
       for (const t of group.tools) {
         allowIfAvailable(selected, t);
+      }
+    }
+  }
+
+  // Domain-aware federated `ext.*` routing: known institutional servers match by domain
+  // (or open up on general queries / attachments), while Engram & custom servers stay ready.
+  if (availableToolNames) {
+    for (const name of availableToolNames) {
+      if (!name.startsWith('ext.')) continue;
+      const knownPrefix = Object.keys(FEDERATED_PREFIX_PATTERNS).find((p) => name.startsWith(p));
+      if (!knownPrefix) {
+        selected.add(name);
+        continue;
+      }
+      const doclingAttachment = knownPrefix === 'ext.docling.' && Boolean(options?.hasAttachments);
+      if (doclingAttachment || !matchedAnyDomain || FEDERATED_PREFIX_PATTERNS[knownPrefix].test(prompt)) {
+        selected.add(name);
       }
     }
   }
