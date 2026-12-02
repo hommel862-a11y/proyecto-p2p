@@ -1768,32 +1768,51 @@ export function registerIpcHandlers(): void {
     },
   );
 
+  const ALLOWED_MCP_LIFECYCLE = new Set(['start', 'stop', 'restart', 'toggle-sse']);
+
   ipcMain.removeHandler('p2p:mcp-status');
   ipcMain.handle('p2p:mcp-status', async () => {
     return getMcpFullStatus();
   });
 
   ipcMain.removeHandler('p2p:mcp-test-tool');
-  ipcMain.handle(
-    'p2p:mcp-test-tool',
-    async (
-      _event: IpcMainInvokeEvent,
-      params: { toolName: string; args: unknown; caller?: string },
-    ) => {
-      return executeMcpToolTest(params.toolName, params.args, params.caller);
-    },
-  );
+  ipcMain.handle('p2p:mcp-test-tool', async (_event: IpcMainInvokeEvent, rawParams: unknown) => {
+    if (!rawParams || typeof rawParams !== 'object') {
+      return { success: false, error: 'Parámetros IPC inválidos.', executionTimeMs: 0 };
+    }
+    const { toolName, args, caller } = rawParams as Record<string, unknown>;
+    if (typeof toolName !== 'string' || toolName.trim().length === 0) {
+      return { success: false, error: 'toolName inválido.', executionTimeMs: 0 };
+    }
+    const safeCaller = typeof caller === 'string' && caller.trim().length > 0 ? caller.slice(0, 48) : undefined;
+    return executeMcpToolTest(toolName.trim(), args, safeCaller);
+  });
 
   ipcMain.removeHandler('p2p:mcp-lifecycle');
-  ipcMain.handle(
-    'p2p:mcp-lifecycle',
-    async (
-      _event: IpcMainInvokeEvent,
-      params: { action: 'start' | 'stop' | 'restart' | 'toggle-sse'; ssePort?: number },
-    ) => {
-      return handleMcpLifecycle(params.action, params.ssePort);
-    },
-  );
+  ipcMain.handle('p2p:mcp-lifecycle', async (_event: IpcMainInvokeEvent, rawParams: unknown) => {
+    if (!rawParams || typeof rawParams !== 'object') {
+      throw new Error('Parámetros IPC de lifecycle inválidos.');
+    }
+    const { action, ssePort } = rawParams as Record<string, unknown>;
+    if (typeof action !== 'string' || !ALLOWED_MCP_LIFECYCLE.has(action)) {
+      throw new Error(`Acción MCP lifecycle no permitida: ${String(action)}`);
+    }
+    let validatedPort: number | undefined;
+    if (ssePort !== undefined) {
+      if (
+        typeof ssePort !== 'number' ||
+        !Number.isInteger(ssePort) ||
+        (ssePort !== 0 && (ssePort < 1024 || ssePort > 65535))
+      ) {
+        throw new Error('Puerto SSE inválido: debe ser 0 o un entero entre 1024 y 65535.');
+      }
+      validatedPort = ssePort;
+    }
+    return handleMcpLifecycle(
+      action as 'start' | 'stop' | 'restart' | 'toggle-sse',
+      validatedPort,
+    );
+  });
 
   ipcMain.removeHandler('p2p:mcp-list-tools');
   ipcMain.handle('p2p:mcp-list-tools', async () => {
@@ -1801,31 +1820,44 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.removeHandler('p2p:mcp-resources');
-  ipcMain.handle(
-    'p2p:mcp-resources',
-    async (_event: IpcMainInvokeEvent, params: { action: 'list' | 'read'; uri?: string }) => {
-      return handleMcpResources(params.action, params.uri);
-    },
-  );
+  ipcMain.handle('p2p:mcp-resources', async (_event: IpcMainInvokeEvent, rawParams: unknown) => {
+    if (!rawParams || typeof rawParams !== 'object') {
+      return { error: 'Parámetros IPC de resources inválidos.' };
+    }
+    const { action, uri } = rawParams as Record<string, unknown>;
+    if (action !== 'list' && action !== 'read') {
+      return { error: `Acción MCP resources no permitida: ${String(action)}` };
+    }
+    return handleMcpResources(action, typeof uri === 'string' ? uri : undefined);
+  });
 
   ipcMain.removeHandler('p2p:mcp-prompts');
-  ipcMain.handle(
-    'p2p:mcp-prompts',
-    async (_event: IpcMainInvokeEvent, params: { action: 'list' | 'get'; name?: string }) => {
-      return handleMcpPrompts(params.action, params.name);
-    },
-  );
+  ipcMain.handle('p2p:mcp-prompts', async (_event: IpcMainInvokeEvent, rawParams: unknown) => {
+    if (!rawParams || typeof rawParams !== 'object') {
+      return { error: 'Parámetros IPC de prompts inválidos.' };
+    }
+    const { action, name } = rawParams as Record<string, unknown>;
+    if (action !== 'list' && action !== 'get') {
+      return { error: `Acción MCP prompts no permitida: ${String(action)}` };
+    }
+    return handleMcpPrompts(action, typeof name === 'string' ? name : undefined);
+  });
 
   ipcMain.removeHandler('p2p:mcp-connectors');
-  ipcMain.handle(
-    'p2p:mcp-connectors',
-    async (
-      _event: IpcMainInvokeEvent,
-      params: { action: 'list' | 'toggle' | 'probe'; id?: string; enabled?: boolean },
-    ) => {
-      return handleMcpConnectors(params.action, params.id, params.enabled);
-    },
-  );
+  ipcMain.handle('p2p:mcp-connectors', async (_event: IpcMainInvokeEvent, rawParams: unknown) => {
+    if (!rawParams || typeof rawParams !== 'object') {
+      throw new Error('Parámetros IPC de connectors inválidos.');
+    }
+    const { action, id, enabled } = rawParams as Record<string, unknown>;
+    if (action !== 'list' && action !== 'toggle' && action !== 'probe') {
+      throw new Error(`Acción MCP connectors no permitida: ${String(action)}`);
+    }
+    return handleMcpConnectors(
+      action,
+      typeof id === 'string' ? id : undefined,
+      typeof enabled === 'boolean' ? enabled : undefined,
+    );
+  });
 
   ipcMain.removeHandler('p2p:clipboard-watcher-toggle');
   ipcMain.handle(

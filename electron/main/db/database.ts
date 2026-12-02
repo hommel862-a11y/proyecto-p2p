@@ -2552,10 +2552,10 @@ export class P2PDatabaseService {
       .prepare(
         `INSERT INTO mcp_external_connectors (
            id, enabled, last_status, last_latency_ms, last_message, last_checked_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, COALESCE(?, 'READY'), ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            enabled = excluded.enabled,
-           last_status = COALESCE(excluded.last_status, mcp_external_connectors.last_status),
+           last_status = COALESCE(?, mcp_external_connectors.last_status),
            last_latency_ms = COALESCE(excluded.last_latency_ms, mcp_external_connectors.last_latency_ms),
            last_message = COALESCE(excluded.last_message, mcp_external_connectors.last_message),
            last_checked_at = COALESCE(excluded.last_checked_at, mcp_external_connectors.last_checked_at),
@@ -2564,11 +2564,12 @@ export class P2PDatabaseService {
       .run(
         state.id,
         state.enabled ? 1 : 0,
-        state.lastStatus ?? 'READY',
+        state.lastStatus ?? null,
         state.lastLatencyMs ?? null,
         state.lastMessage ?? null,
         state.lastCheckedAt ?? null,
         Date.now(),
+        state.lastStatus ?? null,
       );
   }
 

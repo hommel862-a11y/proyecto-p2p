@@ -61,6 +61,7 @@ describe('External & Native Bridge MCP Tools (P0 + P1)', () => {
             receipt: { result: 'SUCCESS' },
             log: [
               {
+                address: '41a614f803b6fd780986a42c78ec9c7f77e6ded13c',
                 topics: ['ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'],
                 data: hexAmount,
               },
@@ -73,8 +74,65 @@ describe('External & Native Bridge MCP Tools (P0 + P1)', () => {
     const res = await verifyTrc20UsdtTxTool.execute({ txHash, expectedAmountUsdt: 250.5 });
     expect(res.verified).toBe(true);
     expect(res.status).toBe('CONFIRMED_ON_CHAIN');
+    expect(res.usdtContractVerified).toBe(true);
     expect(res.decodedAmountUsdt).toBe(250.5);
     expect(res.amountMatches).toBe(true);
+  });
+
+  it('verify_trc20_usdt_tx rejects spoofed TRC-20 token contracts and mismatched amounts', async () => {
+    const txHash = 'b'.repeat(64);
+    const hexAmount = (100_000_000n).toString(16).padStart(64, '0');
+
+    // 1. Spoofed token contract address
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ txID: txHash, ret: [{ contractRet: 'SUCCESS' }] }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            receipt: { result: 'SUCCESS' },
+            log: [
+              {
+                address: '41deadbeefdeadbeefdeadbeefdeadbeefdeadbeef',
+                topics: ['ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'],
+                data: hexAmount,
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const spoofed = await verifyTrc20UsdtTxTool.execute({ txHash, expectedAmountUsdt: 100 });
+    expect(spoofed.verified).toBe(false);
+    expect(spoofed.status).toBe('NOT_OFFICIAL_USDT_TRC20_TRANSFER');
+
+    // 2. Official USDT contract but wrong amount
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ txID: txHash, ret: [{ contractRet: 'SUCCESS' }] }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            receipt: { result: 'SUCCESS' },
+            log: [
+              {
+                address: 'a614f803b6fd780986a42c78ec9c7f77e6ded13c',
+                topics: ['ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'],
+                data: hexAmount, // 100 USDT
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const wrongAmt = await verifyTrc20UsdtTxTool.execute({ txHash, expectedAmountUsdt: 500 });
+    expect(wrongAmt.verified).toBe(false);
+    expect(wrongAmt.status).toBe('AMOUNT_MISMATCH');
+    expect(wrongAmt.amountMatches).toBe(false);
   });
 
   it('inspect_tron_wallet_live parses TRX/USDT balance and flags newly created wallets', async () => {

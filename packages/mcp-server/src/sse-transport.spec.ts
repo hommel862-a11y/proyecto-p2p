@@ -62,6 +62,20 @@ describe('MCP SSE Transport & Bridge Security', () => {
     expect(unknown.status).toBe(404);
   });
 
+  it('rejects spoofed localhost prefix origins in CORS header while allowing exact loopback', async () => {
+    const baseUrl = await startServer('secret-bridge-token-123');
+
+    const spoofed = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: 'http://localhost.evil.com' },
+    });
+    expect(spoofed.headers.get('access-control-allow-origin')).toBeNull();
+
+    const legit = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: 'http://127.0.0.1:4200' },
+    });
+    expect(legit.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:4200');
+  });
+
   it('registers p2p-arbitrage-engine and p2p-finance-360 in MCP_TOOLS_BY_SERVER', () => {
     expect(MCP_TOOLS_BY_SERVER['p2p-arbitrage-engine']?.length).toBeGreaterThan(0);
     expect(MCP_TOOLS_BY_SERVER['p2p-finance-360']?.length).toBe(6);

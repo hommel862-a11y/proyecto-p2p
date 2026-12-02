@@ -16,14 +16,6 @@ export interface MarketResource {
 }
 
 async function ipcCall(channel: string, args: unknown): Promise<Record<string, unknown>> {
-  const bridge = getMcpRuntimeBridge();
-  if (bridge?.invokeIpc) {
-    try {
-      return await bridge.invokeIpc(channel, args);
-    } catch (err) {
-      return { error: err instanceof Error ? err.message : 'Runtime bridge error' };
-    }
-  }
   if (channel === 'p2p:fetch-binance') {
     const live = await getBinanceP2POrderbookTool.execute({
       asset: 'USDT',
@@ -35,6 +27,14 @@ async function ipcCall(channel: string, args: unknown): Promise<Record<string, u
   if (channel === 'p2p:fetch-cotizave') {
     const live = await getBcvRatesTool.execute({});
     return live as unknown as Record<string, unknown>;
+  }
+  const bridge = getMcpRuntimeBridge();
+  if (bridge?.invokeIpc) {
+    try {
+      return await bridge.invokeIpc(channel, args);
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : 'Runtime bridge error' };
+    }
   }
   try {
     const result = await globalThis.mcp?.callTool?.('electron_ipc_invoke', {

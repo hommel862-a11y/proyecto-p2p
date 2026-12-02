@@ -2,8 +2,15 @@ import { z } from 'zod';
 import { getMcpRuntimeBridge } from '../runtime-bridge.js';
 
 const USDT_TRC20_CONTRACT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+const USDT_TRC20_CONTRACT_HEX = 'a614f803b6fd780986a42c78ec9c7f77e6ded13c';
 const TRON_ADDRESS_REGEX = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
 const TRON_TX_HASH_REGEX = /^[a-fA-F0-9]{64}$/;
+
+function normalizeTronLogContractHex(address: unknown): string {
+  if (typeof address !== 'string') return '';
+  const cleaned = address.trim().toLowerCase().replace(/^0x/, '');
+  return cleaned.startsWith('41') && cleaned.length === 42 ? cleaned.slice(2) : cleaned;
+}
 
 const OFFICIAL_VE_BANK_PORTALS: Record<string, { name: string; url: string }> = {
   BANESCO: { name: 'Banesco', url: 'https://www.banesco.com/' },
@@ -258,11 +265,14 @@ export const verifyTrc20UsdtTxTool = {
           ? new Date(infoJson['blockTimeStamp']).toISOString()
           : null;
 
-      // Decode standard ERC-20/TRC-20 Transfer(address,address,uint256) log if present
+      // Decode standard ERC-20/TRC-20 Transfer(address,address,uint256) log strictly from official USDT contract
       const logs = Array.isArray(infoJson['log']) ? (infoJson['log'] as Array<Record<string, any>>) : [];
       const transferTopic = 'ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
       const transferLog = logs.find(
-        (l) => Array.isArray(l['topics']) && String(l['topics'][0] ?? '').toLowerCase() === transferTopic,
+        (l) =>
+          Array.isArray(l['topics']) &&
+          String(l['topics'][0] ?? '').toLowerCase() === transferTopic &&
+          normalizeTronLogContractHex(l['address']) === USDT_TRC20_CONTRACT_HEX,
       );
 
       let amountUsdt: number | null = null;
@@ -271,21 +281,34 @@ export const verifyTrc20UsdtTxTool = {
         amountUsdt = Number(rawUnits) / 1_000_000;
       }
 
-      const isSuccess = retStatus === 'SUCCESS' && receiptResult === 'SUCCESS';
+      const isTxSuccess = retStatus === 'SUCCESS' && receiptResult === 'SUCCESS';
+      const hasOfficialUsdtTransfer = Boolean(transferLog) && amountUsdt !== null;
       const amountMatches =
         input.expectedAmountUsdt !== undefined && amountUsdt !== null
           ? Math.abs(amountUsdt - input.expectedAmountUsdt) <= 0.01
           : null;
 
+      const verified =
+        isTxSuccess && hasOfficialUsdtTransfer && (amountMatches === null || amountMatches === true);
+
+      const status = !isTxSuccess
+        ? ('FAILED_OR_PENDING_ON_CHAIN' as const)
+        : !hasOfficialUsdtTransfer
+          ? ('NOT_OFFICIAL_USDT_TRC20_TRANSFER' as const)
+          : amountMatches === false
+            ? ('AMOUNT_MISMATCH' as const)
+            : ('CONFIRMED_ON_CHAIN' as const);
+
       return {
-        verified: isSuccess,
-        status: isSuccess ? ('CONFIRMED_ON_CHAIN' as const) : ('FAILED_OR_PENDING_ON_CHAIN' as const),
+        verified,
+        status,
         txHash: input.txHash,
         contractRet: retStatus,
         receiptResult,
         blockNumber,
         blockTimeStamp,
         usdtContractReference: USDT_TRC20_CONTRACT,
+        usdtContractVerified: hasOfficialUsdtTransfer,
         decodedAmountUsdt: amountUsdt,
         expectedAmountUsdt: input.expectedAmountUsdt ?? null,
         amountMatches,

@@ -29,12 +29,16 @@ export interface McpSseHttpServerHandle {
 
 function isOriginAllowed(origin: string | undefined): string | null {
   if (!origin) return null;
-  if (
-    origin.startsWith('http://127.0.0.1') ||
-    origin.startsWith('http://localhost') ||
-    origin.startsWith('https://localhost')
-  ) {
-    return origin;
+  try {
+    const parsed = new URL(origin);
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')
+    ) {
+      return origin;
+    }
+  } catch {
+    return null;
   }
   return null;
 }
@@ -62,83 +66,95 @@ export function createMcpSseHttpServer(
   const sessions = new Map<string, { server: McpServer; transport: SSEServerTransport }>();
 
   const httpServer = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const allowedOrigin = isOriginAllowed(req.headers.origin);
-    if (allowedOrigin) {
-      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
-      res.setHeader('Vary', 'Origin');
-    }
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-P2P-Bridge-Token');
+    try {
+      const allowedOrigin = isOriginAllowed(req.headers.origin);
+      if (allowedOrigin) {
+        res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+        res.setHeader('Vary', 'Origin');
+      }
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-P2P-Bridge-Token');
 
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
 
-    const parsedUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const parsedUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
 
-    if (parsedUrl.pathname === '/health' && req.method === 'GET') {
-      const selectedTools = serverId ? (MCP_TOOLS_BY_SERVER[serverId] ?? ALL_MCP_TOOLS) : ALL_MCP_TOOLS;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'ok',
-          server: serverId ?? 'p2p-decisor',
-          version: '2.0.0',
-          activeSseSessions: sessions.size,
-          toolsCount: selectedTools.length,
-          resourcesCount: ALL_MCP_RESOURCES.length,
-          promptsCount: ALL_MCP_PROMPTS.length,
-          authRequired: Boolean(bridgeToken),
-        }),
-      );
-      return;
-    }
+      if (parsedUrl.pathname === '/health' && req.method === 'GET') {
+        const selectedTools = serverId ? (MCP_TOOLS_BY_SERVER[serverId] ?? ALL_MCP_TOOLS) : ALL_MCP_TOOLS;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            status: 'ok',
+            server: serverId ?? 'p2p-decisor',
+            version: '2.0.0',
+            activeSseSessions: sessions.size,
+            toolsCount: selectedTools.length,
+            resourcesCount: ALL_MCP_RESOURCES.length,
+            promptsCount: ALL_MCP_PROMPTS.length,
+            authRequired: Boolean(bridgeToken),
+          }),
+        );
+        return;
+      }
 
-    if (!verifyBridgeToken(req, bridgeToken)) {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'UNAUTHORIZED', message: 'Invalid or missing X-P2P-Bridge-Token' }));
-      return;
-    }
+      if (!verifyBridgeToken(req, bridgeToken)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'UNAUTHORIZED', message: 'Invalid or missing X-P2P-Bridge-Token' }));
+        return;
+      }
 
-    if (parsedUrl.pathname === '/sse' && req.method === 'GET') {
-      const sessionServer = createP2PMcpServer({ serverId });
-      const transport = new SSEServerTransport('/messages', res);
-      const sessionId = transport.sessionId;
-      sessions.set(sessionId, { server: sessionServer, transport });
+      if (parsedUrl.pathname === '/sse' && req.method === 'GET') {
+        const sessionServer = createP2PMcpServer({ serverId });
+        const transport = new SSEServerTransport('/messages', res);
+        const sessionId = transport.sessionId;
+        sessions.set(sessionId, { server: sessionServer, transport });
 
-      res.on('close', () => {
-        const active = sessions.get(sessionId);
-        sessions.delete(sessionId);
-        if (active) {
-          void active.server.close().catch(() => undefined);
+        res.on('close', () => {
+          const active = sessions.get(sessionId);
+          sessions.delete(sessionId);
+          if (active) {
+            void active.server.close().catch(() => undefined);
+          }
+        });
+
+        await sessionServer.connect(transport);
+        return;
+      }
+
+      if (parsedUrl.pathname === '/messages' && req.method === 'POST') {
+        const sessionId = parsedUrl.searchParams.get('sessionId');
+        if (!sessionId) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'MISSING_SESSION_ID' }));
+          return;
         }
-      });
-
-      await sessionServer.connect(transport);
-      return;
-    }
-
-    if (parsedUrl.pathname === '/messages' && req.method === 'POST') {
-      const sessionId = parsedUrl.searchParams.get('sessionId');
-      if (!sessionId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'MISSING_SESSION_ID' }));
+        const session = sessions.get(sessionId);
+        if (!session) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'SESSION_NOT_FOUND', sessionId }));
+          return;
+        }
+        await session.transport.handlePostMessage(req, res);
         return;
       }
-      const session = sessions.get(sessionId);
-      if (!session) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'SESSION_NOT_FOUND', sessionId }));
-        return;
-      }
-      await session.transport.handlePostMessage(req, res);
-      return;
-    }
 
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'NOT_FOUND' }));
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'NOT_FOUND' }));
+    } catch (err: unknown) {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: 'INTERNAL_SSE_ERROR',
+            message: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      }
+    }
   });
 
   const closeAll = async () => {

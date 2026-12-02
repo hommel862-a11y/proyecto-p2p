@@ -785,6 +785,10 @@ export class McpHostManager {
   }
 
   async toggleConnector(id: string, enabled: boolean): Promise<McpExternalConnectorDto[]> {
+    const known = this.getConnectors();
+    if (!known.some((c) => c.id === id)) {
+      throw new Error(`Conector MCP desconocido: "${id}".`);
+    }
     if (this.db) {
       this.db.upsertMcpConnectorState({ id, enabled });
     }
