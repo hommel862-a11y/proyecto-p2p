@@ -40,6 +40,10 @@ export const MCP_VAULT_CATALOG: McpVaultKeyMeta[] = [
   { key: 'GOOGLE_SERVICE_ACCOUNT_KEY_JSON', label: 'Google Service Account JSON (RS256)', group: 'cloud' },
   { key: 'SUPABASE_URL', label: 'Supabase Project URL (Agencia 360)', group: 'cloud' },
   { key: 'SUPABASE_SERVICE_ROLE_KEY', label: 'Supabase API / Service Key', group: 'cloud' },
+  { key: 'COINGECKO_API_KEY', label: 'CoinGecko Pro/Demo API Key (Opcional)', group: 'market' },
+  { key: 'BRAVE_API_KEY', label: 'Brave Search API Key (Web MCP)', group: 'cloud' },
+  { key: 'TAVILY_API_KEY', label: 'Tavily AI Search API Key (Web MCP)', group: 'cloud' },
+  { key: 'NOTION_API_TOKEN', label: 'Notion Integration Token (ntn_...)', group: 'cloud' },
 ];
 
 const ALLOWED_KEY_SET = new Set<string>(MCP_VAULT_CATALOG.map((k) => k.key));
@@ -150,6 +154,34 @@ export class McpVaultService {
     this.memoryOverlay.delete(key);
     delete process.env[key];
     return { ok: true };
+  }
+
+  /**
+   * Returns a decrypted secret strictly inside the Electron main process for
+   * ephemeral injection into authenticated federated MCP transports.
+   * NEVER expose this result over IPC or logs.
+   */
+  getSecretPlaintext(key: McpVaultKeyName): string | undefined {
+    if (!isAllowedMcpVaultKey(key)) return undefined;
+    const overlay = this.memoryOverlay.get(key);
+    if (overlay && overlay.trim().length > 0) return overlay.trim();
+    const envVal = process.env[key];
+    if (envVal && envVal.trim().length > 0) return envVal.trim();
+    if (this.db && this.backend.isEncryptionAvailable()) {
+      const rec = this.db.getMcpVaultSecret(key);
+      if (rec && rec.scheme === SECRET_SCHEME) {
+        try {
+          const plain = this.backend.decrypt(rec.ciphertext).trim();
+          if (plain) {
+            this.memoryOverlay.set(key, plain);
+            return plain;
+          }
+        } catch {
+          return undefined;
+        }
+      }
+    }
+    return undefined;
   }
 
   /**

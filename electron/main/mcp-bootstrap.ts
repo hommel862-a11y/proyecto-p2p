@@ -15,7 +15,11 @@ import { refreshFinancialSkillMarketData } from './gemini-skills';
 import { mcpHostManager, type McpLoadedModule } from './mcp-host';
 import { attachElectronRuntimeBridge } from './mcp-connectors';
 import { mcpVaultService, isAllowedMcpVaultKey } from './mcp-vault';
-import { mcpFederationClient, type AddFederatedServerInput } from './mcp-federation';
+import {
+  mcpFederationClient,
+  detectHostRuntimes,
+  type AddFederatedServerInput,
+} from './mcp-federation';
 import { getOfacSyncStatus, syncOfacSdnList } from './ofac-sdn-store';
 import { getImapConciliatorStatus, syncBankEmailsViaImap } from './bank-email-conciliator';
 import { evidenceVaultService } from './evidence-vault';
@@ -775,26 +779,32 @@ export async function handleMcpFederation(
   action: 'list' | 'add' | 'remove' | 'connect' | 'disconnect',
   params?: { id?: string; server?: AddFederatedServerInput },
 ) {
+  const runtimes = detectHostRuntimes();
   if (action === 'add') {
     if (!params?.server) {
-      return { ok: false, servers: mcpFederationClient.listServers(), error: 'Falta configuración de servidor.' };
+      return {
+        ok: false,
+        servers: mcpFederationClient.listServers(),
+        runtimes,
+        error: 'Falta configuración de servidor.',
+      };
     }
     const res = mcpFederationClient.addServer(params.server);
-    return { ok: res.ok, servers: mcpFederationClient.listServers(), error: res.error };
+    return { ok: res.ok, servers: mcpFederationClient.listServers(), runtimes, error: res.error };
   }
   if (action === 'remove' && params?.id) {
     await mcpFederationClient.removeServer(params.id);
-    return { ok: true, servers: mcpFederationClient.listServers() };
+    return { ok: true, servers: mcpFederationClient.listServers(), runtimes };
   }
   if (action === 'connect' && params?.id) {
     const res = await mcpFederationClient.connectServer(params.id);
-    return { ok: res.ok, servers: mcpFederationClient.listServers(), error: res.error };
+    return { ok: res.ok, servers: mcpFederationClient.listServers(), runtimes, error: res.error };
   }
   if (action === 'disconnect' && params?.id) {
     await mcpFederationClient.disconnectServer(params.id);
-    return { ok: true, servers: mcpFederationClient.listServers() };
+    return { ok: true, servers: mcpFederationClient.listServers(), runtimes };
   }
-  return { ok: true, servers: mcpFederationClient.listServers() };
+  return { ok: true, servers: mcpFederationClient.listServers(), runtimes };
 }
 
 export async function handleMcpOfac(action: 'status' | 'sync') {

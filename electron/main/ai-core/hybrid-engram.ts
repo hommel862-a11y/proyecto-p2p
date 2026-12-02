@@ -93,11 +93,15 @@ export async function searchHybridEngramMemory(
   }
 
   try {
-    const res = await mcpFederationClient.callFederatedTool(engramSearchTool.name, {
-      query: query.slice(0, 120),
-      limit: 3,
-      project: 'proyecto-p2p',
-    });
+    const res = await mcpFederationClient.callFederatedTool(
+      engramSearchTool.name,
+      {
+        query: query.slice(0, 120),
+        limit: 3,
+        project: 'proyecto-p2p',
+      },
+      'HybridEngram',
+    );
     if (!res.ok || !res.result) {
       return localRanked;
     }

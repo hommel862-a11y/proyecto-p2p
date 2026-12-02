@@ -945,10 +945,13 @@ export class P2PDatabaseService {
       CREATE TABLE IF NOT EXISTS mcp_federated_servers (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
-        transport TEXT NOT NULL CHECK (transport IN ('stdio', 'sse')),
+        transport TEXT NOT NULL CHECK (transport IN ('stdio', 'sse', 'streamable-http')),
         command TEXT,
         args_json TEXT NOT NULL DEFAULT '[]',
         url TEXT,
+        read_only INTEGER NOT NULL DEFAULT 1,
+        auth_vault_key TEXT,
+        env_vault_bindings_json TEXT NOT NULL DEFAULT '{}',
         enabled INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
@@ -963,6 +966,66 @@ export class P2PDatabaseService {
       );
       CREATE INDEX IF NOT EXISTS idx_ofac_sdn_currency ON ofac_sdn_addresses(currency);
     `);
+
+    this.migrateMcpFederatedServersTable();
+  }
+
+  /**
+   * Idempotently migrates legacy `mcp_federated_servers` tables created with the
+   * older `CHECK (transport IN ('stdio', 'sse'))` constraint so `streamable-http`,
+   * `read_only`, `auth_vault_key`, and `env_vault_bindings_json` work with zero data loss.
+   */
+  private migrateMcpFederatedServersTable(): void {
+    const row = this.db
+      .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mcp_federated_servers'`)
+      .get() as { sql?: string } | undefined;
+    const ddl = row?.sql ?? '';
+    if (!ddl) return;
+    if (ddl.includes('streamable-http') && ddl.includes('env_vault_bindings_json')) {
+      return;
+    }
+    const cols = this.db
+      .prepare(`PRAGMA table_info(mcp_federated_servers)`)
+      .all() as Array<{ name: string }>;
+    const colNames = new Set(cols.map((c) => c.name));
+    const readOnlyExpr = colNames.has('read_only') ? 'read_only' : '1';
+    const authKeyExpr = colNames.has('auth_vault_key') ? 'auth_vault_key' : 'NULL';
+    const envBindingsExpr = colNames.has('env_vault_bindings_json')
+      ? 'env_vault_bindings_json'
+      : "'{}'";
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.exec(`
+        DROP TABLE IF EXISTS mcp_federated_servers_v2;
+        CREATE TABLE mcp_federated_servers_v2 (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          transport TEXT NOT NULL CHECK (transport IN ('stdio', 'sse', 'streamable-http')),
+          command TEXT,
+          args_json TEXT NOT NULL DEFAULT '[]',
+          url TEXT,
+          read_only INTEGER NOT NULL DEFAULT 1,
+          auth_vault_key TEXT,
+          env_vault_bindings_json TEXT NOT NULL DEFAULT '{}',
+          enabled INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        INSERT INTO mcp_federated_servers_v2 (
+          id, name, transport, command, args_json, url, read_only, auth_vault_key, env_vault_bindings_json, enabled, created_at, updated_at
+        )
+        SELECT
+          id, name, transport, command, args_json, url, ${readOnlyExpr}, ${authKeyExpr}, ${envBindingsExpr}, enabled, created_at, updated_at
+        FROM mcp_federated_servers;
+        DROP TABLE mcp_federated_servers;
+        ALTER TABLE mcp_federated_servers_v2 RENAME TO mcp_federated_servers;
+      `);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
   }
 
   /**
@@ -2690,29 +2753,37 @@ export class P2PDatabaseService {
   }
 
   // =========================================================================
-  // MCP Federated External Servers (stdio / SSE)
+  // MCP Federated External Servers (stdio / SSE / Streamable HTTP)
   // =========================================================================
 
   upsertMcpFederatedServer(srv: {
     id: string;
     name: string;
-    transport: 'stdio' | 'sse';
+    transport: 'stdio' | 'sse' | 'streamable-http';
     command?: string;
     args?: string[];
     url?: string;
+    readOnly?: boolean;
+    authVaultKey?: string;
+    envVaultBindings?: Record<string, string>;
     enabled?: boolean;
   }): void {
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO mcp_federated_servers (id, name, transport, command, args_json, url, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO mcp_federated_servers (
+           id, name, transport, command, args_json, url, read_only, auth_vault_key, env_vault_bindings_json, enabled, created_at, updated_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            transport = excluded.transport,
            command = excluded.command,
            args_json = excluded.args_json,
            url = excluded.url,
+           read_only = excluded.read_only,
+           auth_vault_key = excluded.auth_vault_key,
+           env_vault_bindings_json = excluded.env_vault_bindings_json,
            enabled = excluded.enabled,
            updated_at = excluded.updated_at`,
       )
@@ -2723,6 +2794,9 @@ export class P2PDatabaseService {
         srv.command ?? null,
         JSON.stringify(srv.args ?? []),
         srv.url ?? null,
+        srv.readOnly === false ? 0 : 1,
+        srv.authVaultKey ?? null,
+        JSON.stringify(srv.envVaultBindings ?? {}),
         srv.enabled === false ? 0 : 1,
         now,
         now,
@@ -2736,14 +2810,20 @@ export class P2PDatabaseService {
   listMcpFederatedServers(): Array<{
     id: string;
     name: string;
-    transport: 'stdio' | 'sse';
+    transport: 'stdio' | 'sse' | 'streamable-http';
     command?: string;
     args: string[];
     url?: string;
+    readOnly: boolean;
+    authVaultKey?: string;
+    envVaultBindings: Record<string, string>;
     enabled: boolean;
   }> {
     const rows = this.db
-      .prepare(`SELECT id, name, transport, command, args_json, url, enabled FROM mcp_federated_servers ORDER BY created_at ASC`)
+      .prepare(
+        `SELECT id, name, transport, command, args_json, url, read_only, auth_vault_key, env_vault_bindings_json, enabled
+         FROM mcp_federated_servers ORDER BY created_at ASC`,
+      )
       .all() as Array<Record<string, unknown>>;
     return rows.map((r) => {
       let args: string[] = [];
@@ -2753,13 +2833,34 @@ export class P2PDatabaseService {
       } catch {
         args = [];
       }
+      let envVaultBindings: Record<string, string> = {};
+      try {
+        const parsedEnv = JSON.parse(String(r['env_vault_bindings_json'] ?? '{}'));
+        if (parsedEnv && typeof parsedEnv === 'object' && !Array.isArray(parsedEnv)) {
+          for (const [k, v] of Object.entries(parsedEnv as Record<string, unknown>)) {
+            if (typeof v === 'string') envVaultBindings[k] = v;
+          }
+        }
+      } catch {
+        envVaultBindings = {};
+      }
+      const rawTransport = String(r['transport'] ?? 'stdio');
+      const transport: 'stdio' | 'sse' | 'streamable-http' =
+        rawTransport === 'streamable-http'
+          ? 'streamable-http'
+          : rawTransport === 'sse'
+            ? 'sse'
+            : 'stdio';
       return {
         id: String(r['id']),
         name: String(r['name']),
-        transport: (String(r['transport']) === 'sse' ? 'sse' : 'stdio') as 'stdio' | 'sse',
+        transport,
         command: r['command'] ? String(r['command']) : undefined,
         args,
         url: r['url'] ? String(r['url']) : undefined,
+        readOnly: Number(r['read_only'] ?? 1) === 1,
+        authVaultKey: r['auth_vault_key'] ? String(r['auth_vault_key']) : undefined,
+        envVaultBindings,
         enabled: Number(r['enabled'] ?? 1) === 1,
       };
     });

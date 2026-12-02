@@ -495,13 +495,21 @@ export interface P2PIpcChannels {
       server?: {
         id: string;
         name: string;
-        transport: 'stdio' | 'sse';
+        transport: McpFederatedTransport;
         command?: string;
         args?: string[];
         url?: string;
+        readOnly?: boolean;
+        authVaultKey?: McpVaultKeyName;
+        envVaultBindings?: Record<string, McpVaultKeyName>;
       };
     };
-    response: { ok: boolean; servers: McpFederatedServerDto[]; error?: string };
+    response: {
+      ok: boolean;
+      servers: McpFederatedServerDto[];
+      runtimes?: McpHostRuntimesDto;
+      error?: string;
+    };
   };
   'p2p:mcp-ofac': {
     request: { action: 'status' | 'sync' };
@@ -991,7 +999,21 @@ export type McpVaultKeyName =
   | 'SUPABASE_URL'
   | 'SUPABASE_SERVICE_ROLE_KEY'
   | 'EVM_RPC_BSC_URL'
-  | 'EVM_RPC_POLYGON_URL';
+  | 'EVM_RPC_POLYGON_URL'
+  | 'COINGECKO_API_KEY'
+  | 'BRAVE_API_KEY'
+  | 'TAVILY_API_KEY'
+  | 'NOTION_API_TOKEN';
+
+export type McpFederatedTransport = 'stdio' | 'sse' | 'streamable-http';
+
+export interface McpHostRuntimesDto {
+  npx: boolean;
+  uvx: boolean;
+  python: boolean;
+  deno: boolean;
+  engram: boolean;
+}
 
 export interface McpVaultEntryStatusDto {
   key: McpVaultKeyName;
@@ -1005,10 +1027,14 @@ export interface McpVaultEntryStatusDto {
 export interface McpFederatedServerDto {
   id: string;
   name: string;
-  transport: 'stdio' | 'sse';
+  transport: McpFederatedTransport;
+  resolvedTransport?: McpFederatedTransport;
   command?: string;
   args?: string[];
   url?: string;
+  readOnly: boolean;
+  authVaultKey?: McpVaultKeyName;
+  envVaultBindings?: Record<string, McpVaultKeyName>;
   enabled: boolean;
   status: 'CONNECTED' | 'DISCONNECTED' | 'ERROR';
   toolCount: number;
@@ -1576,13 +1602,21 @@ export interface ElectronAPI {
         server?: {
           id: string;
           name: string;
-          transport: 'stdio' | 'sse';
+          transport: McpFederatedTransport;
           command?: string;
           args?: string[];
           url?: string;
+          readOnly?: boolean;
+          authVaultKey?: McpVaultKeyName;
+          envVaultBindings?: Record<string, McpVaultKeyName>;
         };
       },
-    ): Promise<{ ok: boolean; servers: McpFederatedServerDto[]; error?: string }>;
+    ): Promise<{
+      ok: boolean;
+      servers: McpFederatedServerDto[];
+      runtimes?: McpHostRuntimesDto;
+      error?: string;
+    }>;
     ofac?(action: 'status' | 'sync'): Promise<OfacSyncStatusDto>;
     imap?(action: 'status' | 'sync', lookbackDays?: number): Promise<ImapSyncResultDto>;
     evidence?(action: 'list'): Promise<{ vaultDir: string; files: EvidenceVaultFileDto[] }>;
