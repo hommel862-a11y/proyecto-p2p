@@ -934,6 +934,34 @@ export class P2PDatabaseService {
         last_checked_at TEXT,
         updated_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS mcp_vault_secrets (
+        key_name TEXT PRIMARY KEY,
+        scheme TEXT NOT NULL,
+        ciphertext TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS mcp_federated_servers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        transport TEXT NOT NULL CHECK (transport IN ('stdio', 'sse')),
+        command TEXT,
+        args_json TEXT NOT NULL DEFAULT '[]',
+        url TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS ofac_sdn_addresses (
+        address TEXT PRIMARY KEY,
+        currency TEXT NOT NULL,
+        entity_name TEXT NOT NULL,
+        program TEXT NOT NULL DEFAULT 'SDN',
+        synced_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_ofac_sdn_currency ON ofac_sdn_addresses(currency);
     `);
   }
 
@@ -2612,6 +2640,186 @@ export class P2PDatabaseService {
       };
     }
     return map;
+  }
+
+  // =========================================================================
+  // MCP Encrypted Vault Secrets (DPAPI safeStorage ciphertext only)
+  // =========================================================================
+
+  saveMcpVaultSecret(keyName: string, scheme: string, ciphertext: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO mcp_vault_secrets (key_name, scheme, ciphertext, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(key_name) DO UPDATE SET
+           scheme = excluded.scheme,
+           ciphertext = excluded.ciphertext,
+           updated_at = excluded.updated_at`,
+      )
+      .run(keyName, scheme, ciphertext, Date.now());
+  }
+
+  getMcpVaultSecret(keyName: string): { scheme: string; ciphertext: string; updatedAt: number } | null {
+    const row = this.db
+      .prepare(`SELECT scheme, ciphertext, updated_at FROM mcp_vault_secrets WHERE key_name = ?`)
+      .get(keyName) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      scheme: String(row['scheme']),
+      ciphertext: String(row['ciphertext']),
+      updatedAt: Number(row['updated_at'] ?? 0),
+    };
+  }
+
+  deleteMcpVaultSecret(keyName: string): void {
+    this.db.prepare(`DELETE FROM mcp_vault_secrets WHERE key_name = ?`).run(keyName);
+  }
+
+  listMcpVaultSecretMeta(): Record<string, { scheme: string; updatedAt: number }> {
+    const rows = this.db
+      .prepare(`SELECT key_name, scheme, updated_at FROM mcp_vault_secrets`)
+      .all() as Array<Record<string, unknown>>;
+    const out: Record<string, { scheme: string; updatedAt: number }> = {};
+    for (const r of rows) {
+      out[String(r['key_name'])] = {
+        scheme: String(r['scheme']),
+        updatedAt: Number(r['updated_at'] ?? 0),
+      };
+    }
+    return out;
+  }
+
+  // =========================================================================
+  // MCP Federated External Servers (stdio / SSE)
+  // =========================================================================
+
+  upsertMcpFederatedServer(srv: {
+    id: string;
+    name: string;
+    transport: 'stdio' | 'sse';
+    command?: string;
+    args?: string[];
+    url?: string;
+    enabled?: boolean;
+  }): void {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO mcp_federated_servers (id, name, transport, command, args_json, url, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           transport = excluded.transport,
+           command = excluded.command,
+           args_json = excluded.args_json,
+           url = excluded.url,
+           enabled = excluded.enabled,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        srv.id,
+        srv.name,
+        srv.transport,
+        srv.command ?? null,
+        JSON.stringify(srv.args ?? []),
+        srv.url ?? null,
+        srv.enabled === false ? 0 : 1,
+        now,
+        now,
+      );
+  }
+
+  deleteMcpFederatedServer(id: string): void {
+    this.db.prepare(`DELETE FROM mcp_federated_servers WHERE id = ?`).run(id);
+  }
+
+  listMcpFederatedServers(): Array<{
+    id: string;
+    name: string;
+    transport: 'stdio' | 'sse';
+    command?: string;
+    args: string[];
+    url?: string;
+    enabled: boolean;
+  }> {
+    const rows = this.db
+      .prepare(`SELECT id, name, transport, command, args_json, url, enabled FROM mcp_federated_servers ORDER BY created_at ASC`)
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((r) => {
+      let args: string[] = [];
+      try {
+        const parsed = JSON.parse(String(r['args_json'] ?? '[]'));
+        if (Array.isArray(parsed)) args = parsed.map(String);
+      } catch {
+        args = [];
+      }
+      return {
+        id: String(r['id']),
+        name: String(r['name']),
+        transport: (String(r['transport']) === 'sse' ? 'sse' : 'stdio') as 'stdio' | 'sse',
+        command: r['command'] ? String(r['command']) : undefined,
+        args,
+        url: r['url'] ? String(r['url']) : undefined,
+        enabled: Number(r['enabled'] ?? 1) === 1,
+      };
+    });
+  }
+
+  // =========================================================================
+  // OFAC SDN Sanctioned Crypto Addresses (Local SQLite Fast Screening)
+  // =========================================================================
+
+  replaceOfacSdnAddresses(
+    entries: Array<{ address: string; currency: string; entityName: string; program: string }>,
+  ): number {
+    const now = Date.now();
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.exec('DELETE FROM ofac_sdn_addresses');
+      const stmt = this.db.prepare(
+        `INSERT OR REPLACE INTO ofac_sdn_addresses (address, currency, entity_name, program, synced_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      );
+      let count = 0;
+      for (const e of entries) {
+        const norm = e.address.trim().toLowerCase();
+        if (!norm) continue;
+        stmt.run(norm, e.currency.trim().toUpperCase(), e.entityName.trim(), e.program.trim(), now);
+        count += 1;
+      }
+      this.db.exec('COMMIT');
+      return count;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  lookupOfacSdnAddress(
+    address: string,
+  ): { address: string; currency: string; entityName: string; program: string; syncedAt: number } | null {
+    const norm = address.trim().toLowerCase();
+    if (!norm) return null;
+    const row = this.db
+      .prepare(`SELECT address, currency, entity_name, program, synced_at FROM ofac_sdn_addresses WHERE address = ?`)
+      .get(norm) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      address: String(row['address']),
+      currency: String(row['currency']),
+      entityName: String(row['entity_name']),
+      program: String(row['program']),
+      syncedAt: Number(row['synced_at'] ?? 0),
+    };
+  }
+
+  getOfacSdnStats(): { totalAddresses: number; lastSyncedAt: number | null } {
+    const row = this.db
+      .prepare(`SELECT COUNT(*) AS cnt, MAX(synced_at) AS last_sync FROM ofac_sdn_addresses`)
+      .get() as Record<string, unknown> | undefined;
+    const total = Number(row?.['cnt'] ?? 0);
+    const last = row?.['last_sync'] !== null && row?.['last_sync'] !== undefined ? Number(row['last_sync']) : null;
+    return { totalAddresses: total, lastSyncedAt: last };
   }
 
   close(): void {

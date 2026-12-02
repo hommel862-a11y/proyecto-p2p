@@ -31,7 +31,12 @@ import type {
 } from '../shared/types';
 import { GEMINI_FINANCIAL_SKILLS, executeFinancialSkill, executeLiveWebSearch } from './gemini-skills';
 import { AgentRegistry, type RegisteredAgentDto } from './agents/agent-registry';
-import { MCP_SERVER_REGISTRY, executeMcpToolTest, getMcpToolSchemaMap } from './mcp-bootstrap';
+import {
+  MCP_SERVER_REGISTRY,
+  executeMcpToolTest,
+  getMcpToolSchemaMap,
+  listMcpToolsWithSchemas,
+} from './mcp-bootstrap';
 import type { AgentSwarmOrchestrator } from './agents/swarm-orchestrator';
 import { WebhookDispatcher, type PlanDispatchSummary } from './services/webhook-dispatcher';
 import { killswitchState } from './ipc/killswitch-state';
@@ -364,9 +369,27 @@ async function buildUnifiedToolDeclarations(
   }));
 
   const schemaMap = await getMcpToolSchemaMap();
+  const dynamicTools = await listMcpToolsWithSchemas().catch(() => []);
+  const sourceTools: Array<{
+    name: string;
+    description: string;
+    inputSchema?: Record<string, unknown>;
+  }> =
+    dynamicTools.length > 0
+      ? dynamicTools.map((t) => ({
+          name: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema,
+        }))
+      : MCP_SERVER_REGISTRY.flatMap((srv) => srv.tools);
 
-  const mcpToolsOnly: UniversalToolDefinition[] = MCP_SERVER_REGISTRY.flatMap((srv) => srv.tools)
-    .filter((t) => !GEMINI_FINANCIAL_SKILLS.some((s) => s.name === t.name))
+  const seenNames = new Set(GEMINI_FINANCIAL_SKILLS.map((s) => s.name));
+  const mcpToolsOnly: UniversalToolDefinition[] = sourceTools
+    .filter((t) => {
+      if (seenNames.has(t.name)) return false;
+      seenNames.add(t.name);
+      return true;
+    })
     .map((t) => {
       let parameters: UniversalToolDefinition['parameters'] = {
         type: 'OBJECT',
@@ -392,6 +415,16 @@ async function buildUnifiedToolDeclarations(
             console.warn(`[GeminiOrchestrator] Failed to serialize Zod schema for MCP tool ${t.name}:`, err);
           }
         }
+      } else if (t.inputSchema && typeof t.inputSchema === 'object') {
+        const normalized = normalizeJsonSchemaForGemini(t.inputSchema);
+        parameters = {
+          type: 'OBJECT',
+          properties:
+            (normalized['properties'] as UniversalToolDefinition['parameters']['properties']) ?? {},
+          required: Array.isArray(normalized['required'])
+            ? (normalized['required'] as string[])
+            : [],
+        };
       }
       return {
         name: t.name,
@@ -402,7 +435,9 @@ async function buildUnifiedToolDeclarations(
 
   const combined = [...skillTools, ...mcpToolsOnly];
   if (allowedSkills && allowedSkills.size > 0) {
-    const filtered = combined.filter((t) => allowedSkills.has(t.name));
+    const filtered = combined.filter(
+      (t) => allowedSkills.has(t.name) || t.name.startsWith('ext.'),
+    );
     if (filtered.length > 0) {
       return filtered;
     }
@@ -1805,7 +1840,7 @@ export class GeminiOrchestrator {
               errorMessage = localSkill.error;
             } else {
               try {
-                const mcpRes = await executeMcpToolTest(name, args || {});
+                const mcpRes = await executeMcpToolTest(name, args || {}, 'Copilot');
                 skillData = mcpRes.result;
                 isSuccess = mcpRes.success;
                 errorMessage = mcpRes.error;
@@ -2164,7 +2199,7 @@ export class GeminiOrchestrator {
             errorMessage = localSkill.error;
           } else {
             try {
-              const mcpRes = await executeMcpToolTest(name, args);
+              const mcpRes = await executeMcpToolTest(name, args, 'Copilot');
               skillData = mcpRes.result;
               isSuccess = mcpRes.success;
               errorMessage = mcpRes.error;

@@ -479,6 +479,42 @@ export interface P2PIpcChannels {
     request: { action: 'list' | 'toggle' | 'probe'; id?: string; enabled?: boolean };
     response: { connectors: McpExternalConnectorDto[]; probeResult?: McpConnectorProbeResult };
   };
+  'p2p:mcp-vault': {
+    request: { action: 'list' | 'set' | 'delete'; key?: McpVaultKeyName; value?: string };
+    response: {
+      ok: boolean;
+      encryptionAvailable: boolean;
+      entries: McpVaultEntryStatusDto[];
+      error?: string;
+    };
+  };
+  'p2p:mcp-federation': {
+    request: {
+      action: 'list' | 'add' | 'remove' | 'connect' | 'disconnect';
+      id?: string;
+      server?: {
+        id: string;
+        name: string;
+        transport: 'stdio' | 'sse';
+        command?: string;
+        args?: string[];
+        url?: string;
+      };
+    };
+    response: { ok: boolean; servers: McpFederatedServerDto[]; error?: string };
+  };
+  'p2p:mcp-ofac': {
+    request: { action: 'status' | 'sync' };
+    response: OfacSyncStatusDto;
+  };
+  'p2p:mcp-imap': {
+    request: { action: 'status' | 'sync'; lookbackDays?: number };
+    response: ImapSyncResultDto;
+  };
+  'p2p:mcp-evidence': {
+    request: { action: 'list' };
+    response: { vaultDir: string; files: EvidenceVaultFileDto[] };
+  };
   'p2p:clipboard-watcher-toggle': {
     request: { enabled: boolean };
     response: boolean;
@@ -939,6 +975,74 @@ export interface McpExternalConnectorDto {
   tools: string[];
   requiredEnvOrVaultKeys?: string[];
   detailMessage?: string;
+}
+
+export type McpVaultKeyName =
+  | 'COTIZAVE_API_KEY'
+  | 'TRONGRID_API_KEY'
+  | 'TELEGRAM_BOT_TOKEN'
+  | 'TELEGRAM_CHAT_ID'
+  | 'IMAP_HOST'
+  | 'IMAP_PORT'
+  | 'IMAP_USER'
+  | 'IMAP_PASS'
+  | 'GOOGLE_ACCESS_TOKEN'
+  | 'GOOGLE_SERVICE_ACCOUNT_KEY_JSON'
+  | 'SUPABASE_URL'
+  | 'SUPABASE_SERVICE_ROLE_KEY'
+  | 'EVM_RPC_BSC_URL'
+  | 'EVM_RPC_POLYGON_URL';
+
+export interface McpVaultEntryStatusDto {
+  key: McpVaultKeyName;
+  label: string;
+  group: 'market' | 'blockchain' | 'omnichannel' | 'bank_imap' | 'cloud';
+  configured: boolean;
+  source: 'VAULT_DPAPI' | 'ENV' | 'NONE';
+  updatedAt?: string;
+}
+
+export interface McpFederatedServerDto {
+  id: string;
+  name: string;
+  transport: 'stdio' | 'sse';
+  command?: string;
+  args?: string[];
+  url?: string;
+  enabled: boolean;
+  status: 'CONNECTED' | 'DISCONNECTED' | 'ERROR';
+  toolCount: number;
+  tools: { namespacedName: string; originalName: string; description: string }[];
+  lastError?: string;
+  lastConnectedAt?: string;
+}
+
+export interface OfacSyncStatusDto {
+  ok: boolean;
+  totalAddresses: number;
+  lastSyncedAt: string | null;
+  source: string;
+  error?: string;
+}
+
+export interface ImapSyncResultDto {
+  ok: boolean;
+  configured: boolean;
+  host?: string;
+  scannedMessages: number;
+  ingestedEvents: number;
+  duplicatesSkipped: number;
+  bankBreakdown: Record<string, number>;
+  error?: string;
+  checkedAt: string;
+}
+
+export interface EvidenceVaultFileDto {
+  filename: string;
+  sizeBytes: number;
+  sha256: string;
+  createdAt: string;
+  kind: 'dossier' | 'fifo_export' | 'backup' | 'other';
 }
 
 export interface McpConnectorProbeResult {
@@ -1451,6 +1555,33 @@ export interface ElectronAPI {
       id?: string,
       enabled?: boolean,
     ): Promise<{ connectors: McpExternalConnectorDto[]; probeResult?: McpConnectorProbeResult }>;
+    vault?(
+      action: 'list' | 'set' | 'delete',
+      key?: McpVaultKeyName,
+      value?: string,
+    ): Promise<{
+      ok: boolean;
+      encryptionAvailable: boolean;
+      entries: McpVaultEntryStatusDto[];
+      error?: string;
+    }>;
+    federation?(
+      action: 'list' | 'add' | 'remove' | 'connect' | 'disconnect',
+      params?: {
+        id?: string;
+        server?: {
+          id: string;
+          name: string;
+          transport: 'stdio' | 'sse';
+          command?: string;
+          args?: string[];
+          url?: string;
+        };
+      },
+    ): Promise<{ ok: boolean; servers: McpFederatedServerDto[]; error?: string }>;
+    ofac?(action: 'status' | 'sync'): Promise<OfacSyncStatusDto>;
+    imap?(action: 'status' | 'sync', lookbackDays?: number): Promise<ImapSyncResultDto>;
+    evidence?(action: 'list'): Promise<{ vaultDir: string; files: EvidenceVaultFileDto[] }>;
   };
   clipboard: {
     toggleWatcher(enabled: boolean): Promise<boolean>;

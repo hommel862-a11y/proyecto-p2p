@@ -14,6 +14,7 @@ import type {
 } from '../shared/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { mcpFederationClient } from './mcp-federation';
 
 export interface McpLoadedModule {
   createP2PMcpServer: (options?: { serverId?: string; name?: string }) => {
@@ -92,6 +93,9 @@ const DEFAULT_TRUTHFULNESS_MAP: Record<string, McpToolTruthfulness> = {
   verify_trc20_usdt_tx: 'LIVE',
   inspect_tron_wallet_live: 'LIVE',
   probe_ve_bank_portal_live: 'LIVE',
+  verify_evm_stablecoin_tx: 'LIVE',
+  fetch_bcv_official_failover: 'LIVE',
+  supabase_crm_query: 'LIVE',
   // BRIDGE (SQLite / Omnichannel / Cloud / Electron)
   add_operation_entry: 'BRIDGE',
   register_blacklisted_entity: 'BRIDGE',
@@ -104,6 +108,10 @@ const DEFAULT_TRUTHFULNESS_MAP: Record<string, McpToolTruthfulness> = {
   sqlite_audit_summary: 'BRIDGE',
   omnichannel_inbox_status: 'BRIDGE',
   trigger_killswitch: 'BRIDGE',
+  list_binance_merchant_ads: 'BRIDGE',
+  execute_binance_merchant_sapi: 'BRIDGE',
+  export_evidence_dossier: 'BRIDGE',
+  list_evidence_vault: 'BRIDGE',
   // FAIL_CLOSED guardrails / unverified without external feeds
   screen_wallet_address: 'FAIL_CLOSED',
   inspect_tx_taint: 'FAIL_CLOSED',
@@ -420,6 +428,38 @@ export class McpHostManager {
     const serverId = this.findPrimaryServerId(toolName);
     const inputHash = computeSha256Hex(args ?? {});
 
+    // Route external federated MCP tools (`ext.<serverId>.<toolName>`) with full SHA-256 audit
+    if (mcpFederationClient.isFederatedTool(toolName)) {
+      const safeArgs =
+        args && typeof args === 'object' && !Array.isArray(args)
+          ? (args as Record<string, unknown>)
+          : {};
+      const fedRes = await mcpFederationClient.callFederatedTool(toolName, safeArgs);
+      const elapsed = Date.now() - start;
+      const outputHash = computeSha256Hex(fedRes.ok ? fedRes.result : { error: fedRes.error });
+      const fedServerId = toolName.split('.')[1] ? `ext:${toolName.split('.')[1]}` : 'ext:federated';
+      this.recordAudit({
+        timestamp: new Date().toISOString(),
+        toolName,
+        serverId: fedServerId,
+        caller,
+        inputHash,
+        outputHash,
+        latencyMs: elapsed,
+        success: fedRes.ok,
+        error: fedRes.error,
+      });
+      return {
+        success: fedRes.ok,
+        result: fedRes.result,
+        error: fedRes.error,
+        executionTimeMs: elapsed,
+        inputHash,
+        outputHash,
+        truthfulness: 'LIVE',
+      };
+    }
+
     if (!matchedTool) {
       const errorMsg = `Herramienta "${toolName}" no encontrada en el catálogo MCP compilado.`;
       const elapsed = Date.now() - start;
@@ -550,7 +590,7 @@ export class McpHostManager {
     if (!mod?.ALL_MCP_TOOLS) return [];
 
     const byServer = mod.MCP_TOOLS_BY_SERVER ?? {};
-    return mod.ALL_MCP_TOOLS.map((tool) => {
+    const internalTools = mod.ALL_MCP_TOOLS.map((tool) => {
       const serverIds = Object.entries(byServer)
         .filter(([, list]) => list.some((t) => t.name === tool.name))
         .map(([id]) => id);
@@ -565,6 +605,7 @@ export class McpHostManager {
         sourceNote: tool.sourceNote,
       };
     });
+    return [...internalTools, ...mcpFederationClient.listFederatedToolDescriptors()];
   }
 
   async listResources(mcpModule: McpLoadedModule): Promise<McpResourceDto[]> {
