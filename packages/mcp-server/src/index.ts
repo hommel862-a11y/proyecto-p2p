@@ -204,6 +204,7 @@ export { ALL_MCP_RESOURCES } from './resources/index.js';
 export { ALL_MCP_PROMPTS } from './prompts/index.js';
 export { auditService } from './policy/audit.js';
 export { rateLimiter } from './policy/permissions.js';
+export { setMcpRuntimeBridge, getMcpRuntimeBridge, type McpRuntimeBridge } from './runtime-bridge.js';
 
 // Allow running directly: tsx src/index.ts (unless imported embedded inside Electron)
 if (process.env['MCP_EMBEDDED_IMPORT'] !== 'true') {

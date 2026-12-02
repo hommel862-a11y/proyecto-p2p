@@ -2,6 +2,10 @@
  * Market Resources — Datos de mercado en tiempo real e histórico.
  */
 
+import { getMcpRuntimeBridge } from '../runtime-bridge.js';
+import { getBinanceP2POrderbookTool } from '../tools/get_binance_p2p_orderbook.js';
+import { getBcvRatesTool } from '../tools/get_bcv_rates.js';
+
 export interface MarketResource {
   name: string;
   uri: string;
@@ -12,6 +16,26 @@ export interface MarketResource {
 }
 
 async function ipcCall(channel: string, args: unknown): Promise<Record<string, unknown>> {
+  const bridge = getMcpRuntimeBridge();
+  if (bridge?.invokeIpc) {
+    try {
+      return await bridge.invokeIpc(channel, args);
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : 'Runtime bridge error' };
+    }
+  }
+  if (channel === 'p2p:fetch-binance') {
+    const live = await getBinanceP2POrderbookTool.execute({
+      asset: 'USDT',
+      fiat: 'VES',
+      rows: 10,
+    });
+    return live as unknown as Record<string, unknown>;
+  }
+  if (channel === 'p2p:fetch-cotizave') {
+    const live = await getBcvRatesTool.execute({});
+    return live as unknown as Record<string, unknown>;
+  }
   try {
     const result = await globalThis.mcp?.callTool?.('electron_ipc_invoke', {
       channel,

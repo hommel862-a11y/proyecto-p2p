@@ -3,6 +3,7 @@ import {
   type CheckCounterpartyBlacklistInput,
 } from '../schemas/index.js';
 import { unverifiedVerdict, type VerdictProvenance } from '../core/verdict.js';
+import { getMcpRuntimeBridge } from '../runtime-bridge.js';
 
 /**
  * These are SYNTHETIC TEST FIXTURES, not real fraud reports.
@@ -97,9 +98,62 @@ function normalize(value: string | undefined, pattern: RegExp): string | null {
 export const checkCounterpartyBlacklistTool = {
   name: 'check_counterparty_blacklist',
   description:
-    'Consulta la lista interna de entidades reportadas por fraude (triangulación, pago de terceros, cargo no reconocido). Sin una lista cargada desde la base de datos real devuelve UNVERIFIED: la ausencia de coincidencia NO habilita continuar.',
+    'Consulta la lista interna de entidades reportadas por fraude (SQLite real cuando está conectado el puente Electron; UNVERIFIED fail-closed en modo aislado).',
+  truthfulness: 'BRIDGE' as const,
   inputSchema: CheckCounterpartyBlacklistInputSchema,
   execute: (input: CheckCounterpartyBlacklistInput) => {
+    const bridge = getMcpRuntimeBridge();
+    if (bridge?.findBlacklistMatches) {
+      const dbMatches = bridge.findBlacklistMatches({
+        cedula: input.cedula,
+        phone: input.phone,
+        accountNumber: input.accountNumber,
+        binanceAlias: input.alias,
+      });
+      const observedAt = new Date().toISOString();
+      if (dbMatches.length > 0) {
+        return {
+          verdict: 'MATCH' as const,
+          actionable: true,
+          isFlagged: true,
+          riskLevel: dbMatches.some((m) => m.riskLevel === 'CRITICAL') ? 'CRITICAL' : 'HIGH',
+          blockDecision: 'BLOCK_TRANSACTION' as const,
+          totalMatchesFound: dbMatches.length,
+          matchedRecords: dbMatches.map((m) => ({
+            matchedOn: m.identifierType,
+            identifier: m.identifierValue,
+            suspectName: m.counterpartyName ?? 'Desconocido',
+            category: m.fraudCategory,
+            notes: m.incidentNotes ?? '',
+            reportedAt: new Date(m.reportedAt).toISOString(),
+          })),
+          actionRequired: 'BLOQUEAR OPERACIÓN — Coincidencia confirmada en SQLite local.',
+          provenance: {
+            source: 'LOCAL_SQLITE_BLACKLIST',
+            observedAt,
+            sourceRef: 'antigravity_p2p.sqlite:counterparty_blacklist',
+          },
+          auditTimestamp: observedAt,
+        };
+      }
+      return {
+        verdict: 'CLEAR_LOCAL_SQLITE' as const,
+        actionable: true,
+        isFlagged: false,
+        riskLevel: 'LOW' as const,
+        blockDecision: 'ALLOW' as const,
+        totalMatchesFound: 0,
+        matchedRecords: [],
+        actionRequired: 'Sin coincidencias en la lista negra local SQLite.',
+        provenance: {
+          source: 'LOCAL_SQLITE_BLACKLIST',
+          observedAt,
+          sourceRef: 'antigravity_p2p.sqlite:counterparty_blacklist',
+        },
+        auditTimestamp: observedAt,
+      };
+    }
+
     const cedulaClean = normalize(input.cedula, ALPHANUM);
     const phoneClean = normalize(input.phone, DIGITS);
     const accountClean = normalize(input.accountNumber, DIGITS);

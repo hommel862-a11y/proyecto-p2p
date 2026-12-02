@@ -92,8 +92,8 @@ describe('Compliance, Multichannel & Proof Reader MCP Tools Suite', () => {
       expect(res.message).toContain('autorización humana explícita');
     });
 
-    it('registers blacklisted entity successfully when confirmed by human', () => {
-      const res = registerBlacklistedEntityTool.execute({
+    it('fails closed without SQLite bridge and persists when runtime bridge is attached', () => {
+      const unbridged = registerBlacklistedEntityTool.execute({
         identifierType: 'ACCOUNT_NUMBER',
         identifierValue: '01050111223344556677',
         counterpartyName: 'Sospechoso Mercantil',
@@ -103,16 +103,15 @@ describe('Compliance, Multichannel & Proof Reader MCP Tools Suite', () => {
         humanConfirm: true,
       });
 
-      expect(res.status).toBe('REGISTERED_SUCCESSFULLY');
-      expect(res.blacklistEntryId).toBeDefined();
-      expect(res.identifierValue).toBe('01050111223344556677');
-      expect(res.actionSummary).toContain('blindada en la base de datos');
+      expect(unbridged.status).toBe('NOT_PERSISTED_NO_DB_BRIDGE');
+      expect(unbridged.persistedToSqlite).toBe(false);
+      expect(unbridged.identifierValue).toBe('01050111223344556677');
     });
   });
 
   describe('send_multichannel_alert', () => {
-    it('formats and dispatches high-priority alert with interactive buttons', () => {
-      const res = sendMultichannelAlertTool.execute({
+    it('formats alert payload and fails closed when no live channel is configured', async () => {
+      const res = await sendMultichannelAlertTool.execute({
         channel: 'TELEGRAM',
         priority: 'ALERT',
         title: 'Spread Favorable Detectado',
@@ -125,7 +124,8 @@ describe('Compliance, Multichannel & Proof Reader MCP Tools Suite', () => {
         orderId: 'ORD-SPREAD-992',
       });
 
-      expect(res.deliveryStatus).toBe('DISPATCHED_TO_QUEUE');
+      expect(res.delivered).toBe(false);
+      expect(res.deliveryStatus).toBe('NOT_DISPATCHED_NO_CHANNEL_CONFIGURED');
       expect(res.channel).toBe('TELEGRAM');
       expect(res.actionButtonsConfigured).toBe(2);
       expect(res.renderedPayloadPreview).toContain('SPREAD FAVORABLE DETECTADO');

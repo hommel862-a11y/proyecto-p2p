@@ -127,10 +127,45 @@ describe('9 High-Impact Strategic Quantitative & Operational MCP Tools', () => {
     expect(res.snipingOpportunities[0].netProfitUsd).toBe(0);
   });
 
-  it('query_otc_darkpool_spread computes venue routes', () => {
+  it('query_otc_darkpool_spread fails closed without quotes and computes routes when real quotes are supplied', () => {
+    const emptyRes = queryOtcDarkpoolSpreadTool.execute({
+      volumeUsd: 10000,
+      minNetSpreadPct: 1.0,
+    });
+    expect(emptyRes.success).toBe(false);
+    expect(emptyRes.status).toBe('UNAVAILABLE_NO_LIVE_QUOTES');
+    expect(emptyRes.routesFoundCount).toBe(0);
+
     const res = queryOtcDarkpoolSpreadTool.execute({
       volumeUsd: 10000,
       minNetSpreadPct: 1.0,
+      quotes: [
+        {
+          venueId: 'BINANCE_P2P_VES',
+          venueName: 'Binance P2P',
+          venueType: 'BINANCE_P2P',
+          currencyPair: 'USDT/VES',
+          buyRate: 112.0,
+          sellRate: 113.5,
+          makerFeePct: 0.1,
+          takerFeePct: 0.1,
+          minTradeVolumeUsd: 50,
+          maxTradeVolumeUsd: 20000,
+        },
+        {
+          venueId: 'CCS_CASH_DESK_1',
+          venueName: 'Caracas OTC Desk',
+          venueType: 'PHYSICAL_CASH_DESK',
+          currencyPair: 'USDT/VES',
+          buyRate: 110.0,
+          sellRate: 116.5,
+          makerFeePct: 0.0,
+          takerFeePct: 0.0,
+          transferOrCashFrictionPct: 0.4,
+          minTradeVolumeUsd: 1000,
+          maxTradeVolumeUsd: 50000,
+        },
+      ],
     });
     expect(res.success).toBe(true);
     expect(res.routesFoundCount).toBeGreaterThan(0);

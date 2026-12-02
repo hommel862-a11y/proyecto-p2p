@@ -2,6 +2,8 @@
  * Risk Resources — Estado de riesgo, reglas, veredictos, alertas y simulaciones.
  */
 
+import { getMcpRuntimeBridge } from '../runtime-bridge.js';
+
 export interface RiskResource {
   name: string;
   uri: string;
@@ -12,6 +14,14 @@ export interface RiskResource {
 }
 
 async function ipcCall(channel: string, args: unknown): Promise<Record<string, unknown>> {
+  const bridge = getMcpRuntimeBridge();
+  if (bridge?.invokeIpc) {
+    try {
+      return await bridge.invokeIpc(channel, args);
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : 'Runtime bridge error' };
+    }
+  }
   try {
     const result = await globalThis.mcp?.callTool?.('electron_ipc_invoke', {
       channel,
