@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -19,6 +20,7 @@ import { MarketHistoryService } from '../../../core/market-history.service';
 import {
   MicrostructureEngineService,
   TRAP_SEVERITIES,
+  type EnrichedMicrostructureOffer,
   type MicrostructureDeskPayload,
   type MicrostructureRepricerPayload,
 } from '../../../core/microstructure-engine.service';
@@ -82,6 +84,7 @@ function formatAgeLabel(ageMs: number | null, status: BinanceFreshnessStatus): s
   selector: 'app-microstructure-shield',
   standalone: true,
   imports: [
+    DecimalPipe,
     MicrostructureKpiStripComponent,
     MicrostructureOrderbookLadderComponent,
     MicrostructureQuantAdvisorComponent,
@@ -122,6 +125,8 @@ export class MicrostructureShield {
   readonly ticketPresets = TICKET_PRESETS_USDT;
   readonly activeWhatIf = signal<MicrostructureWhatIfPreview | null>(null);
   readonly selectiveAudioEnabled = signal<boolean>(true);
+  readonly inspectedOffer = signal<EnrichedMicrostructureOffer | null>(null);
+  readonly domLayoutMode = signal<'SPLIT' | 'STACKED'>('SPLIT');
 
   private hasObservedAudioBaseline = false;
   private lastTrapAlerted = false;
@@ -219,6 +224,32 @@ export class MicrostructureShield {
     return this.engine.verifiedProOnly()
       ? rows.filter((r) => r.isVerifiedPro && !r.isBlockedCounterparty)
       : rows;
+  });
+
+  readonly activeInspectorOffer = computed<EnrichedMicrostructureOffer | null>(() => {
+    const picked = this.inspectedOffer();
+    const buyRows = this.ladderBuyOffers();
+    const sellRows = this.ladderSellOffers();
+    if (picked) {
+      const liveMatch =
+        buyRows.find((r) => r.offer.advNo === picked.offer.advNo) ??
+        sellRows.find((r) => r.offer.advNo === picked.offer.advNo);
+      if (liveMatch) return liveMatch;
+    }
+    const preferred =
+      this.engine.selectedSide() === 'BUY'
+        ? (buyRows[0] ?? sellRows[0])
+        : (sellRows[0] ?? buyRows[0]);
+    return preferred ?? picked ?? null;
+  });
+
+  readonly activeInspectorDeltaVsFifo = computed<number | null>(() => {
+    const item = this.activeInspectorOffer();
+    const breakEven = this.engine.liveBreakEvenSellPrice();
+    if (!item || item.side !== 'SELL' || !Number.isFinite(breakEven) || breakEven <= 0) {
+      return null;
+    }
+    return Number((item.offer.price - breakEven).toFixed(2));
   });
 
   constructor() {
@@ -373,6 +404,29 @@ export class MicrostructureShield {
   onHoverRow(preview: MicrostructureWhatIfPreview | null): void {
     this.activeWhatIf.set(preview);
     this.hoverWhatIf.emit(preview);
+  }
+
+  onSelectOffer(offer: EnrichedMicrostructureOffer): void {
+    this.inspectedOffer.set(offer);
+  }
+
+  toggleDomLayoutMode(): void {
+    this.domLayoutMode.update((m) => (m === 'SPLIT' ? 'STACKED' : 'SPLIT'));
+  }
+
+  hasInspectorTakerLock(item: EnrichedMicrostructureOffer): boolean {
+    const o = item.offer;
+    return (
+      (typeof o.buyerRegDaysLimit === 'number' && o.buyerRegDaysLimit > 0) ||
+      (typeof o.buyerBtcPositionLimit === 'number' && o.buyerBtcPositionLimit > 0) ||
+      (typeof o.buyerKycLimit === 'number' && o.buyerKycLimit > 0) ||
+      o.takerAdditionalKycRequired === true
+    );
+  }
+
+  hasInspectorAdvertiserId(item: EnrichedMicrostructureOffer): boolean {
+    const id = item.offer.advertiserNo;
+    return typeof id === 'string' && id.trim().length > 0 && id !== 'UNKNOWN';
   }
 
   onFixLadderPrice(event: MicrostructureApplyPriceEvent): void {

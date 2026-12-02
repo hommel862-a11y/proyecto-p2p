@@ -115,6 +115,17 @@
 
         <button
           type="button"
+          class="toggle-chip"
+          data-testid="btn-toggle-dom-layout"
+          [class.active]="domLayoutMode() === 'SPLIT'"
+          [attr.aria-pressed]="domLayoutMode() === 'SPLIT'"
+          (click)="toggleDomLayoutMode()"
+        >
+          <span>{{ domLayoutMode() === 'SPLIT' ? 'Lado a Lado' : 'Escalera' }}</span>
+        </button>
+
+        <button
+          type="button"
           class="toggle-chip split-drawer-btn"
           data-testid="btn-toggle-drawer"
           [class.active]="splitDrawerOpen()"
@@ -174,47 +185,183 @@
     [bcvRateVes]="engine.resolvedBcvRateVes()"
   />
 
-  <!-- Row 2: Vista A v2 Main Bento (Left DOM Ladder | Center Chart+Brackets + Right Strategist) -->
+  <!-- Row 2: 65% Primary Workspace (DOM Lado a Lado + Profundidad) | 35% Sticky Tactical Cockpit -->
   <div class="vista-a-main-grid">
-    <app-microstructure-orderbook-ladder
-      [buyOffers]="ladderBuyOffers()"
-      [sellOffers]="ladderSellOffers()"
-      [cleanModeEnabled]="engine.cleanModeEnabled()"
-      [liveBreakEvenSellPrice]="engine.liveBreakEvenSellPrice()"
-      [markovFill]="engine.markovFill()"
-      [trap]="engine.makerVsTakerComparison().apparentVsCleanSpreadTrap"
-      [selectedSide]="engine.selectedSide()"
-      [executionLocked]="isExecutionLocked()"
-      [whatIfPreview]="activeWhatIf()"
-      (hoverPreview)="onHoverRow($event)"
-      (fixPrice)="onFixLadderPrice($event)"
-      (takeOffer)="onTakeOffer($event)"
-    />
+    <div class="bento-primary-col">
+      <app-microstructure-orderbook-ladder
+        [buyOffers]="ladderBuyOffers()"
+        [sellOffers]="ladderSellOffers()"
+        [cleanModeEnabled]="engine.cleanModeEnabled()"
+        [liveBreakEvenSellPrice]="engine.liveBreakEvenSellPrice()"
+        [markovFill]="engine.markovFill()"
+        [trap]="engine.makerVsTakerComparison().apparentVsCleanSpreadTrap"
+        [selectedSide]="engine.selectedSide()"
+        [executionLocked]="isExecutionLocked()"
+        [whatIfPreview]="activeWhatIf()"
+        [layoutMode]="domLayoutMode()"
+        [selectedAdvNo]="activeInspectorOffer()?.offer?.advNo ?? null"
+        (hoverPreview)="onHoverRow($event)"
+        (selectOffer)="onSelectOffer($event)"
+        (fixPrice)="onFixLadderPrice($event)"
+        (takeOffer)="onTakeOffer($event)"
+      />
 
-    <app-microstructure-quant-advisor
-      [buyOffers]="engine.fullBuyOffers()"
-      [sellOffers]="engine.fullSellOffers()"
-      [sanitizedOffers]="engine.sanitizedDepth().sanitizedOffers"
-      [selectedSide]="engine.selectedSide()"
-      [targetUsdt]="engine.targetUsdt()"
-      [refRate]="engine.refRate()"
-      [liveBreakEvenSellPrice]="engine.liveBreakEvenSellPrice()"
-      [avellanedaQuotes]="engine.avellanedaQuotes()"
-      [obiReport]="engine.obiReport()"
-      [allBracketsSummary]="engine.allBracketsSummary()"
-      [selectedBracket]="engine.selectedBracket()"
-      [makerVsTakerComparison]="engine.makerVsTakerComparison()"
-      [sqsResult]="engine.sqsResult()"
-      [slicingPlan]="engine.slicingPlan()"
-      [historyPoints]="historyPoints()"
-      [freshnessStatus]="freshnessStatus()"
-      [executionLocked]="isExecutionLocked()"
-      (operateBracket)="onOperateBracket($event)"
-      (applyToDesk)="onApplyToDesk()"
-      (sendToRepricer)="onSendToRepricer()"
-      (openAdStudio)="onOpenAdStudio()"
-      (sendTelegramAlert)="onSendTelegramAlert()"
-    />
+      <app-microstructure-quant-advisor
+        sectionMode="CHART_ONLY"
+        [buyOffers]="engine.fullBuyOffers()"
+        [sellOffers]="engine.fullSellOffers()"
+        [sanitizedOffers]="engine.sanitizedDepth().sanitizedOffers"
+        [selectedSide]="engine.selectedSide()"
+        [targetUsdt]="engine.targetUsdt()"
+        [refRate]="engine.refRate()"
+        [liveBreakEvenSellPrice]="engine.liveBreakEvenSellPrice()"
+        [avellanedaQuotes]="engine.avellanedaQuotes()"
+        [obiReport]="engine.obiReport()"
+        [allBracketsSummary]="engine.allBracketsSummary()"
+        [selectedBracket]="engine.selectedBracket()"
+        [makerVsTakerComparison]="engine.makerVsTakerComparison()"
+        [sqsResult]="engine.sqsResult()"
+        [slicingPlan]="engine.slicingPlan()"
+        [historyPoints]="historyPoints()"
+        [freshnessStatus]="freshnessStatus()"
+        [executionLocked]="isExecutionLocked()"
+        (operateBracket)="onOperateBracket($event)"
+        (applyToDesk)="onApplyToDesk()"
+        (sendToRepricer)="onSendToRepricer()"
+        (openAdStudio)="onOpenAdStudio()"
+        (sendTelegramAlert)="onSendTelegramAlert()"
+      />
+    </div>
+
+    <aside class="bento-tactical-rail" aria-label="Cockpit táctico e Inspector de anuncio">
+      <section class="offer-inspector-card functional-glass" data-testid="active-offer-inspector" aria-label="Inspector de anuncio activo">
+        <header class="inspector-header">
+          <div class="inspector-title-group">
+            <span class="inspector-eyebrow">INSPECTOR DE ANUNCIO ACTIVO</span>
+            @if (activeInspectorOffer(); as insp) {
+              <div class="inspector-merchant-row">
+                <h3 class="inspector-merchant-name" [title]="insp.offer.merchantName">{{ insp.offer.merchantName }}</h3>
+                @if (insp.isVerifiedPro) {
+                  <span class="inspector-badge pro">PRO</span>
+                }
+                @if (insp.counterpartyReputation !== 'UNKNOWN' && insp.counterpartyReputation !== 'NORMAL') {
+                  <span class="inspector-badge rep" [attr.data-rep]="insp.counterpartyReputation">
+                    {{ insp.counterpartyReputation }}
+                  </span>
+                }
+              </div>
+            } @else {
+              <h3 class="inspector-merchant-name muted">Sin anuncio seleccionado</h3>
+            }
+          </div>
+
+          @if (activeInspectorOffer(); as insp) {
+            <span class="inspector-side-pill" [class.is-buy]="insp.side === 'BUY'" [class.is-sell]="insp.side === 'SELL'">
+              {{ insp.side === 'BUY' ? 'COMPRA (BID)' : 'VENTA (ASK)' }}
+            </span>
+          }
+        </header>
+
+        @if (activeInspectorOffer(); as insp) {
+          <div class="inspector-metrics-grid num-tabular">
+            <div class="inspector-metric">
+              <span class="metric-label">Precio</span>
+              <strong class="metric-val price">{{ insp.offer.price | number: '1.2-2' }} Bs</strong>
+            </div>
+            <div class="inspector-metric">
+              <span class="metric-label">Volumen Est.</span>
+              <strong class="metric-val">{{ insp.estimatedUsdt | number: '1.0-0' }} USDT</strong>
+            </div>
+            <div class="inspector-metric">
+              <span class="metric-label">Reputación</span>
+              <strong class="metric-val">{{ insp.offer.finishRatePct | number: '1.0-1' }}% · {{ insp.offer.orderCount }} ord.</strong>
+            </div>
+            <div class="inspector-metric">
+              <span class="metric-label">Límites (Bs)</span>
+              <strong class="metric-val">{{ insp.offer.minVes | number: '1.0-0' }}–{{ insp.offer.maxVes | number: '1.0-0' }}</strong>
+            </div>
+          </div>
+
+          <div class="inspector-meta-strip">
+            <div class="pay-methods-list">
+              @for (pm of insp.offer.payMethods.slice(0, 4); track pm) {
+                <span class="pay-method-chip">{{ pm }}</span>
+              }
+            </div>
+
+            <div class="inspector-flags-row num-tabular">
+              <span class="lock-flag" [class.has-lock]="hasInspectorTakerLock(insp)">
+                {{ hasInspectorTakerLock(insp) ? '🔒 Con candado Taker' : '✓ Sin candado Taker' }}
+              </span>
+              @if (activeInspectorDeltaVsFifo(); as deltaFifo) {
+                <span class="fifo-delta" [class.negative]="deltaFifo < 0">
+                  vs FIFO: {{ deltaFifo >= 0 ? '+' : '' }}{{ deltaFifo | number: '1.2-2' }} Bs
+                </span>
+              }
+            </div>
+          </div>
+
+          <div class="inspector-actions-row">
+            <button
+              type="button"
+              class="inspector-btn-take"
+              data-testid="inspector-btn-take"
+              (click)="onTakeOffer({ offer: insp.offer, side: insp.side, preferAdvertiser: false })"
+            >
+              ⚡ Tomar Anuncio en Binance P2P
+            </button>
+            <button
+              type="button"
+              class="inspector-btn-secondary"
+              [disabled]="isExecutionLocked()"
+              (click)="onFixLadderPrice({ side: insp.side, price: insp.offer.price, merchantName: insp.offer.merchantName, advNo: insp.offer.advNo, source: 'INSPECTOR_FIJAR' })"
+            >
+              Fijar
+            </button>
+            @if (hasInspectorAdvertiserId(insp)) {
+              <button
+                type="button"
+                class="inspector-btn-secondary"
+                title="Abrir perfil del comerciante en Binance"
+                (click)="onTakeOffer({ offer: insp.offer, side: insp.side, preferAdvertiser: true })"
+              >
+                👤 Perfil
+              </button>
+            }
+          </div>
+        } @else {
+          <p class="inspector-empty-copy">
+            Presioná <strong>Escanear</strong> o tocá cualquier fila del libro DOM para inspeccionar límites, pagos y tomar el anuncio directo.
+          </p>
+        }
+      </section>
+
+      <app-microstructure-quant-advisor
+        sectionMode="STRATEGIST_ONLY"
+        [buyOffers]="engine.fullBuyOffers()"
+        [sellOffers]="engine.fullSellOffers()"
+        [sanitizedOffers]="engine.sanitizedDepth().sanitizedOffers"
+        [selectedSide]="engine.selectedSide()"
+        [targetUsdt]="engine.targetUsdt()"
+        [refRate]="engine.refRate()"
+        [liveBreakEvenSellPrice]="engine.liveBreakEvenSellPrice()"
+        [avellanedaQuotes]="engine.avellanedaQuotes()"
+        [obiReport]="engine.obiReport()"
+        [allBracketsSummary]="engine.allBracketsSummary()"
+        [selectedBracket]="engine.selectedBracket()"
+        [makerVsTakerComparison]="engine.makerVsTakerComparison()"
+        [sqsResult]="engine.sqsResult()"
+        [slicingPlan]="engine.slicingPlan()"
+        [historyPoints]="historyPoints()"
+        [freshnessStatus]="freshnessStatus()"
+        [executionLocked]="isExecutionLocked()"
+        (operateBracket)="onOperateBracket($event)"
+        (applyToDesk)="onApplyToDesk()"
+        (sendToRepricer)="onSendToRepricer()"
+        (openAdStudio)="onOpenAdStudio()"
+        (sendTelegramAlert)="onSendTelegramAlert()"
+      />
+    </aside>
   </div>
 
   <!-- Row 3: Collapsible Forensic Audit & OTC Whales -->

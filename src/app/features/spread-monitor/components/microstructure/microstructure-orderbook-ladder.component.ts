@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import type { MarkovFillProbabilityResult } from '@p2p/core';
 import type {
   ApparentVsCleanSpreadTrap,
@@ -40,14 +40,28 @@ export class MicrostructureOrderbookLadderComponent {
   readonly selectedSide = input<'BUY' | 'SELL'>('SELL');
   readonly executionLocked = input<boolean>(false);
   readonly whatIfPreview = input<MicrostructureWhatIfPreview | null>(null);
+  readonly layoutMode = input<'SPLIT' | 'STACKED'>('SPLIT');
+  readonly selectedAdvNo = input<string | null>(null);
 
   readonly fixPrice = output<MicrostructureApplyPriceEvent>();
   readonly takeOffer = output<MicrostructureTakeOfferEvent>();
   readonly hoverPreview = output<MicrostructureWhatIfPreview | null>();
+  readonly selectOffer = output<EnrichedMicrostructureOffer>();
+
+  readonly searchQuery = signal<string>('');
+
+  private matchesSearch(item: EnrichedMicrostructureOffer, query: string): boolean {
+    if (!query) return true;
+    const merchant = item.offer.merchantName.toLowerCase();
+    if (merchant.includes(query)) return true;
+    return (item.offer.payMethods ?? []).some((m) => m.toLowerCase().includes(query));
+  }
 
   readonly sellRows = computed<readonly LadderDisplayRow[]>(() => {
     const breakEven = this.liveBreakEvenSellPrice();
+    const query = this.searchQuery().trim().toLowerCase();
     const sorted = [...this.sellOffers()]
+      .filter((item) => this.matchesSearch(item, query))
       .slice(0, MAX_DISPLAY_LEVELS_PER_SIDE)
       .sort((a, b) => b.offer.price - a.offer.price);
 
@@ -73,7 +87,9 @@ export class MicrostructureOrderbookLadderComponent {
   });
 
   readonly buyRows = computed<readonly LadderDisplayRow[]>(() => {
+    const query = this.searchQuery().trim().toLowerCase();
     const sorted = [...this.buyOffers()]
+      .filter((item) => this.matchesSearch(item, query))
       .slice(0, MAX_DISPLAY_LEVELS_PER_SIDE)
       .sort((a, b) => b.offer.price - a.offer.price);
 
@@ -112,6 +128,20 @@ export class MicrostructureOrderbookLadderComponent {
     );
   });
 
+  onSearchInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    this.searchQuery.set(target?.value ?? '');
+  }
+
+  onSelectRow(row: LadderDisplayRow): void {
+    this.selectOffer.emit(row.item);
+  }
+
+  isSelected(row: LadderDisplayRow): boolean {
+    const selected = this.selectedAdvNo();
+    return Boolean(selected && row.item.offer.advNo && selected === row.item.offer.advNo);
+  }
+
   onHoverRow(row: LadderDisplayRow): void {
     const { item } = row;
     const breakEven = this.liveBreakEvenSellPrice();
@@ -148,8 +178,10 @@ export class MicrostructureOrderbookLadderComponent {
     this.hoverPreview.emit(null);
   }
 
-  onFixRow(row: LadderDisplayRow): void {
+  onFixRow(event: Event, row: LadderDisplayRow): void {
+    event.stopPropagation();
     if (this.executionLocked()) return;
+    this.selectOffer.emit(row.item);
     this.fixPrice.emit({
       side: row.item.side,
       price: row.item.offer.price,
@@ -161,6 +193,7 @@ export class MicrostructureOrderbookLadderComponent {
 
   onTakeRow(event: Event, row: LadderDisplayRow, preferAdvertiser = false): void {
     event.stopPropagation();
+    this.selectOffer.emit(row.item);
     this.takeOffer.emit({
       offer: row.item.offer,
       side: row.item.side,
@@ -181,5 +214,12 @@ export class MicrostructureOrderbookLadderComponent {
       (typeof o.buyerKycLimit === 'number' && o.buyerKycLimit > 0) ||
       o.takerAdditionalKycRequired === true
     );
+  }
+
+  formatCompactVes(amount: number): string {
+    if (!Number.isFinite(amount) || amount <= 0) return '0';
+    if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (amount >= 1_000) return `${Math.round(amount / 1_000)}k`;
+    return String(Math.round(amount));
   }
 }

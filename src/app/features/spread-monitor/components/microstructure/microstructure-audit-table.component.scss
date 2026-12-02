@@ -158,6 +158,28 @@
   tr.is-whale {
     background: color-mix(in srgb, var(--gold) 8%, transparent);
   }
+
+  tbody tr:hover td {
+    background: var(--row-hover);
+  }
+}
+
+.btn-fix-row {
+  min-height: 26px;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--gold);
+    background: color-mix(in srgb, var(--gold) 18%, var(--panel-2));
+  }
 }
 
 .audit-empty-cell {

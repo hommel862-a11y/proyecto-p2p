@@ -257,4 +257,68 @@ describe('Microstructure Modular Subcomponents (S1, S3)', () => {
     expect(el.querySelectorAll('tbody tr').length).toBe(1);
     expect(el.textContent).toContain('BALLENA OTC');
   });
+
+  it('MicrostructureOrderbookLadderComponent defaults to SPLIT side-by-side layout, filters via searchQuery, emits selectOffer, and triggers explicit ⚡ Tomar', () => {
+    const fixture = TestBed.createComponent(MicrostructureOrderbookLadderComponent);
+    const selectSpy = vi.fn();
+    const takeSpy = vi.fn();
+    fixture.componentInstance.selectOffer.subscribe(selectSpy);
+    fixture.componentInstance.takeOffer.subscribe(takeSpy);
+
+    fixture.componentRef.setInput('buyOffers', [
+      makeEnriched({ advNo: 'B_ONE', side: 'BUY', price: 860, offer: { advNo: 'B_ONE', price: 860, merchantName: 'AndesCrypto_PRO', finishRatePct: 99, orderCount: 510, minVes: 10_000, maxVes: 450_000, payMethods: ['Banesco'] } }),
+      makeEnriched({ advNo: 'B_TWO', side: 'BUY', price: 858, offer: { advNo: 'B_TWO', price: 858, merchantName: 'CaribeDesk', finishRatePct: 97, orderCount: 120, minVes: 5_000, maxVes: 120_000, payMethods: ['Mercantil'] } }),
+    ]);
+    fixture.componentRef.setInput('sellOffers', [
+      makeEnriched({ advNo: 'S_ONE', side: 'SELL', price: 872, offer: { advNo: 'S_ONE', price: 872, merchantName: 'VeneCambio_PRO', finishRatePct: 98, orderCount: 300, minVes: 20_000, maxVes: 600_000, payMethods: ['Banesco'] } }),
+    ]);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const layoutEl = el.querySelector('.dom-books-layout');
+    expect(layoutEl?.classList.contains('is-split')).toBe(true);
+
+    const searchInput = el.querySelector('[data-testid="dom-search-input"]') as HTMLInputElement;
+    expect(searchInput).toBeTruthy();
+    searchInput.value = 'AndesCrypto';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(el.querySelectorAll('.dom-row-buy').length).toBe(1);
+    expect(el.querySelectorAll('.dom-row-sell').length).toBe(0);
+
+    const row = el.querySelector('.dom-row-buy') as HTMLElement;
+    row.click();
+    fixture.detectChanges();
+    expect(selectSpy).toHaveBeenCalledWith(expect.objectContaining({ side: 'BUY' }));
+
+    const takeBtn = el.querySelector('[data-testid="btn-take-row"]') as HTMLButtonElement;
+    expect(takeBtn.textContent).toContain('Tomar');
+    takeBtn.click();
+    fixture.detectChanges();
+    expect(takeSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ side: 'BUY', preferAdvertiser: false }),
+    );
+  });
+
+  it('MicrostructureQuantAdvisorComponent supports CHART_ONLY and STRATEGIST_ONLY sectionMode while defaulting to FULL', () => {
+    const fixture = TestBed.createComponent(MicrostructureQuantAdvisorComponent);
+    fixture.detectChanges();
+    let el = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.sectionMode()).toBe('FULL');
+    expect(el.querySelector('.advisor-center-card')).toBeTruthy();
+    expect(el.querySelector('.advisor-right-card')).toBeTruthy();
+
+    fixture.componentRef.setInput('sectionMode', 'CHART_ONLY');
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.advisor-center-card')).toBeTruthy();
+    expect(el.querySelector('.advisor-right-card')).toBeNull();
+
+    fixture.componentRef.setInput('sectionMode', 'STRATEGIST_ONLY');
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.advisor-center-card')).toBeNull();
+    expect(el.querySelector('.advisor-right-card')).toBeTruthy();
+  });
 });

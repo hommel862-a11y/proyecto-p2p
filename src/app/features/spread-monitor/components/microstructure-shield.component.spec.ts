@@ -697,5 +697,36 @@ describe('MicrostructureShield (4K Spatial Liquid Glass UI)', () => {
       audioBtn.click();
       expect(toggleMuteSpy).toHaveBeenCalledTimes(1);
     });
+
+    it('renders sticky Active Offer Inspector, updates on ladder row selection, emits takeOffer via inspector CTA, and toggles Lado a Lado / Escalera', () => {
+      const takePayloads: unknown[] = [];
+      component.takeOffer.subscribe((p) => takePayloads.push(p));
+
+      const el = fixture.nativeElement as HTMLElement;
+      const inspector = el.querySelector('[data-testid="active-offer-inspector"]');
+      expect(inspector).toBeTruthy();
+
+      const layoutBtn = el.querySelector('[data-testid="btn-toggle-dom-layout"]') as HTMLButtonElement;
+      expect(layoutBtn).toBeTruthy();
+      expect(component.domLayoutMode()).toBe('SPLIT');
+      layoutBtn.click();
+      fixture.detectChanges();
+      expect(component.domLayoutMode()).toBe('STACKED');
+      layoutBtn.click();
+      fixture.detectChanges();
+      expect(component.domLayoutMode()).toBe('SPLIT');
+
+      const buyRow = el.querySelector('.dom-row-buy') as HTMLElement;
+      expect(buyRow).toBeTruthy();
+      buyRow.click();
+      fixture.detectChanges();
+      expect(inspector?.textContent).toContain('COMPRA (BID)');
+
+      const takeCta = el.querySelector('[data-testid="inspector-btn-take"]') as HTMLButtonElement;
+      expect(takeCta).toBeTruthy();
+      takeCta.click();
+      fixture.detectChanges();
+      expect(takePayloads.length).toBe(1);
+    });
   });
 });

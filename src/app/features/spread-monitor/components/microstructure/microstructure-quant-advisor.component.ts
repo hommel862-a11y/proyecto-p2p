@@ -78,6 +78,7 @@ function mapPriceToX(price: number, minP: number, maxP: number): number {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MicrostructureQuantAdvisorComponent {
+  readonly sectionMode = input<'FULL' | 'CHART_ONLY' | 'STRATEGIST_ONLY'>('FULL');
   readonly buyOffers = input<readonly BinanceOfferSummary[]>([]);
   readonly sellOffers = input<readonly BinanceOfferSummary[]>([]);
   readonly sanitizedOffers = input<readonly BinanceOfferSummary[]>([]);

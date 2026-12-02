@@ -1,6 +1,7 @@
-<div class="quant-advisor-grid">
+<div class="quant-advisor-grid" [class.single-section]="sectionMode() !== 'FULL'">
   <!-- CENTER: Multimodal Quantitative Chart & 3 Calibrated Brackets -->
-  <section class="advisor-center-card" aria-label="Gráfica cuantitativa multimodal y tramos de capital">
+  @if (sectionMode() !== 'STRATEGIST_ONLY') {
+    <section class="advisor-center-card" aria-label="Gráfica cuantitativa multimodal y tramos de capital">
     <header class="card-top-bar">
       <div class="card-title-wrap">
         <h3 class="card-title">Profundidad Acumulada · Vacíos · Brackets</h3>
@@ -184,10 +185,12 @@
         </div>
       }
     </div>
-  </section>
+    </section>
+  }
 
   <!-- RIGHT: Real-Time Quantitative Strategist -->
-  <section class="advisor-right-card" aria-label="Estratega cuantitativo en tiempo real">
+  @if (sectionMode() !== 'CHART_ONLY') {
+    <section class="advisor-right-card" aria-label="Estratega cuantitativo en tiempo real">
     <header class="card-top-bar">
       <div class="card-title-wrap">
         <h3 class="card-title">Estratega Cuantitativo en Tiempo Real</h3>
@@ -310,5 +313,6 @@
         📲 Telegram
       </button>
     </div>
-  </section>
+    </section>
+  }
 </div>
