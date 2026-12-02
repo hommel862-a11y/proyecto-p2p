@@ -1,9 +1,97 @@
 import { Injectable, signal, computed } from '@angular/core';
-import type { McpStatusDto, McpAuditLogDto } from '../../../electron/shared/types';
+import type {
+  McpStatusDto,
+  McpAuditLogDto,
+  McpToolDescriptorDto,
+  McpResourceDto,
+  McpPromptDto,
+  McpExternalConnectorDto,
+  McpConnectorProbeResult,
+  McpToolTruthfulness,
+} from '../../../electron/shared/types';
 import { FALLBACK_MCP_SERVERS } from './mcp/mcp-catalog';
 import { simulateMcpTool } from './mcp/mcp-fallbacks';
 
 export { FALLBACK_MCP_SERVERS };
+
+const WEB_FALLBACK_CONNECTORS: McpExternalConnectorDto[] = [
+  {
+    id: 'sqlite-native-bridge',
+    name: 'SQLite Native Bridge MCP',
+    priority: 'P0',
+    category: 'database',
+    transport: 'internal-bridge',
+    description: 'Acceso transaccional WAL a antigravity_p2p.sqlite (requiere Electron Desktop).',
+    enabled: false,
+    status: 'OFFLINE',
+    tools: ['sqlite_query_ledger', 'sqlite_audit_summary', 'add_operation_entry', 'register_blacklisted_entity'],
+    detailMessage: 'Modo Web detectado: ejecutá la app de escritorio Electron para conectar SQLite WAL.',
+  },
+  {
+    id: 'omnichannel-telegram-whatsapp',
+    name: 'Telegram & WhatsApp Bridge MCP',
+    priority: 'P0',
+    category: 'omnichannel',
+    transport: 'http-api',
+    description: 'Despacho real hacia Telegram Sentinel 2.0 y WhatsApp Inbound Gateway (:3030).',
+    enabled: false,
+    status: 'OFFLINE',
+    tools: ['send_multichannel_alert', 'omnichannel_inbox_status'],
+    requiredEnvOrVaultKeys: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'],
+    detailMessage: 'Disponible en Electron Desktop con el puente local activo.',
+  },
+  {
+    id: 'trongrid-usdt-blockchain',
+    name: 'TronGrid / EVM Blockchain MCP',
+    priority: 'P1',
+    category: 'blockchain',
+    transport: 'http-api',
+    description: 'Verificación on-chain en vivo de TX USDT TRC-20, saldo real y edad de wallet.',
+    enabled: true,
+    status: 'READY',
+    tools: ['verify_trc20_usdt_tx', 'inspect_tron_wallet_live'],
+    requiredEnvOrVaultKeys: ['TRONGRID_API_KEY (opcional)'],
+    detailMessage: 'Listo en Electron Desktop para verificación on-chain en TronGrid.',
+  },
+  {
+    id: 'playwright-bank-monitor',
+    name: 'VE Bank Portal & Browser Probe MCP',
+    priority: 'P1',
+    category: 'browser',
+    transport: 'http-api',
+    description: 'Sondeo HTTPS anti-SSRF a 7 portales bancarios oficiales de Venezuela.',
+    enabled: true,
+    status: 'READY',
+    tools: ['probe_ve_bank_portal_live', 'execute_browser_operator_task'],
+    detailMessage: 'Lista blanca de 7 portales bancarios VE activa en Electron Desktop.',
+  },
+  {
+    id: 'google-workspace-oauth',
+    name: 'Google Workspace OAuth / JWT MCP',
+    priority: 'P2',
+    category: 'cloud',
+    transport: 'http-api',
+    description: 'Drive Recibos OCR + Sheets P&L FIFO con firma Service Account RS256.',
+    enabled: false,
+    status: 'NEEDS_CONFIG',
+    tools: ['gdrive_backup_receipt', 'gsheets_sync_trade', 'gdrive_sync_db_backup'],
+    requiredEnvOrVaultKeys: ['GOOGLE_ACCESS_TOKEN o GOOGLE_SERVICE_ACCOUNT_KEY_JSON'],
+    detailMessage: 'Configurá credenciales Google OAuth/Service Account en el entorno.',
+  },
+  {
+    id: 'supabase-crm-postgres',
+    name: 'Supabase / PostgreSQL CRM MCP',
+    priority: 'P2',
+    category: 'crm',
+    transport: 'http-api',
+    description: 'Sincronización CRM Agencia Digital 360 y tesorería multi-sede.',
+    enabled: false,
+    status: 'NEEDS_CONFIG',
+    tools: ['f360_get_treasury_summary', 'f360_audit_overdue_and_runway'],
+    requiredEnvOrVaultKeys: ['SUPABASE_URL', 'DATABASE_URL'],
+    detailMessage: 'Opcional: configurá SUPABASE_URL o DATABASE_URL.',
+  },
+];
 
 export const MCP_COMPETITIVE_PRICING_STRATEGIES = {
   TOP_1: 'TOP_1',
@@ -21,66 +109,80 @@ export type McpCompetitivePricingStrategy =
 export class McpService {
   private readonly _status = signal<McpStatusDto>({
     servers: FALLBACK_MCP_SERVERS,
-    recentAuditLogs: [
-      {
-        timestamp: new Date().toISOString(),
-        toolName: 'calculate_spread',
-        inputHash: 'a7f9bc8812e987c1',
-        outputHash: 'd3e108f9cba7041a',
-        success: true,
-      },
-      {
-        timestamp: new Date(Date.now() - 120000).toISOString(),
-        toolName: 'evaluate_trade_risk',
-        inputHash: 'c4e99f120194beef',
-        outputHash: '8b7f00912fa874cd',
-        success: true,
-      },
-    ],
-    totalCallsServed: 142,
-    activeTransport: 'stdio',
+    recentAuditLogs: [],
+    totalCallsServed: 0,
+    activeTransport: 'Web Fallback (Sin Electron)',
+    hostRunning: false,
+    sseRunning: false,
+    protocolMode: 'STANDBY',
+    connectors: WEB_FALLBACK_CONNECTORS,
   });
 
   private readonly _loading = signal<boolean>(false);
   private readonly _lastError = signal<string | null>(null);
+  private readonly _toolsCatalog = signal<McpToolDescriptorDto[]>([]);
+  private readonly _resources = signal<McpResourceDto[]>([]);
+  private readonly _prompts = signal<McpPromptDto[]>([]);
+  private readonly _connectors = signal<McpExternalConnectorDto[]>(WEB_FALLBACK_CONNECTORS);
 
   readonly status = computed(() => this._status());
   readonly servers = computed(() => this._status().servers);
   readonly recentAuditLogs = computed(() => this._status().recentAuditLogs);
   readonly totalCallsServed = computed(() => this._status().totalCallsServed);
   readonly activeTransport = computed(() => this._status().activeTransport);
+  readonly hostRunning = computed(() => Boolean(this._status().hostRunning));
+  readonly sseRunning = computed(() => Boolean(this._status().sseRunning));
+  readonly sseUrl = computed(() => this._status().sseUrl ?? null);
+  readonly telemetry = computed(() => this._status().telemetry ?? null);
+  readonly truthfulnessTotals = computed<Record<McpToolTruthfulness, number>>(() => {
+    const totals = this._status().truthfulnessTotals;
+    if (totals) return totals;
+    const computedTotals: Record<McpToolTruthfulness, number> = {
+      LIVE: 0,
+      CALC: 0,
+      BRIDGE: 0,
+      FAIL_CLOSED: 0,
+    };
+    const seen = new Set<string>();
+    for (const s of this.servers()) {
+      for (const t of s.tools) {
+        if (seen.has(t.name)) continue;
+        seen.add(t.name);
+        const kind = t.truthfulness ?? 'CALC';
+        computedTotals[kind] += 1;
+      }
+    }
+    return computedTotals;
+  });
+  readonly toolsCatalog = computed(() => this._toolsCatalog());
+  readonly resources = computed(() => this._resources());
+  readonly prompts = computed(() => this._prompts());
+  readonly connectors = computed(() =>
+    this._status().connectors && this._status().connectors!.length > 0
+      ? this._status().connectors!
+      : this._connectors(),
+  );
   readonly isLoading = computed(() => this._loading());
   readonly lastError = computed(() => this._lastError());
 
   readonly onlineCount = computed(() => this.servers().filter((s) => s.status === 'ONLINE').length);
 
-  /**
-   * ¿La llamada MCP sale de esta máquina?
-   *
-   * `testTool` tiene dos caminos y no se pareciían en nada: contra Electron
-   * delegan en el proceso main, y sin él responden `simulateMcpTool`, que es un
-   * simulador local. Ambos devuelven `success: true` con un resultado con la
-   * misma forma, así que un consumidor NO puede distinguirlos mirando la
-   * respuesta: tiene que preguntarlo antes.
-   *
-   * Vive acá y no en el consumidor porque la decisión de en qué rama cae
-   * `testTool` es de este servicio. Duplicar el `window.electron?.mcp?.testTool`
-   * en otro archivo produciría dos fuentes de verdad para el mismo hecho, que
-   * es exactamente el modo de fallo que este journal no puede permitirse.
-   *
-   * No es un signal a propósito: el puente lo inyecta el preload antes de que
-   * arranque la app y no cambia en caliente, así que no hay nada que reaccionar.
-   */
   hasNativeTransport(): boolean {
     return typeof window !== 'undefined' && Boolean(window.electron?.mcp?.testTool);
   }
 
-  readonly totalToolsCount = computed(() =>
-    this.servers().reduce((acc, s) => acc + s.toolCount, 0),
-  );
+  readonly totalToolsCount = computed(() => {
+    const catalog = this._toolsCatalog();
+    if (catalog.length > 0) return catalog.length;
+    const unique = new Set<string>();
+    for (const s of this.servers()) {
+      for (const t of s.tools) unique.add(t.name);
+    }
+    return unique.size;
+  });
 
   constructor() {
-    this.loadStatus();
+    void this.loadStatus();
   }
 
   async loadStatus(): Promise<void> {
@@ -91,11 +193,18 @@ export class McpService {
       if (typeof window !== 'undefined' && window.electron?.mcp?.getStatus) {
         const dto = await window.electron.mcp.getStatus();
         this._status.set(dto);
+        if (dto.connectors && dto.connectors.length > 0) {
+          this._connectors.set(dto.connectors);
+        }
+        if (window.electron.mcp.listTools && this._toolsCatalog().length === 0) {
+          const catalog = await window.electron.mcp.listTools();
+          this._toolsCatalog.set(catalog);
+        }
       } else {
-        // Web fallback
         this._status.update((cur) => ({
           ...cur,
           servers: FALLBACK_MCP_SERVERS,
+          connectors: cur.connectors?.length ? cur.connectors : WEB_FALLBACK_CONNECTORS,
         }));
       }
     } catch (err: unknown) {
@@ -106,13 +215,110 @@ export class McpService {
     }
   }
 
+  async lifecycle(
+    action: 'start' | 'stop' | 'restart' | 'toggle-sse',
+    ssePort?: number,
+  ): Promise<void> {
+    if (typeof window === 'undefined' || !window.electron?.mcp?.lifecycle) {
+      this._lastError.set('El control de ciclo de vida MCP requiere Electron Desktop.');
+      return;
+    }
+    this._loading.set(true);
+    this._lastError.set(null);
+    try {
+      const dto = await window.electron.mcp.lifecycle(action, ssePort);
+      this._status.set(dto);
+      if (window.electron.mcp.listTools) {
+        const catalog = await window.electron.mcp.listTools();
+        this._toolsCatalog.set(catalog);
+      }
+    } catch (err: unknown) {
+      this._lastError.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      this._loading.set(false);
+    }
+  }
+
+  async loadResources(): Promise<void> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.resources) {
+      const res = await window.electron.mcp.resources('list');
+      if (res.resources) {
+        this._resources.set(res.resources);
+      }
+    }
+  }
+
+  async readResource(uri: string): Promise<{ content?: unknown; error?: string }> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.resources) {
+      return window.electron.mcp.resources('read', uri);
+    }
+    return { error: 'Lectura de recursos MCP en vivo disponible solo en Electron Desktop.' };
+  }
+
+  async loadPrompts(): Promise<void> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.prompts) {
+      const res = await window.electron.mcp.prompts('list');
+      if (res.prompts) {
+        this._prompts.set(res.prompts);
+      }
+    }
+  }
+
+  async loadConnectors(): Promise<void> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.connectors) {
+      const res = await window.electron.mcp.connectors('list');
+      this._connectors.set(res.connectors);
+      this._status.update((cur) => ({ ...cur, connectors: res.connectors }));
+    }
+  }
+
+  async toggleConnector(id: string, enabled: boolean): Promise<void> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.connectors) {
+      const res = await window.electron.mcp.connectors('toggle', id, enabled);
+      this._connectors.set(res.connectors);
+      this._status.update((cur) => ({ ...cur, connectors: res.connectors }));
+      return;
+    }
+    this._connectors.update((list) =>
+      list.map((c) => (c.id === id ? { ...c, enabled, status: enabled ? 'READY' : 'OFFLINE' } : c)),
+    );
+    const updated = this._connectors();
+    this._status.update((cur) => ({ ...cur, connectors: updated }));
+  }
+
+  async probeConnector(id: string): Promise<McpConnectorProbeResult | null> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.connectors) {
+      const res = await window.electron.mcp.connectors('probe', id);
+      this._connectors.set(res.connectors);
+      this._status.update((cur) => ({ ...cur, connectors: res.connectors }));
+      return res.probeResult ?? null;
+    }
+    return {
+      connectorId: id,
+      ok: false,
+      status: 'OFFLINE',
+      latencyMs: 0,
+      message: 'Sondeo en vivo disponible solo en Electron Desktop.',
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
   async testTool(
     toolName: string,
     args: unknown,
-  ): Promise<{ success: boolean; result?: unknown; error?: string; executionTimeMs: number }> {
+    caller = 'Playground',
+  ): Promise<{
+    success: boolean;
+    result?: unknown;
+    error?: string;
+    executionTimeMs: number;
+    inputHash?: string;
+    outputHash?: string;
+    truthfulness?: McpToolTruthfulness;
+  }> {
     if (typeof window !== 'undefined' && window.electron?.mcp?.testTool) {
       try {
-        const res = await window.electron.mcp.testTool(toolName, args);
+        const res = await window.electron.mcp.testTool(toolName, args, caller);
         await this.loadStatus();
         return res;
       } catch (err: unknown) {
@@ -124,23 +330,25 @@ export class McpService {
       }
     }
 
-    // Web simulation
+    // Web simulation fallback (clearly marked as non-native)
     const start = Date.now();
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 60));
     const executionTimeMs = Date.now() - start;
 
     const dummyLog: McpAuditLogDto = {
       timestamp: new Date().toISOString(),
       toolName,
-      inputHash: 'web_hash_' + Math.random().toString(36).substring(7),
-      outputHash: 'out_hash_' + Math.random().toString(36).substring(7),
+      caller: 'WebSim',
+      latencyMs: executionTimeMs,
+      inputHash: 'sim_web_' + Math.random().toString(36).substring(2, 10),
+      outputHash: 'sim_out_' + Math.random().toString(36).substring(2, 10),
       success: true,
     };
 
     this._status.update((cur) => ({
       ...cur,
       totalCallsServed: cur.totalCallsServed + 1,
-      recentAuditLogs: [dummyLog, ...cur.recentAuditLogs.slice(0, 19)],
+      recentAuditLogs: [dummyLog, ...cur.recentAuditLogs.slice(0, 49)],
     }));
 
     const simulatedResult = simulateMcpTool(toolName, args, executionTimeMs);
@@ -149,6 +357,8 @@ export class McpService {
       success: true,
       result: simulatedResult,
       executionTimeMs,
+      inputHash: dummyLog.inputHash,
+      outputHash: dummyLog.outputHash,
     };
   }
 
@@ -504,11 +714,31 @@ export class McpService {
     return this.testTool('audit_payment_proof_ocr', input);
   }
 
-  generateConfigSnippet(client: 'antigravity' | 'claude' | 'cli'): string {
-    const serverPath = 'E:/05_Proyectos/proyecto p2p/packages/mcp-server/dist/index.js';
+  generateConfigSnippet(client: 'antigravity' | 'claude' | 'cli' | 'sse'): string {
+    const rawPath = this._status().runtimeDistPath || 'packages/mcp-server/dist/index.js';
+    const serverPath = rawPath.replace(/\\/g, '/');
+    const ssePort = this._status().ssePort ?? 51858;
 
     if (client === 'cli') {
       return `node "${serverPath}"`;
+    }
+
+    if (client === 'sse') {
+      return JSON.stringify(
+        {
+          mcpServers: {
+            'p2p-decisor-sse': {
+              transport: 'sse',
+              url: `http://127.0.0.1:${ssePort}/sse`,
+              headers: {
+                'X-P2P-Bridge-Token': '<TOKEN_DEL_HOST_ELECTRON>',
+              },
+            },
+          },
+        },
+        null,
+        2,
+      );
     }
 
     const configObj = {

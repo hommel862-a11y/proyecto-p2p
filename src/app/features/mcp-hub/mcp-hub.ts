@@ -1,137 +1,328 @@
-import { Component, inject, signal, computed } from '@angular/core';
+import { Component, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { McpService } from '../../core/mcp.service';
+import type {
+  McpServerRuntimeInfo,
+  McpToolTruthfulness,
+  McpToolDescriptorDto,
+  McpConnectorProbeResult,
+} from '../../../../electron/shared/types';
+
+export type McpHubTab =
+  | 'servers'
+  | 'tools'
+  | 'connectors'
+  | 'resources'
+  | 'audit'
+  | 'intelligence'
+  | 'config';
+
+export interface McpSchemaField {
+  key: string;
+  type: 'string' | 'number' | 'boolean' | 'enum' | 'json';
+  required: boolean;
+  description?: string;
+  enumValues?: string[];
+  defaultValue?: unknown;
+}
+
+export interface McpPlaygroundTool {
+  name: string;
+  description: string;
+  serverName: string;
+  serverId: string;
+  truthfulness: McpToolTruthfulness;
+  inputSchema?: Record<string, unknown>;
+}
+
+const PAYLOAD_SAMPLES: Record<string, unknown> = {
+  calculate_spread: { buyPrice: 112.5, sellPrice: 115.2, exchangeFeePct: 0.1 },
+  evaluate_trade_risk: {
+    netSpreadPct: 1.4,
+    todayOpCount: 3,
+    proposedUsdtAmount: 500,
+    totalExposureUsdt: 1200,
+    todayLossUsdt: 0,
+    consecutiveErrors: 0,
+    config: {
+      minNetSpreadPct: 0.5,
+      maxDailyOperations: 20,
+      maxCapitalPerTradeUsdt: 1000,
+      maxTotalExposureUsdt: 3000,
+      dailyLossLimitUsdt: 50,
+      maxConsecutiveErrors: 3,
+    },
+  },
+  simulate_trade_impact: {
+    proposedSide: 'BUY',
+    proposedUsdt: 500,
+    proposedPrice: 112.5,
+    currentInventoryUsdt: 1500,
+    currentAvgCostVes: 110.2,
+    dailyVolumeSoFarUsdt: 2000,
+    dailyLimitUsdt: 10000,
+  },
+  get_binance_p2p_orderbook: { asset: 'USDT', fiat: 'VES', rows: 10 },
+  get_bcv_rates: {},
+  get_parallel_rates: {},
+  detect_usdt_depeg: {},
+  fetch_cross_exchange_spread: { fiat: 'VES', tradeAmountUsd: 1000 },
+  evaluate_fx_desk_plan: {
+    capitalVes: 500000,
+    bcvRateVes: 105.4,
+    parallelRateVes: 114.2,
+    bankIds: ['BANESCO', 'MERCANTIL'],
+  },
+  f360_get_treasury_summary: {
+    bcvRate: 105.4,
+    parallelRate: 114.2,
+    vaults: [
+      { id: 'v1', name: 'Binance USDT', currency: 'USD', balance: 2400, scope: 'business', liquidityTier: 'liquid' },
+    ],
+    liabilities: [],
+  },
+  sqlite_query_ledger: { limit: 15, sideFilter: 'ALL' },
+  sqlite_audit_summary: {},
+  omnichannel_inbox_status: { gatewayPort: 3030 },
+  verify_trc20_usdt_tx: {
+    txHash: '0000000000000000000000000000000000000000000000000000000000000000',
+    expectedAmountUsdt: 100,
+  },
+  inspect_tron_wallet_live: { address: 'TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL' },
+  probe_ve_bank_portal_live: { bankCode: 'BANESCO' },
+  screen_wallet_address: {
+    address: 'TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL',
+    network: 'TRC20',
+  },
+  compile_dispute_dossier: {
+    orderId: 'ORD-2026-99102',
+    exchange: 'BINANCE_P2P',
+    disputeType: 'THIRD_PARTY_PAYMENT',
+    amountFiat: 55000,
+    fiatCurrency: 'VES',
+    amountCrypto: 500,
+    counterpartyAlias: 'Counterparty_Sample',
+    bankName: 'Banesco',
+    bankReference: '99887766',
+    evidenceSummary: 'Nombre del titular bancario no coincide con el KYC de Binance.',
+  },
+  check_counterparty_blacklist: { cedula: 'V-28999888' },
+  send_multichannel_alert: {
+    channel: 'TELEGRAM',
+    priority: 'ALERT',
+    title: 'Spread Favorable USDT/VES',
+    messageMarkdown: 'Spread neto supera 1.8% en Banesco.',
+  },
+  add_operation_entry: {
+    side: 'buy',
+    vesAmount: 56250,
+    usdtAmount: 500,
+    price: 112.5,
+    notes: 'Banesco',
+    humanConfirm: false,
+  },
+};
 
 @Component({
   selector: 'app-mcp-hub',
-  standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './mcp-hub.html',
-  styleUrls: ['./mcp-hub.scss'],
+  styleUrl: './mcp-hub.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class McpHub {
-  readonly mcp = inject(McpService);
+  readonly mcpService = inject(McpService);
 
-  readonly activeTab = signal<'servers' | 'tools' | 'intelligence' | 'config' | 'audit'>('servers');
+  readonly activeTab = signal<McpHubTab>('servers');
   readonly selectedCategory = signal<string>('all');
-  readonly selectedTool = signal<{ name: string; description: string } | null>(null);
-  readonly toolArgsJson = signal<string>('{\n  "buyPrice": 100,\n  "sellPrice": 101.5\n}');
+  readonly toolSearchQuery = signal<string>('');
+  readonly truthfulnessFilter = signal<'ALL' | McpToolTruthfulness>('ALL');
+  readonly playgroundMode = signal<'form' | 'json'>('form');
+  readonly selectedConfigClient = signal<'antigravity' | 'claude' | 'cli' | 'sse'>('antigravity');
+
+  readonly selectedTool = signal<{ name: string; description: string; truthfulness?: McpToolTruthfulness } | null>(null);
+  readonly toolArgsJson = signal<string>('{\n  "buyPrice": 112.5,\n  "sellPrice": 115.2,\n  "exchangeFeePct": 0.1\n}');
+  readonly formValues = signal<Record<string, unknown>>({});
   readonly testExecutionResult = signal<{
     success: boolean;
     result?: unknown;
     error?: string;
-    executionTimeMs?: number;
+    executionTimeMs: number;
+    inputHash?: string;
+    outputHash?: string;
+    truthfulness?: McpToolTruthfulness;
   } | null>(null);
   readonly isExecuting = signal<boolean>(false);
   readonly copySuccess = signal<string | null>(null);
 
-  // Strategic Financial Copilot & 18 Quantitative Skills State
+  // Connectors state
+  readonly probingConnectorId = signal<string | null>(null);
+  readonly lastProbeResults = signal<Record<string, McpConnectorProbeResult>>({});
+
+  // Resources & Prompts state
+  readonly selectedResourceUri = signal<string | null>(null);
+  readonly resourceContent = signal<unknown>(null);
+  readonly readingResource = signal<boolean>(false);
+  readonly selectedPromptName = signal<string | null>(null);
+
+  // Audit search filter
+  readonly auditSearchQuery = signal<string>('');
+
+  // Financial Copilot Strategist state (kept compatible with existing specs)
   readonly copilotPrompt = signal<string>(
-    '¿Cuál es la estrategia óptima de market making y asignación de tesorería para operar 5,000 USDT hoy en Venezuela considerando riesgo cambiario y microestructura?',
+    'Audita el spread actual USDT/VES y evalúa si conviene operar ahora bajo nuestras reglas de riesgo.',
   );
   readonly copilotExecuting = signal<boolean>(false);
   readonly copilotMemoResult = signal<{
+    executiveSummary: string;
     marketRegime: string;
+    recommendedAction: string;
     actionPlan: string[];
-    riskMetrics: Record<string, string | number>;
-    directive: string;
+    toolsExecuted: { toolName: string; executionTimeMs: number; status: string }[];
     timestamp: string;
   } | null>(null);
 
-  readonly filteredServers = computed(() => {
+  readonly categories = [
+    { id: 'all', label: 'Todos' },
+    { id: 'master', label: 'Maestro' },
+    { id: 'mercado', label: 'Mercado L2' },
+    { id: 'tasas', label: 'BCV & Macro' },
+    { id: 'finanzas', label: 'Finanzas 360' },
+    { id: 'portafolio', label: 'Riesgo' },
+    { id: 'seguridad', label: 'AML & On-Chain' },
+    { id: 'bancos', label: 'Bancos & OCR' },
+    { id: 'operaciones', label: 'Omnicanal & SAPI' },
+    { id: 'cloud', label: 'Cloud' },
+  ];
+
+  readonly filteredServers = computed<McpServerRuntimeInfo[]>(() => {
     const cat = this.selectedCategory();
-    const list = this.mcp.servers();
+    const list = this.mcpService.servers();
     if (cat === 'all') return list;
     return list.filter((s) => s.category === cat);
   });
 
-  readonly allTools = computed(() => {
-    const list: { serverId: string; serverName: string; name: string; description: string }[] = [];
-    for (const s of this.mcp.servers()) {
+  readonly allTools = computed<McpPlaygroundTool[]>(() => {
+    const schemaCatalog = this.mcpService.toolsCatalog();
+    const schemaMap = new Map<string, McpToolDescriptorDto>(schemaCatalog.map((t) => [t.name, t]));
+    const serverNameMap = new Map<string, string>(
+      this.mcpService.servers().map((s) => [s.id, s.name]),
+    );
+
+    const seen = new Set<string>();
+    const list: McpPlaygroundTool[] = [];
+
+    for (const s of this.mcpService.servers()) {
       for (const t of s.tools) {
+        if (seen.has(t.name)) continue;
+        seen.add(t.name);
+        const desc = schemaMap.get(t.name);
         list.push({
-          serverId: s.id,
-          serverName: s.name,
           name: t.name,
-          description: t.description,
+          description: desc?.description ?? t.description,
+          serverName: s.name,
+          serverId: s.id,
+          truthfulness: desc?.truthfulness ?? t.truthfulness ?? 'CALC',
+          inputSchema: desc?.inputSchema,
         });
       }
     }
+
+    // Include any dynamically discovered tools from compiled MCP server not present in static fallback
+    for (const d of schemaCatalog) {
+      if (seen.has(d.name)) continue;
+      seen.add(d.name);
+      const primaryServer = d.serverIds[0] ?? 'p2p-decisor';
+      list.push({
+        name: d.name,
+        description: d.description,
+        serverName: serverNameMap.get(primaryServer) ?? primaryServer,
+        serverId: primaryServer,
+        truthfulness: d.truthfulness,
+        inputSchema: d.inputSchema,
+      });
+    }
+
     return list;
   });
 
-  setTab(tab: 'servers' | 'tools' | 'intelligence' | 'config' | 'audit'): void {
+  readonly filteredTools = computed<McpPlaygroundTool[]>(() => {
+    const q = this.toolSearchQuery().trim().toLowerCase();
+    const tf = this.truthfulnessFilter();
+    return this.allTools().filter((t) => {
+      if (tf !== 'ALL' && t.truthfulness !== tf) return false;
+      if (!q) return true;
+      return (
+        t.name.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.serverName.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  readonly selectedToolSchemaFields = computed<McpSchemaField[]>(() => {
+    const sel = this.selectedTool();
+    if (!sel) return [];
+    const match = this.allTools().find((t) => t.name === sel.name);
+    const props = (match?.inputSchema?.['properties'] ?? {}) as Record<string, Record<string, unknown>>;
+    const reqList = Array.isArray(match?.inputSchema?.['required'])
+      ? (match!.inputSchema!['required'] as string[])
+      : [];
+
+    return Object.entries(props).map(([key, def]) => {
+      const enumValues = Array.isArray(def['enum']) ? (def['enum'] as string[]) : undefined;
+      const rawType = String(def['type'] ?? 'string');
+      let fieldType: McpSchemaField['type'] = 'string';
+      if (enumValues && enumValues.length > 0) fieldType = 'enum';
+      else if (rawType === 'number' || rawType === 'integer') fieldType = 'number';
+      else if (rawType === 'boolean') fieldType = 'boolean';
+      else if (rawType === 'array' || rawType === 'object') fieldType = 'json';
+
+      return {
+        key,
+        type: fieldType,
+        required: reqList.includes(key),
+        description: typeof def['description'] === 'string' ? def['description'] : undefined,
+        enumValues,
+        defaultValue: def['default'],
+      };
+    });
+  });
+
+  readonly filteredAuditLogs = computed(() => {
+    const q = this.auditSearchQuery().trim().toLowerCase();
+    const logs = this.mcpService.recentAuditLogs();
+    if (!q) return logs;
+    return logs.filter(
+      (l) =>
+        l.toolName.toLowerCase().includes(q) ||
+        (l.caller ?? '').toLowerCase().includes(q) ||
+        (l.serverId ?? '').toLowerCase().includes(q) ||
+        l.inputHash.toLowerCase().includes(q),
+    );
+  });
+
+  readonly p95LatencyMs = computed(() => this.mcpService.telemetry()?.p95LatencyMs ?? 0);
+  readonly p50LatencyMs = computed(() => this.mcpService.telemetry()?.p50LatencyMs ?? 0);
+  readonly avgLatencyMs = computed(() => this.mcpService.telemetry()?.avgLatencyMs ?? 0);
+  readonly callsLastMinute = computed(() => this.mcpService.telemetry()?.callsLastMinute ?? 0);
+  readonly errorCount = computed(() => this.mcpService.telemetry()?.errorCount ?? 0);
+
+  readonly activeConfigSnippet = computed(() =>
+    this.mcpService.generateConfigSnippet(this.selectedConfigClient()),
+  );
+
+  setTab(tab: McpHubTab): void {
     this.activeTab.set(tab);
-  }
-
-  async runCopilotStrategy(): Promise<void> {
-    this.copilotExecuting.set(true);
-    try {
-      const win = window as unknown as {
-        electron?: { copilot?: { sendMessage?: (p: { prompt: string }) => Promise<any> } };
-        p2p?: { copilot?: { sendMessage?: (p: { prompt: string }) => Promise<any> } };
-      };
-      const copilotBridge = win.electron?.copilot ?? win.p2p?.copilot;
-      if (!copilotBridge?.sendMessage) {
-        this.copilotMemoResult.set({
-          marketRegime: 'SIN_PUENTE_ELECTRON_IPC',
-          actionPlan: [
-            'Modo web sin puente Electron: abra el cliente de escritorio para ejecutar herramientas MCP reales.',
-          ],
-          riskMetrics: {
-            Estado: 'NO_DISPONIBLE_EN_NAVEGADOR',
-            Feed: 'Sin conexión IPC',
-          },
-          directive: 'Ejecución real disponible únicamente con el puente Electron IPC activo.',
-          timestamp: new Date().toLocaleTimeString(),
-        });
-        return;
-      }
-
-      const res = await copilotBridge.sendMessage({ prompt: this.copilotPrompt() });
-      const traces = Array.isArray(res?.toolTraces) ? res.toolTraces : [];
-      const traceSummary: Record<string, string | number> = {
-        Proveedor: res?.provenance?.source ?? 'desconocido',
-        Modelo: res?.provenance?.model ?? 'N/D',
-        Feed: res?.provenance?.liveMarketFeedConnected ? 'EN_VIVO' : 'SIN_FEED',
-        Herramientas: traces.length,
-      };
-      if (res?.usage) {
-        traceSummary['Tokens'] = res.usage.totalTokens ?? 0;
-        traceSummary['Latencia (ms)'] = res.usage.latencyMs ?? 0;
-      }
-
-      const planSteps =
-        traces.length > 0
-          ? traces.map(
-              (t: any) =>
-                `[${t.provenance}] ${t.toolName}(${t.argsSummary}) -> ${t.status} (${t.durationMs}ms)`,
-            )
-          : [res?.reply || 'Sin respuesta del orquestador.'];
-
-      this.copilotMemoResult.set({
-        marketRegime: res?.provenance?.liveMarketFeedConnected
-          ? 'ANÁLISIS EN VIVO (MCP + ORQUESTADOR)'
-          : 'MODO DEGRADADO / SIN FEED EN VIVO',
-        actionPlan: res?.reply ? [res.reply, ...planSteps] : planSteps,
-        riskMetrics: traceSummary,
-        directive: res?.suggestedPlan
-          ? `${res.suggestedPlan.title} · Spread neto ${res.suggestedPlan.expectedNetSpreadPct}% (${res.suggestedPlan.esSimulado === false ? 'LIVE' : 'SIMULADO'})`
-          : 'Consulta ejecutada directamente contra el orquestador real.',
-        timestamp: new Date().toLocaleTimeString(),
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.copilotMemoResult.set({
-        marketRegime: 'ERROR_DE_EJECUCION',
-        actionPlan: [msg],
-        riskMetrics: { Estado: 'ERROR' },
-        directive: 'No se pudo completar la consulta en el orquestador.',
-        timestamp: new Date().toLocaleTimeString(),
-      });
-    } finally {
-      this.copilotExecuting.set(false);
+    if (tab === 'resources') {
+      void this.mcpService.loadResources();
+      void this.mcpService.loadPrompts();
+    } else if (tab === 'connectors') {
+      void this.mcpService.loadConnectors();
+    } else if (tab === 'tools' && !this.selectedTool()) {
+      const first = this.allTools()[0];
+      if (first) this.selectTool(first);
     }
   }
 
@@ -139,196 +330,98 @@ export class McpHub {
     this.selectedCategory.set(cat);
   }
 
-  selectTool(t: { name: string; description: string }): void {
-    this.selectedTool.set(t);
+  selectTool(tool: { name: string; description: string; truthfulness?: McpToolTruthfulness }): void {
+    const full = this.allTools().find((t) => t.name === tool.name);
+    this.selectedTool.set({
+      name: tool.name,
+      description: full?.description ?? tool.description,
+      truthfulness: full?.truthfulness ?? tool.truthfulness ?? 'CALC',
+    });
     this.testExecutionResult.set(null);
 
-    // Default sample payloads per tool with real valid Venezuelan / P2P market data
-    const PAYLOAD_SAMPLES: Record<string, unknown> = {
-      // Gateway Maestro
-      calculate_spread: { buyPrice: 78.5, sellPrice: 79.8, makerFeePct: 0.35, takerFeePct: 0 },
-      evaluate_trade_risk: {
-        tradeAmountUsdt: 500,
-        fiatCurrency: 'VES',
-        counterpartyScore: 98,
-        currentCapitalUsdt: 5000,
-      },
-      simulate_trade_impact: {
-        proposedTradeAmountUsdt: 600,
-        currentExposureUsdt: 400,
-        maxDailyExposureLimitUsdt: 2500,
-        consecutiveLosses: 0,
-      },
-      consult_zk_market_mesh: { rawIdentifier: 'V-18456789', saltDomain: 'p2p-arbitrage-vzla' },
-      forecast_volatility_window: {
-        parallelRate: 79.5,
-        bcvRate: 64.8,
-        currentSpreadPct: 1.6,
-        askDepthUsdt: 8000,
-        bidDepthUsdt: 9500,
-      },
-      calculate_delta_neutral_hedge: {
-        vesBalance: 120000,
-        usdtReferencePrice: 79.5,
-        targetHedgePct: 100,
-      },
-      trigger_killswitch: {
-        reason: 'Auditoría preventiva de seguridad',
-        source: 'MCP_TEST_PLAYGROUND',
-        humanConfirm: true,
-      },
-      add_operation_entry: {
-        side: 'buy',
-        vesAmount: 39750,
-        usdtAmount: 500,
-        price: 79.5,
-        notes: 'Arbitraje Pago Móvil Banesco',
-        humanConfirm: true,
-      },
-      // Phase 2: Tasas & BCV
-      get_bcv_rates: { cacheFallback: true },
-      get_parallel_rates: { includeSources: ['EnParaleloVzla', 'CotizaVe', 'BinanceP2P'] },
-      calculate_rate_gap: { parallelRate: 79.5, bcvRate: 64.8 },
-      check_bcv_intervention_window: {},
-      autofill_trade_reference: { side: 'BUY', targetMarginPct: 1.2, fallbackRate: 79.2 },
-      // Phase 3: Crypto Market Data
-      get_binance_p2p_orderbook: { fiat: 'VES', asset: 'USDT', rows: 5 },
-      detect_usdt_depeg: { spotUsdtPrice: 0.9992, thresholdPct: 0.2 },
-      recommend_competitive_pricing: {
-        side: 'BUY',
-        strategy: 'TOP_1',
-        stepVes: 0.05,
-        targetMarginPct: 1.15,
-        breakEvenPrice: 78.2,
-      },
-      analyze_orderbook_pressure: {
-        fiat: 'VES',
-        bidDepthUsdt: 18000,
-        askDepthUsdt: 14000,
-        includeSpoofCheck: true,
-      },
-      // Phase 4: Portfolio & Risk
-      stress_test_portfolio: {
-        usdtCapital: 8000,
-        vesCapital: 160000,
-        referenceRate: 79.5,
-        devaluationScenariosPct: [5, 10, 20],
-        hedgedPct: 50,
-      },
-      rebalance_capital_allocation: {
-        totalCapitalUsdt: 10000,
-        referenceRate: 79.5,
-        riskMode: 'BALANCED',
-      },
-      audit_counterparty_exposure: {
-        counterpartyAlias: 'VnzlaTrader_Pro',
-        historicalTradesCount: 45,
-        disputeThresholdPct: 5,
-        maxConcentrationPct: 20,
-      },
-      project_compound_runway: {
-        initialCapitalUsdt: 5000,
-        netMarginPctPerCycle: 0.9,
-        cyclesPerDay: 2,
-        operationalDays: 30,
-        reinvestmentRatePct: 100,
-        monthlyFixedExpensesUsdt: 200,
-      },
-      // Phase 5: Google Workspace Integration
-      gdrive_backup_receipt: {
-        tradeId: 'ORD-99120',
-        counterparty: 'CaracasExchange',
-        imageData:
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-        mimeType: 'image/png',
-        amountVes: 16500,
-        amountUsdt: 200,
-        bank: 'Banesco',
-      },
-      gsheets_sync_trade: {
-        spreadsheetId: '1p2p_Ledger_Master_Spreadsheet',
-        sheetName: 'Operaciones P2P',
-        trade: {
-          id: 'TX-5021',
-          side: 'BUY',
-          bank: 'Pago Móvil',
-          rate: 82.5,
-          vesAmount: 82500,
-          usdtAmount: 1000,
-          grossSpreadPct: 1.25,
-          netProfitUsdt: 12.5,
-          counterparty: 'VzlaArbitrage',
-          referenceNumber: '782910',
-        },
-      },
-      gdrive_sync_db_backup: {
-        backupType: 'ledger_json',
-        dataPayload: '{"backup":"ok","tradesCount":25,"ledgerTimestamp":"2026-09-16"}',
-        encrypt: false,
-      },
-      // Institutional 10 MCP Servers: New High-Impact Tools
-      screen_wallet_address: {
-        address: 'TYDzsYUEpvnYmQk4zGP9sWWcTEd36GunL',
-        network: 'TRC20',
-        expectedAmountUsdt: 500,
-      },
-      inspect_tx_taint: {
-        txHash: 'e4d909c290d0fb1ca068ffaddf22cbd0d0c35',
-        chain: 'TRON',
-      },
-      fetch_cross_exchange_spread: {
-        fiat: 'VES',
-        asset: 'USDT',
-        paymentMethod: 'Pago Movil',
-        minMerchantTrades: 50,
-      },
-      verify_inbound_transfer: {
-        referenceNumber: '984721',
-        amountVes: 12500.5,
-        bankCode: '0102',
-        senderCedula: 'V-19876543',
-      },
-      compile_dispute_dossier: {
-        orderId: 'ORD-2026-99128',
-        disputeReason: 'THIRD_PARTY_PAYMENT',
-        amountUsdt: 850,
-        amountVes: 67320,
-        counterpartyNick: 'TraderFraudster99',
-        chatLogSummary:
-          'Comprador envió comprobante a nombre de Juan Pérez pero la cuenta bancaria es de María López.',
-      },
-      evaluate_account_saturation: {
-        bankId: 'banesco_01',
-        currentDailyVes: 450000,
-        dailyLimitVes: 500000,
-        hourlyTransactionCount: 9,
-        incomingAmountVes: 60000,
-      },
-      dispatch_order_instructions: {
-        orderId: 'P2P-55182',
-        channel: 'TELEGRAM',
-        recipientContact: '@TraderVipVzla',
-        bankName: 'Banesco',
-        accountHolder: 'Inversiones Desk Pro C.A.',
-        accountNumberOrPhone: '0414-1234567',
-        amountVes: 39500,
-      },
-      lookup_counterparty_reputation: {
-        documentId: 'V-20123456',
-        phoneNumber: '04121234567',
-      },
-    };
-
-    const sample = PAYLOAD_SAMPLES[t.name] ?? { simulated: true };
+    const sample = PAYLOAD_SAMPLES[tool.name] ?? this.buildDefaultPayloadFromSchema(full?.inputSchema);
+    this.formValues.set(
+      sample && typeof sample === 'object' && !Array.isArray(sample)
+        ? { ...(sample as Record<string, unknown>) }
+        : {},
+    );
     this.toolArgsJson.set(JSON.stringify(sample, null, 2));
+    this.activeTab.set('tools');
+  }
+
+  private buildDefaultPayloadFromSchema(
+    schema?: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
+    const props = (schema?.['properties'] ?? {}) as Record<string, Record<string, unknown>>;
+    for (const [key, def] of Object.entries(props)) {
+      if (def['default'] !== undefined) {
+        result[key] = def['default'];
+      } else if (Array.isArray(def['enum']) && def['enum'].length > 0) {
+        result[key] = def['enum'][0];
+      } else if (def['type'] === 'number') {
+        result[key] = 0;
+      } else if (def['type'] === 'boolean') {
+        result[key] = false;
+      } else if (def['type'] === 'array') {
+        result[key] = [];
+      } else if (def['type'] === 'object') {
+        result[key] = {};
+      } else {
+        result[key] = '';
+      }
+    }
+    return result;
+  }
+
+  updateFormField(key: string, value: unknown, fieldType: McpSchemaField['type']): void {
+    let parsed: unknown = value;
+    if (fieldType === 'number') {
+      const n = Number(value);
+      parsed = Number.isFinite(n) ? n : 0;
+    } else if (fieldType === 'boolean') {
+      parsed = Boolean(value);
+    } else if (fieldType === 'json' && typeof value === 'string') {
+      try {
+        parsed = JSON.parse(value);
+      } catch {
+        parsed = value;
+      }
+    }
+
+    const next = { ...this.formValues(), [key]: parsed };
+    this.formValues.set(next);
+    this.toolArgsJson.set(JSON.stringify(next, null, 2));
+  }
+
+  getFormFieldDisplayValue(key: string, fieldType: McpSchemaField['type']): string {
+    const val = this.formValues()[key];
+    if (val === undefined || val === null) return '';
+    if (fieldType === 'json') {
+      return typeof val === 'string' ? val : JSON.stringify(val);
+    }
+    return String(val);
+  }
+
+  getFormFieldBooleanValue(key: string): boolean {
+    return Boolean(this.formValues()[key]);
+  }
+
+  onRawJsonChange(raw: string): void {
+    this.toolArgsJson.set(raw);
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        this.formValues.set(parsed as Record<string, unknown>);
+      }
+    } catch {
+      // Allow user to finish typing valid JSON
+    }
   }
 
   async runToolTest(): Promise<void> {
     const tool = this.selectedTool();
     if (!tool) return;
-
-    this.isExecuting.set(true);
-    this.testExecutionResult.set(null);
 
     let parsedArgs: unknown;
     try {
@@ -336,34 +429,173 @@ export class McpHub {
     } catch {
       this.testExecutionResult.set({
         success: false,
-        error: 'JSON inválido en los argumentos de prueba.',
+        error: 'JSON de argumentos inválido. Revisá la sintaxis.',
+        executionTimeMs: 0,
       });
-      this.isExecuting.set(false);
       return;
     }
 
+    this.isExecuting.set(true);
     try {
-      const res = await this.mcp.testTool(tool.name, parsedArgs);
+      const res = await this.mcpService.testTool(tool.name, parsedArgs, 'Playground');
       this.testExecutionResult.set(res);
-    } catch (err: unknown) {
-      this.testExecutionResult.set({
-        success: false,
-        error: err instanceof Error ? err.message : String(err),
-      });
     } finally {
       this.isExecuting.set(false);
     }
   }
 
-  copyConfig(client: 'antigravity' | 'claude' | 'cli'): void {
-    const snippet = this.mcp.generateConfigSnippet(client);
-    navigator.clipboard.writeText(snippet).then(() => {
-      this.copySuccess.set(`¡Configuración para ${client.toUpperCase()} copiada al portapapeles!`);
-      setTimeout(() => this.copySuccess.set(null), 3500);
-    });
+  async triggerLifecycle(action: 'start' | 'stop' | 'restart' | 'toggle-sse'): Promise<void> {
+    await this.mcpService.lifecycle(action);
   }
 
-  refresh(): void {
-    this.mcp.loadStatus();
+  async onToggleConnector(id: string, enabled: boolean): Promise<void> {
+    await this.mcpService.toggleConnector(id, enabled);
+  }
+
+  async onProbeConnector(id: string): Promise<void> {
+    this.probingConnectorId.set(id);
+    try {
+      const result = await this.mcpService.probeConnector(id);
+      if (result) {
+        this.lastProbeResults.update((map) => ({ ...map, [id]: result }));
+      }
+    } finally {
+      this.probingConnectorId.set(null);
+    }
+  }
+
+  async onReadResource(uri: string): Promise<void> {
+    this.selectedResourceUri.set(uri);
+    this.readingResource.set(true);
+    try {
+      const res = await this.mcpService.readResource(uri);
+      this.resourceContent.set(res.error ? { error: res.error } : res.content);
+    } finally {
+      this.readingResource.set(false);
+    }
+  }
+
+  selectPrompt(name: string): void {
+    this.selectedPromptName.set(name);
+  }
+
+  usePromptInCopilot(content: string): void {
+    this.copilotPrompt.set(content);
+    this.activeTab.set('intelligence');
+  }
+
+  async runCopilotStrategy(): Promise<void> {
+    const prompt = this.copilotPrompt().trim();
+    if (!prompt) return;
+
+    this.copilotExecuting.set(true);
+    this.copilotMemoResult.set(null);
+
+    try {
+      const electronBridge = typeof window !== 'undefined' ? window.electron : undefined;
+      if (!electronBridge?.copilot?.sendMessage) {
+        this.copilotMemoResult.set({
+          executiveSummary:
+            'El Estratega IA requiere el puente Electron IPC (Gemini + MCP Host) activo. En modo navegador web no se fabrican lecturas de mercado ni planes sintéticos.',
+          marketRegime: 'SIN_PUENTE_ELECTRON_IPC',
+          recommendedAction: 'ABRIR EN ELECTRON DESKTOP',
+          actionPlan: [
+            '1. Ejecutá la aplicación en Electron Desktop para conectar el Copiloto con herramientas MCP reales.',
+            '2. Configurá la API key de Gemini en Bóveda Segura y verificá el feed en vivo.',
+          ],
+          toolsExecuted: [],
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const response = await electronBridge.copilot.sendMessage({ prompt });
+      const traces = (response.toolTraces ?? []).map((t) => ({
+        toolName: t.toolName,
+        executionTimeMs: t.durationMs ?? 0,
+        status: t.status === 'ok' ? 'OK' : 'ERROR',
+      }));
+      const sourceLabel = response.provenance?.liveMarketFeedConnected
+        ? `EN VIVO (${response.provenance.model ?? response.provenance.source})`
+        : `SIN FEED EN VIVO (${response.provenance?.source ?? 'local'})`;
+
+      const maybePlan = (response as { plan?: { title?: string }; suggestedPlan?: { title?: string } });
+      const planTitle = maybePlan.suggestedPlan?.title ?? maybePlan.plan?.title;
+
+      this.copilotMemoResult.set({
+        executiveSummary: response.reply,
+        marketRegime: sourceLabel,
+        recommendedAction: planTitle ?? 'REVISAR MEMO ESTRATÉGICO',
+        actionPlan: [response.reply],
+        toolsExecuted: traces,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.copilotMemoResult.set({
+        executiveSummary: `No se pudo ejecutar el Estratega IA: ${msg}`,
+        marketRegime: 'ERROR_EJECUCION',
+        recommendedAction: 'REINTENTAR',
+        actionPlan: [msg],
+        toolsExecuted: [],
+        timestamp: new Date().toISOString(),
+      });
+    } finally {
+      this.copilotExecuting.set(false);
+    }
+  }
+
+  async copyConfig(client: 'antigravity' | 'claude' | 'cli' | 'sse'): Promise<void> {
+    const snippet = this.mcpService.generateConfigSnippet(client);
+    await this.copyText(snippet, client);
+  }
+
+  async copyText(text: string, key: string): Promise<void> {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(text);
+      }
+      this.copySuccess.set(key);
+      setTimeout(() => this.copySuccess.set(null), 2200);
+    } catch {
+      this.copySuccess.set(null);
+    }
+  }
+
+  formatHash(hash: string): string {
+    if (!hash) return '—';
+    if (hash.length <= 14) return hash;
+    return `${hash.slice(0, 8)}…${hash.slice(-6)}`;
+  }
+
+  formatJson(data: unknown): string {
+    try {
+      return JSON.stringify(data, null, 2);
+    } catch {
+      return String(data);
+    }
+  }
+
+  getConnectorLatency(id: string, fallback?: number): number | undefined {
+    const probe = this.lastProbeResults()[id];
+    return probe ? probe.latencyMs : fallback;
+  }
+
+  getConnectorDetail(id: string, fallback?: string): string {
+    const probe = this.lastProbeResults()[id];
+    return probe ? probe.message : (fallback ?? '');
+  }
+
+  truthfulnessLabel(t?: McpToolTruthfulness): string {
+    switch (t) {
+      case 'LIVE':
+        return 'LIVE';
+      case 'BRIDGE':
+        return 'BRIDGE';
+      case 'FAIL_CLOSED':
+        return 'GUARD';
+      default:
+        return 'CALC';
+    }
   }
 }

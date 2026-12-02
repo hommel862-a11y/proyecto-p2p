@@ -110,4 +110,32 @@ describe('McpHub Component', () => {
       (window as any).electron = origElectron;
     }
   });
+
+  it('filters playground tools by search query and truthfulness badge', () => {
+    component.toolSearchQuery.set('calculate_spread');
+    expect(component.filteredTools().some((t) => t.name === 'calculate_spread')).toBe(true);
+    expect(component.filteredTools().every((t) => t.name.includes('calculate_spread') || t.description.toLowerCase().includes('calculate_spread'))).toBe(true);
+
+    component.toolSearchQuery.set('');
+    component.truthfulnessFilter.set('CALC');
+    expect(component.filteredTools().every((t) => t.truthfulness === 'CALC')).toBe(true);
+  });
+
+  it('exposes the 6 high-value P0/P1/P2 external MCP connectors and supports toggling', async () => {
+    const connectors = service.connectors();
+    expect(connectors.length).toBe(6);
+    expect(connectors.map((c) => c.id)).toContain('sqlite-native-bridge');
+    expect(connectors.map((c) => c.id)).toContain('trongrid-usdt-blockchain');
+
+    await component.onToggleConnector('trongrid-usdt-blockchain', false);
+    expect(service.connectors().find((c) => c.id === 'trongrid-usdt-blockchain')?.enabled).toBe(false);
+  });
+
+  it('generates dynamic IDE and SSE config snippets without hardcoded developer paths', () => {
+    const antigravityCfg = service.generateConfigSnippet('antigravity');
+    expect(antigravityCfg).not.toContain('E:/05_Proyectos');
+    const sseCfg = service.generateConfigSnippet('sse');
+    expect(JSON.parse(sseCfg).mcpServers['p2p-decisor-sse'].url).toContain('/sse');
+    expect(JSON.parse(sseCfg).mcpServers['p2p-decisor-sse'].headers['X-P2P-Bridge-Token']).toBeDefined();
+  });
 });

@@ -1,458 +1,783 @@
-<div class="mcp-hub-container">
-  <!-- Header Bar -->
-  <header class="hub-header">
-    <div class="header-main">
-      <div class="header-badges">
-        <span class="badge-status online">
-          <span class="status-dot pulse"></span>
-          {{ mcp.onlineCount() }} de {{ mcp.servers().length }} Servidores Activos
-        </span>
-        <span class="badge-transport">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-          Transporte: {{ mcp.activeTransport() | uppercase }}
-        </span>
-        <span class="badge-tools">
-          ⚡ {{ mcp.totalToolsCount() }} Herramientas Disponibles
+<div class="mcp-hub-shell">
+  <!-- LAYER 1: FLOATING SPATIAL LIQUID GLASS COMMAND DOCK -->
+  <header class="mcp-command-dock ai-liquid-glass">
+    <div class="dock-brand">
+      <div class="dock-logo" aria-hidden="true">⚡</div>
+      <div class="dock-titles">
+        <h1 class="dock-title">Centro de Control MCP</h1>
+        <span class="dock-subtitle">
+          Protocolo JSON-RPC · Auditoría SHA-256 · Conectores Externos
         </span>
       </div>
-      <h2>Centro de Control MCP</h2>
-      <p class="subtitle">
-        Supervisión de procesos MCP locales, orquestación de agentes de IA y catálogo financiero de P2P Decisor.
-      </p>
     </div>
-    <div class="header-actions">
-      <button type="button" class="btn-refresh" (click)="refresh()" [disabled]="mcp.isLoading()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [class.spinning]="mcp.isLoading()">
-          <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/>
-          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-        </svg>
-        Actualizar
+
+    <nav class="ai-capsule dock-nav" aria-label="Secciones del Centro de Control MCP">
+      <button
+        type="button"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'servers'"
+        (click)="setTab('servers')"
+      >
+        Fleet &amp; Salud
       </button>
+      <button
+        type="button"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'tools'"
+        (click)="setTab('tools')"
+      >
+        Playground
+      </button>
+      <button
+        type="button"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'connectors'"
+        (click)="setTab('connectors')"
+      >
+        Conectores MCP
+      </button>
+      <button
+        type="button"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'resources'"
+        (click)="setTab('resources')"
+      >
+        Recursos &amp; Prompts
+      </button>
+      <button
+        type="button"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'audit'"
+        (click)="setTab('audit')"
+      >
+        Audit SHA-256
+      </button>
+      <button
+        type="button"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'intelligence'"
+        (click)="setTab('intelligence')"
+      >
+        Estratega IA
+      </button>
+      <button
+        type="button"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'config'"
+        (click)="setTab('config')"
+      >
+        Config IDE
+      </button>
+    </nav>
+
+    <div class="dock-actions">
+      <span
+        class="transport-pill"
+        [class.live]="mcpService.hostRunning()"
+        [class.sse]="mcpService.sseRunning()"
+      >
+        <span class="pulse-dot" aria-hidden="true"></span>
+        {{ mcpService.activeTransport() }}
+      </span>
+
+      @if (mcpService.hasNativeTransport()) {
+        <button
+          type="button"
+          class="dock-btn"
+          [class.active-sse]="mcpService.sseRunning()"
+          [disabled]="mcpService.isLoading()"
+          (click)="triggerLifecycle('toggle-sse')"
+          title="Activar o detener servidor SSE local con X-P2P-Bridge-Token"
+        >
+          {{ mcpService.sseRunning() ? 'Detener SSE' : 'Activar SSE' }}
+        </button>
+        <button
+          type="button"
+          class="dock-btn"
+          [disabled]="mcpService.isLoading()"
+          (click)="triggerLifecycle('restart')"
+        >
+          Reiniciar
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="dock-btn"
+          [disabled]="mcpService.isLoading()"
+          (click)="mcpService.loadStatus()"
+        >
+          Refrescar
+        </button>
+      }
     </div>
   </header>
 
-  <!-- Executive MCP Telemetry Bento Strip -->
-  <div class="quantum-bento-grid" style="margin-bottom: 16px;">
-    <div class="card bento-span-3" style="padding: 12px 16px;">
-      <span class="terminal-label">Nodos MCP Activos</span>
-      <strong class="font-mono" style="font-size: 1.15rem; color: var(--accent);">
-        {{ mcp.onlineCount() }} / {{ mcp.servers().length }}
-      </strong>
-      <small class="text-muted font-mono" style="font-size: 0.72rem;">Orquestación multi-proceso</small>
-    </div>
-    <div class="card bento-span-3" style="padding: 12px 16px;">
-      <span class="terminal-label">Catálogo de Tools</span>
-      <strong class="font-mono" style="font-size: 1.15rem; color: var(--gold-strong);">
-        {{ mcp.totalToolsCount() }} Skills
-      </strong>
-      <small class="text-muted font-mono" style="font-size: 0.72rem;">Ejecución JSON-RPC 2.0</small>
-    </div>
-    <div class="card bento-span-3" style="padding: 12px 16px;">
-      <span class="terminal-label">Transporte Primario</span>
-      <strong class="font-mono" style="font-size: 1.15rem; color: var(--text);">
-        {{ mcp.activeTransport() | uppercase }}
-      </strong>
-      <small class="text-muted font-mono" style="font-size: 0.72rem;">Puente híbrido IPC / HTTP</small>
-    </div>
-    <div class="card bento-span-3" style="padding: 12px 16px;">
-      <span class="terminal-label">Trazabilidad Forense</span>
-      <strong class="font-mono" style="font-size: 1.15rem; color: var(--accent-2);">
-        {{ mcp.recentAuditLogs().length }} firmas
-      </strong>
-      <small class="text-muted font-mono" style="font-size: 0.72rem;">Cadena SHA-256 inmutable</small>
-    </div>
-  </div>
-
-  <!-- Navigation Tabs -->
-  <nav class="hub-nav" aria-label="Secciones del Centro MCP">
-    <button type="button" class="tab-btn" [class.active]="activeTab() === 'servers'" (click)="setTab('servers')">
-      <span>🖥️ Servidores en Ejecución</span>
-      <span class="tab-count">{{ mcp.servers().length }}</span>
-    </button>
-    <button type="button" class="tab-btn" [class.active]="activeTab() === 'tools'" (click)="setTab('tools')">
-      <span>🛠️ Catálogo de Tools (Playground)</span>
-      <span class="tab-count">{{ allTools().length }}</span>
-    </button>
-    <button type="button" class="tab-btn" [class.active]="activeTab() === 'intelligence'" (click)="setTab('intelligence')">
-      <span>🧠 Copiloto Financiero (18 Skills)</span>
-      <span class="tab-count">Nivel Pro</span>
-    </button>
-    <button type="button" class="tab-btn" [class.active]="activeTab() === 'config'" (click)="setTab('config')">
-      <span>🔌 Clientes IA (1-Click)</span>
-    </button>
-    <button type="button" class="tab-btn" [class.active]="activeTab() === 'audit'" (click)="setTab('audit')">
-      <span>📜 Auditoría SHA-256</span>
-      <span class="tab-count">{{ mcp.recentAuditLogs().length }}</span>
-    </button>
-  </nav>
-
-  @if (copySuccess()) {
-    <div class="copy-alert">
-      <span>✓</span> {{ copySuccess() }}
+  @if (mcpService.lastError()) {
+    <div class="mcp-error-banner" role="alert">
+      <strong>Alerta de Host MCP:</strong> {{ mcpService.lastError() }}
     </div>
   }
 
-  <!-- TAB 1: Servidores en Ejecución -->
-  @if (activeTab() === 'servers') {
-    <section class="tab-section">
-      <!-- Filter Chips -->
-      <div class="category-filters">
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'all'" (click)="setCategory('all')">
-          Todos ({{ mcp.servers().length }})
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'master'" (click)="setCategory('master')">
-          Gateway Maestro
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'tasas'" (click)="setCategory('tasas')">
-          Tasas Venezuela 🇻🇪
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'mercado'" (click)="setCategory('mercado')">
-          Mercado Cripto 📈
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'portafolio'" (click)="setCategory('portafolio')">
-          Portafolio & Riesgo 🛡️
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'ledger'" (click)="setCategory('ledger')">
-          Ledger Analytics 📊
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'cloud'" (click)="setCategory('cloud')">
-          Google Workspace ☁️
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'seguridad'" (click)="setCategory('seguridad')">
-          Seguridad & AML 🔍
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'bancos'" (click)="setCategory('bancos')">
-          Bancos & Webhook 🏦
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'legal'" (click)="setCategory('legal')">
-          Legal & Disputas ⚖️
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'compliance'" (click)="setCategory('compliance')">
-          SUDEBAN Radar 🛡️
-        </button>
-        <button type="button" class="filter-chip" [class.active]="selectedCategory() === 'operaciones'" (click)="setCategory('operaciones')">
-          Concierge OTC 💬
-        </button>
+  <!-- ROW 1: 4 HERO KPI CARDS WITH LOCALIZED RADIAL AURA -->
+  <section class="mcp-kpi-grid" aria-label="Telemetría en tiempo real MCP">
+    <article class="ai-kpi-aura tone-emerald kpi-card">
+      <div class="kpi-top">
+        <span class="kpi-label">Servidores MCP</span>
+        <span class="kpi-badge badge-emerald">
+          {{ mcpService.hasNativeTransport() ? 'Salud Real' : 'Web Fallback' }}
+        </span>
       </div>
+      <div class="kpi-value ai-tabular">
+        {{ mcpService.onlineCount() }} <span class="kpi-denom">/ {{ mcpService.servers().length }}</span>
+      </div>
+      <div class="kpi-foot">
+        {{ mcpService.hostRunning() ? 'Protocolo In-Memory JSON-RPC activo' : 'En espera (Standby / Web)' }}
+      </div>
+    </article>
 
-      <!-- Server Cards Grid -->
-      <div class="servers-grid">
-        @for (srv of filteredServers(); track srv.id) {
-          <article class="server-card" [class.is-online]="srv.status === 'ONLINE'">
-            <div class="card-header">
-              <div class="title-wrap">
-                <span class="status-indicator"></span>
-                <h3>{{ srv.name }}</h3>
-              </div>
-              <span class="category-tag">{{ srv.category | uppercase }}</span>
-            </div>
+    <article class="ai-kpi-aura tone-gold kpi-card">
+      <div class="kpi-top">
+        <span class="kpi-label">Tools Auditadas</span>
+        <span class="kpi-badge badge-gold">Zod Strict</span>
+      </div>
+      <div class="kpi-value ai-tabular">{{ mcpService.totalToolsCount() }}</div>
+      <div class="kpi-pills">
+        <span class="truth-pill truth-live">{{ mcpService.truthfulnessTotals().LIVE }} LIVE</span>
+        <span class="truth-pill truth-calc">{{ mcpService.truthfulnessTotals().CALC }} CALC</span>
+        <span class="truth-pill truth-bridge">{{ mcpService.truthfulnessTotals().BRIDGE }} BRIDGE</span>
+        <span class="truth-pill truth-guard">{{ mcpService.truthfulnessTotals().FAIL_CLOSED }} GUARD</span>
+      </div>
+    </article>
 
-            <div class="card-meta">
-              <div class="meta-item">
-                <span class="meta-label">Transporte:</span>
-                <span class="meta-val font-mono">{{ srv.transport }}</span>
-              </div>
-              <div class="meta-item">
-                <span class="meta-label">Uptime:</span>
-                <span class="meta-val font-mono">{{ srv.uptimeSeconds }}s</span>
-              </div>
-              <div class="meta-item">
-                <span class="meta-label">Herramientas:</span>
-                <span class="meta-val font-mono highlight">{{ srv.toolCount }}</span>
-              </div>
-              <div class="meta-item">
-                <span class="meta-label">Recursos:</span>
-                <span class="meta-val font-mono">{{ srv.resourceCount }}</span>
-              </div>
-            </div>
+    <article class="ai-kpi-aura tone-violet kpi-card">
+      <div class="kpi-top">
+        <span class="kpi-label">Latencia p95</span>
+        <span class="kpi-badge badge-violet">SQLite Telemetry</span>
+      </div>
+      <div class="kpi-value ai-tabular">
+        {{ p95LatencyMs() }} <span class="kpi-unit">ms</span>
+      </div>
+      <div class="kpi-foot ai-tabular">
+        p50: {{ p50LatencyMs() }} ms · Media: {{ avgLatencyMs() }} ms
+      </div>
+    </article>
 
-            <!-- Tool chips preview -->
-            <div class="card-tools">
-              <span class="section-title">Herramientas expuestas:</span>
-              <div class="chips-wrap">
-                @for (tool of srv.tools; track tool.name) {
-                  <button type="button" class="tool-pill" (click)="setTab('tools'); selectTool(tool)" title="{{ tool.description }}">
-                    <code>{{ tool.name }}</code>
+    <article
+      class="ai-kpi-aura kpi-card"
+      [class.tone-danger]="errorCount() > 0"
+      [class.tone-emerald]="errorCount() === 0"
+    >
+      <div class="kpi-top">
+        <span class="kpi-label">Audit SHA-256</span>
+        <span class="kpi-badge" [class.badge-danger]="errorCount() > 0" [class.badge-emerald]="errorCount() === 0">
+          {{ errorCount() }} errores
+        </span>
+      </div>
+      <div class="kpi-value ai-tabular">{{ mcpService.totalCallsServed() }}</div>
+      <div class="kpi-foot ai-tabular">
+        {{ callsLastMinute() }} / 60 llamadas último min · Hash criptográfico
+      </div>
+    </article>
+  </section>
+
+  <!-- TAB 1: FLEET & SALUD (65 / 35 ASYMMETRIC BENTO GRID) -->
+  @if (activeTab() === 'servers') {
+    <section class="mcp-bento-65-35">
+      <div class="bento-main ai-content-card">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Flota de Servidores de Dominio</h2>
+            <p class="panel-desc">Hacé clic en cualquier tool para abrirla en el Playground Zod Auto-Form.</p>
+          </div>
+          <div class="filter-strip" role="group" aria-label="Filtrar servidores por categoría">
+            @for (cat of categories; track cat.id) {
+              <button
+                type="button"
+                class="filter-chip"
+                [class.active]="selectedCategory() === cat.id"
+                (click)="setCategory(cat.id)"
+              >
+                {{ cat.label }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="server-grid">
+          @for (server of filteredServers(); track server.id) {
+            <article class="server-card">
+              <div class="server-card-head">
+                <div class="server-identity">
+                  <span
+                    class="status-dot"
+                    [class.online]="server.status === 'ONLINE'"
+                    [class.standby]="server.status !== 'ONLINE'"
+                  ></span>
+                  <div>
+                    <h3 class="server-name">{{ server.name }}</h3>
+                    <span class="server-id">{{ server.id }}</span>
+                  </div>
+                </div>
+                <span class="status-tag" [class.online]="server.status === 'ONLINE'">
+                  {{ server.status }}
+                </span>
+              </div>
+
+              <div class="server-metrics ai-tabular">
+                <span><strong>{{ server.toolCount }}</strong> tools</span>
+                <span><strong>{{ server.avgLatencyMs ?? 0 }}</strong> ms avg</span>
+                <span><strong>{{ server.callsServed ?? 0 }}</strong> calls</span>
+              </div>
+
+              <div class="tool-chips">
+                @for (t of server.tools; track t.name) {
+                  <button
+                    type="button"
+                    class="tool-chip"
+                    (click)="selectTool(t)"
+                    [title]="t.description"
+                  >
+                    <span class="chip-dot" [attr.data-truth]="t.truthfulness ?? 'CALC'"></span>
+                    {{ t.name }}
                   </button>
                 }
               </div>
+            </article>
+          }
+        </div>
+      </div>
+
+      <!-- RIGHT 35%: REAL-TIME FORENSIC STREAM -->
+      <aside class="bento-rail ai-content-card">
+        <div class="panel-header rail-head">
+          <div>
+            <h2 class="panel-title">Stream Forense en Tiempo Real</h2>
+            <p class="panel-desc">Últimas ejecuciones con digest SHA-256</p>
+          </div>
+          <button type="button" class="link-btn" (click)="setTab('audit')">Ver todo →</button>
+        </div>
+
+        @if (mcpService.recentAuditLogs().length === 0) {
+          <div class="empty-rail">
+            <p>Sin llamadas registradas todavía.</p>
+            <span>Ejecutá una tool desde el Playground o Copilot para ver su firma SHA-256 real.</span>
+          </div>
+        } @else {
+          <ul class="forensic-stream">
+            @for (log of mcpService.recentAuditLogs().slice(0, 12); track log.timestamp + log.toolName + log.inputHash) {
+              <li class="stream-item" [class.failed]="!log.success">
+                <div class="stream-row-top">
+                  <span class="stream-tool">{{ log.toolName }}</span>
+                  <span class="caller-pill">{{ log.caller ?? 'Host' }}</span>
+                </div>
+                <div class="stream-row-bot ai-tabular">
+                  <span class="hash-chip" [title]="'Input SHA-256: ' + log.inputHash">
+                    sha256:{{ formatHash(log.inputHash) }}
+                  </span>
+                  <span class="latency-chip">{{ log.latencyMs ?? 0 }} ms</span>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </aside>
+    </section>
+  }
+
+  <!-- TAB 2: SCHEMA-DRIVEN TOOL PLAYGROUND (ZOD AUTO-FORM) -->
+  @if (activeTab() === 'tools') {
+    <section class="playground-grid">
+      <aside class="playground-sidebar ai-content-card">
+        <div class="search-box">
+          <input
+            type="search"
+            class="mcp-input"
+            placeholder="Buscar entre {{ allTools().length }} tools..."
+            [ngModel]="toolSearchQuery()"
+            (ngModelChange)="toolSearchQuery.set($event)"
+            aria-label="Buscar herramienta MCP"
+          />
+          <div class="truth-filter-row">
+            @for (tf of ['ALL', 'LIVE', 'CALC', 'BRIDGE', 'FAIL_CLOSED']; track tf) {
+              <button
+                type="button"
+                class="filter-chip mini"
+                [class.active]="truthfulnessFilter() === tf"
+                (click)="truthfulnessFilter.set($any(tf))"
+              >
+                {{ tf === 'ALL' ? 'Todas' : tf === 'FAIL_CLOSED' ? 'GUARD' : tf }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="tools-list">
+          @for (t of filteredTools(); track t.name) {
+            <button
+              type="button"
+              class="tool-list-item"
+              [class.selected]="selectedTool()?.name === t.name"
+              (click)="selectTool(t)"
+            >
+              <div class="tool-item-top">
+                <span class="tool-item-name">{{ t.name }}</span>
+                <span class="truth-pill" [attr.data-truth]="t.truthfulness">
+                  {{ truthfulnessLabel(t.truthfulness) }}
+                </span>
+              </div>
+              <span class="tool-item-server">{{ t.serverName }}</span>
+            </button>
+          }
+        </div>
+      </aside>
+
+      <div class="playground-workbench ai-content-card">
+        @if (selectedTool(); as tool) {
+          <div class="workbench-head">
+            <div>
+              <div class="workbench-title-row">
+                <h2 class="workbench-tool-name">{{ tool.name }}</h2>
+                <span class="truth-pill" [attr.data-truth]="tool.truthfulness ?? 'CALC'">
+                  {{ truthfulnessLabel(tool.truthfulness) }}
+                </span>
+              </div>
+              <p class="panel-desc">{{ tool.description }}</p>
+            </div>
+            <div class="ai-capsule">
+              <button
+                type="button"
+                class="ai-pill-tab"
+                [class.active]="playgroundMode() === 'form'"
+                (click)="playgroundMode.set('form')"
+              >
+                Zod Auto-Form
+              </button>
+              <button
+                type="button"
+                class="ai-pill-tab"
+                [class.active]="playgroundMode() === 'json'"
+                (click)="playgroundMode.set('json')"
+              >
+                JSON Crudo
+              </button>
+            </div>
+          </div>
+
+          @if (playgroundMode() === 'form' && selectedToolSchemaFields().length > 0) {
+            <div class="zod-form-grid">
+              @for (field of selectedToolSchemaFields(); track field.key) {
+                <div class="zod-field">
+                  <label class="field-label" [for]="'zod-' + field.key">
+                    {{ field.key }}
+                    @if (field.required) {
+                      <span class="req-star">*</span>
+                    }
+                  </label>
+                  @if (field.type === 'enum') {
+                    <select
+                      [id]="'zod-' + field.key"
+                      class="mcp-input"
+                      [ngModel]="getFormFieldDisplayValue(field.key, field.type)"
+                      (ngModelChange)="updateFormField(field.key, $event, field.type)"
+                    >
+                      @for (opt of field.enumValues; track opt) {
+                        <option [value]="opt">{{ opt }}</option>
+                      }
+                    </select>
+                  } @else if (field.type === 'boolean') {
+                    <label class="checkbox-row">
+                      <input
+                        [id]="'zod-' + field.key"
+                        type="checkbox"
+                        [checked]="getFormFieldBooleanValue(field.key)"
+                        (change)="updateFormField(field.key, $any($event.target).checked, 'boolean')"
+                      />
+                      <span>{{ getFormFieldBooleanValue(field.key) ? 'Activado (true)' : 'Desactivado (false)' }}</span>
+                    </label>
+                  } @else if (field.type === 'number') {
+                    <input
+                      [id]="'zod-' + field.key"
+                      type="number"
+                      step="any"
+                      class="mcp-input ai-tabular"
+                      [ngModel]="getFormFieldDisplayValue(field.key, field.type)"
+                      (ngModelChange)="updateFormField(field.key, $event, 'number')"
+                    />
+                  } @else {
+                    <input
+                      [id]="'zod-' + field.key"
+                      type="text"
+                      class="mcp-input"
+                      [ngModel]="getFormFieldDisplayValue(field.key, field.type)"
+                      (ngModelChange)="updateFormField(field.key, $event, field.type)"
+                    />
+                  }
+                  @if (field.description) {
+                    <span class="field-hint">{{ field.description }}</span>
+                  }
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="json-editor-wrap">
+              <label class="field-label" for="mcp-raw-json">Payload JSON</label>
+              <textarea
+                id="mcp-raw-json"
+                class="mcp-textarea"
+                rows="9"
+                [ngModel]="toolArgsJson()"
+                (ngModelChange)="onRawJsonChange($event)"
+              ></textarea>
+            </div>
+          }
+
+          <div class="workbench-actions">
+            <button
+              type="button"
+              class="cta-primary"
+              [disabled]="isExecuting()"
+              (click)="runToolTest()"
+            >
+              {{ isExecuting() ? 'Ejecutando por protocolo MCP…' : '⚡ Ejecutar por MCP' }}
+            </button>
+          </div>
+
+          @if (testExecutionResult(); as res) {
+            <div class="result-panel" [class.ok]="res.success" [class.err]="!res.success">
+              <div class="result-meta ai-tabular">
+                <span class="status-tag" [class.online]="res.success">
+                  {{ res.success ? 'OK' : 'ERROR' }}
+                </span>
+                <span class="latency-chip">{{ res.executionTimeMs }} ms</span>
+                @if (res.inputHash) {
+                  <span class="hash-chip" [title]="res.inputHash">IN: {{ formatHash(res.inputHash) }}</span>
+                }
+                @if (res.outputHash) {
+                  <span class="hash-chip" [title]="res.outputHash">OUT: {{ formatHash(res.outputHash) }}</span>
+                }
+              </div>
+              <pre class="json-output">{{ res.success ? formatJson(res.result) : res.error }}</pre>
+            </div>
+          }
+        } @else {
+          <div class="empty-rail">
+            <p>Seleccioná una herramienta del catálogo izquierdo para probarla en vivo.</p>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- TAB 3: EXTERNAL HIGH-VALUE MCP CONNECTORS (P0 / P1 / P2) -->
+  @if (activeTab() === 'connectors') {
+    <section class="connectors-section ai-content-card">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Catálogo de Conectores MCP de Alto Valor (P0 · P1 · P2)</h2>
+          <p class="panel-desc">
+            Puentes reales conectados al Host MCP: SQLite WAL, Telegram/WhatsApp, TronGrid USDT TRC-20, Portales Bancarios VE, Google Workspace RS256 y Supabase CRM.
+          </p>
+        </div>
+      </div>
+
+      <div class="connectors-grid">
+        @for (conn of mcpService.connectors(); track conn.id) {
+          <article class="connector-card" [class.disabled]="!conn.enabled">
+            <div class="connector-head">
+              <div class="connector-title-wrap">
+                <span class="priority-pill" [attr.data-priority]="conn.priority">{{ conn.priority }}</span>
+                <div>
+                  <h3 class="server-name">{{ conn.name }}</h3>
+                  <span class="server-id">{{ conn.transport }} · {{ conn.category }}</span>
+                </div>
+              </div>
+              <label class="switch-toggle" [title]="conn.enabled ? 'Desactivar conector' : 'Activar conector'">
+                <input
+                  type="checkbox"
+                  [checked]="conn.enabled"
+                  (change)="onToggleConnector(conn.id, $any($event.target).checked)"
+                />
+                <span class="switch-slider"></span>
+              </label>
             </div>
 
-            <!-- Resources preview -->
-            @if (srv.resources.length > 0) {
-              <div class="card-resources">
-                <span class="section-title">Recursos en tiempo real:</span>
-                <ul class="resource-list">
-                  @for (res of srv.resources; track res.uri) {
-                    <li>
-                      <span class="res-uri">{{ res.uri }}</span>
-                      <span class="res-desc">{{ res.name }}</span>
-                    </li>
-                  }
-                </ul>
+            <p class="connector-desc">{{ conn.description }}</p>
+
+            <div class="connector-status-row">
+              <span class="connector-status-pill" [attr.data-status]="conn.status">
+                {{ conn.status }}
+              </span>
+              @if (getConnectorLatency(conn.id, conn.latencyMs); as lat) {
+                <span class="latency-chip ai-tabular">{{ lat }} ms</span>
+              }
+              <button
+                type="button"
+                class="dock-btn mini"
+                [disabled]="probingConnectorId() === conn.id"
+                (click)="onProbeConnector(conn.id)"
+              >
+                {{ probingConnectorId() === conn.id ? 'Sondeando…' : 'Probar Conexión' }}
+              </button>
+            </div>
+
+            <p class="connector-detail">
+              {{ getConnectorDetail(conn.id, conn.detailMessage) }}
+            </p>
+
+            @if (conn.requiredEnvOrVaultKeys && conn.requiredEnvOrVaultKeys.length > 0) {
+              <div class="env-keys">
+                @for (k of conn.requiredEnvOrVaultKeys; track k) {
+                  <span class="env-chip">{{ k }}</span>
+                }
               </div>
             }
+
+            <div class="tool-chips">
+              @for (toolName of conn.tools; track toolName) {
+                <button
+                  type="button"
+                  class="tool-chip"
+                  (click)="selectTool({ name: toolName, description: conn.description })"
+                >
+                  {{ toolName }}
+                </button>
+              }
+            </div>
           </article>
         }
       </div>
     </section>
   }
 
-  <!-- TAB 2: Catálogo de Herramientas & Playground -->
-  @if (activeTab() === 'tools') {
-    <section class="tab-section playground-layout">
-      <!-- Left sidebar: Tools list -->
-      <aside class="tools-sidebar">
-        <h3 class="pane-title">Herramientas Registradas ({{ allTools().length }})</h3>
-        <div class="tools-scroll">
-          @for (tool of allTools(); track tool.name) {
-            <button
-              type="button"
-              class="tool-item"
-              [class.active]="selectedTool()?.name === tool.name"
-              (click)="selectTool(tool)"
-            >
-              <div class="tool-item-header">
-                <code class="tool-code">{{ tool.name }}</code>
-                <span class="server-badge">{{ tool.serverId }}</span>
-              </div>
-              <p class="tool-summary">{{ tool.description }}</p>
-            </button>
-          }
-        </div>
-      </aside>
+  <!-- TAB 4: RESOURCES & PROMPTS EXPLORER -->
+  @if (activeTab() === 'resources') {
+    <section class="resources-grid">
+      <div class="ai-content-card panel-pad">
+        <h2 class="panel-title">Recursos MCP en Vivo (Resources)</h2>
+        <p class="panel-desc">Lectura directa vía protocolo MCP sobre SQLite WAL y feeds de mercado.</p>
 
-      <!-- Right panel: Interactive test runner -->
-      <div class="tool-inspector">
-        @if (selectedTool(); as tool) {
-          <div class="inspector-card">
-            <div class="inspector-header">
-              <div>
-                <span class="badge-interactive">Playground Interactivo</span>
-                <h3><code>{{ tool.name }}</code></h3>
-                <p class="tool-desc">{{ tool.description }}</p>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label for="tool-args" class="input-label">Argumentos de Entrada (JSON estricto según esquema Zod):</label>
-              <textarea
-                id="tool-args"
-                class="args-textarea font-mono"
-                [ngModel]="toolArgsJson()"
-                (ngModelChange)="toolArgsJson.set($event)"
-                rows="6"
-              ></textarea>
-            </div>
-
-            <div class="action-bar">
-              <button
-                type="button"
-                class="btn-execute"
-                (click)="runToolTest()"
-                [disabled]="isExecuting()"
-              >
-                @if (isExecuting()) {
-                  <span class="spinner"></span> Ejecutando...
-                } @else {
-                  <span>⚡ Probar Herramienta (Sandbox)</span>
-                }
-              </button>
-            </div>
-
-            @if (testExecutionResult(); as res) {
-              <div class="result-box" [class.success]="res.success" [class.error]="!res.success">
-                <div class="result-header">
-                  <span class="status-pill">{{ res.success ? 'EJECUCIÓN EXITOSA' : 'ERROR DE EJECUCIÓN' }}</span>
-                  @if (res.executionTimeMs) {
-                    <span class="exec-time">⏱️ {{ res.executionTimeMs }} ms</span>
-                  }
+        @if (mcpService.resources().length === 0) {
+          <div class="empty-rail">
+            <p>Sin recursos cargados (requiere Host Electron activo).</p>
+          </div>
+        } @else {
+          <div class="resource-list">
+            @for (r of mcpService.resources(); track r.uri) {
+              <div class="resource-row">
+                <div>
+                  <div class="resource-uri">{{ r.uri }}</div>
+                  <div class="panel-desc">{{ r.description ?? r.name }}</div>
                 </div>
-                <pre class="result-json font-mono">{{ res | json }}</pre>
+                <button type="button" class="dock-btn mini" (click)="onReadResource(r.uri)">
+                  Leer
+                </button>
               </div>
             }
           </div>
+        }
+
+        @if (selectedResourceUri()) {
+          <div class="result-panel ok">
+            <div class="result-meta">
+              <span class="stream-tool">{{ selectedResourceUri() }}</span>
+              @if (readingResource()) {
+                <span>Leyendo…</span>
+              }
+            </div>
+            <pre class="json-output">{{ formatJson(resourceContent()) }}</pre>
+          </div>
+        }
+      </div>
+
+      <div class="ai-content-card panel-pad">
+        <h2 class="panel-title">Prompts Institucionales MCP</h2>
+        <p class="panel-desc">Plantillas auditadas listas para inyectar en el Estratega IA o IDEs.</p>
+
+        @if (mcpService.prompts().length === 0) {
+          <div class="empty-rail">
+            <p>Sin prompts cargados (requiere Host Electron activo).</p>
+          </div>
         } @else {
-          <div class="empty-state">
-            <p>Selecciona una herramienta del panel izquierdo para inspeccionar su esquema y ejecutar pruebas en vivo.</p>
+          <div class="prompt-list">
+            @for (p of mcpService.prompts(); track p.name) {
+              <article class="prompt-card">
+                <div class="prompt-head">
+                  <strong class="stream-tool">{{ p.name }}</strong>
+                  @if (p.content) {
+                    <button type="button" class="dock-btn mini" (click)="usePromptInCopilot(p.content)">
+                      Usar en IA
+                    </button>
+                  }
+                </div>
+                <p class="panel-desc">{{ p.description }}</p>
+              </article>
+            }
           </div>
         }
       </div>
     </section>
   }
 
-  <!-- TAB: Copiloto Financiero Institucional (18 Skills Cuantitativas) -->
-  @if (activeTab() === 'intelligence') {
-    <section class="tab-section intelligence-section">
-      <div class="intel-hero-card" style="background: linear-gradient(135deg, rgba(24,24,27,0.95), rgba(39,39,42,0.85)); border: 1px solid rgba(245,158,11,0.3); border-radius: 12px; padding: 24px; margin-bottom: 24px;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px;">
-          <div>
-            <span style="display: inline-block; font-size: 0.75rem; font-weight: 700; color: #f59e0b; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px;">Desk Cuantitativo & Motor de Estrategias</span>
-            <h3 style="margin: 0; font-size: 1.4rem; color: #fff;">Copiloto de Inteligencia Financiera Global</h3>
-            <p style="margin: 6px 0 0; color: #a1a1aa; font-size: 0.9rem;">
-              Razonamiento estratégico en tiempo real respaldado por 18 skills cuantitativas: Avellaneda-Stoikov, VPIN, Slicing TWAP/VWAP, Arbitraje Espacial, Cobertura Gamma y Criterio de Kelly.
-            </p>
-          </div>
-          <span style="background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.4); color: #f59e0b; padding: 6px 12px; border-radius: 6px; font-weight: 600; font-size: 0.8rem; font-family: monospace;">
-            18 SKILLS ACTIVAS
-          </span>
-        </div>
-
-        <div style="margin-bottom: 16px;">
-          <label for="copilot-input" style="display: block; font-size: 0.82rem; font-weight: 600; color: #d4d4d8; margin-bottom: 6px;">
-            Consulta Estratégica al Chief Strategy Officer (CSO):
-          </label>
-          <div style="display: flex; gap: 10px;">
-            <input
-              id="copilot-input"
-              type="text"
-              class="font-mono"
-              style="flex: 1; background: rgba(0,0,0,0.5); border: 1px solid #3f3f46; color: #f4f4f5; padding: 10px 14px; border-radius: 8px; font-size: 0.88rem;"
-              [ngModel]="copilotPrompt()"
-              (ngModelChange)="copilotPrompt.set($event)"
-            />
-            <button
-              type="button"
-              (click)="runCopilotStrategy()"
-              [disabled]="copilotExecuting()"
-              style="background: #f59e0b; color: #000; font-weight: 700; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px;"
-            >
-              {{ copilotExecuting() ? 'Procesando Memos...' : '⚡ Formular Estrategia' }}
-            </button>
-          </div>
-        </div>
-
-        @if (copilotMemoResult(); as memo) {
-          <div style="background: rgba(0,0,0,0.6); border: 1px solid rgba(245,158,11,0.25); border-radius: 10px; padding: 20px; margin-top: 20px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 12px; margin-bottom: 16px;">
-              <div>
-                <span style="color: #a1a1aa; font-size: 0.75rem;">Régimen de Mercado Detectado</span>
-                <div style="color: #38bdf8; font-weight: 700; font-size: 1.05rem;">{{ memo.marketRegime }}</div>
-              </div>
-              <span style="color: #71717a; font-size: 0.8rem; font-family: monospace;">{{ memo.timestamp }}</span>
-            </div>
-
-            <div style="margin-bottom: 18px;">
-              <h4 style="color: #f59e0b; margin: 0 0 8px; font-size: 0.95rem;">📋 Vector Táctico de Ejecución</h4>
-              <ul style="margin: 0; padding-left: 20px; color: #e4e4e7; font-size: 0.88rem; line-height: 1.6;">
-                @for (step of memo.actionPlan; track step) {
-                  <li>{{ step }}</li>
-                }
-              </ul>
-            </div>
-
-            <div style="margin-bottom: 18px;">
-              <h4 style="color: #a1a1aa; margin: 0 0 8px; font-size: 0.85rem; text-transform: uppercase;">📊 Matriz de Métricas Cuantitativas</h4>
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
-                @for (entry of memo.riskMetrics | keyvalue; track entry.key) {
-                  <div style="background: rgba(255,255,255,0.04); padding: 10px; border-radius: 6px;">
-                    <span style="display: block; color: #71717a; font-size: 0.72rem;">{{ entry.key }}</span>
-                    <strong style="color: #fff; font-size: 0.88rem; font-family: monospace;">{{ entry.value }}</strong>
-                  </div>
-                }
-              </div>
-            </div>
-
-            <div style="padding: 12px; background: rgba(56, 189, 248, 0.08); border-left: 3px solid #38bdf8; border-radius: 4px; color: #38bdf8; font-weight: 600; font-size: 0.88rem;">
-              🎯 {{ memo.directive }}
-            </div>
-          </div>
-        }
-      </div>
-    </section>
-  }
-
-  <!-- TAB 3: Configuración 1-Click para Clientes IA -->
-  @if (activeTab() === 'config') {
-    <section class="tab-section config-section">
-      <div class="config-grid">
-        <!-- Antigravity Config -->
-        <article class="config-card">
-          <div class="config-header">
-            <h3>Google Antigravity IDE</h3>
-            <span class="path-hint"><code>~/.gemini/config/mcp_config.json</code></span>
-          </div>
-          <p>Configuración nativa registrada en el hub de servidores MCP del IDE.</p>
-          <pre class="code-block font-mono">{{ mcp.generateConfigSnippet('antigravity') }}</pre>
-          <button type="button" class="btn-copy" (click)="copyConfig('antigravity')">
-            Copiar Configuración Antigravity
-          </button>
-        </article>
-
-        <!-- Claude Desktop Config -->
-        <article class="config-card">
-          <div class="config-header">
-            <h3>Claude Desktop</h3>
-            <span class="path-hint"><code>claude_desktop_config.json</code></span>
-          </div>
-          <p>Permite a Claude interactuar con tu libro de órdenes, ledger y reglas de riesgo.</p>
-          <pre class="code-block font-mono">{{ mcp.generateConfigSnippet('claude') }}</pre>
-          <button type="button" class="btn-copy" (click)="copyConfig('claude')">
-            Copiar Configuración Claude Desktop
-          </button>
-        </article>
-
-        <!-- CLI Terminal Stdio -->
-        <article class="config-card">
-          <div class="config-header">
-            <h3>Ejecución Directa por Terminal</h3>
-            <span class="path-hint"><code>CLI / Stdio Standalone</code></span>
-          </div>
-          <p>Comando para invocar el servidor hermético directamente desde la consola o n8n.</p>
-          <pre class="code-block font-mono">{{ mcp.generateConfigSnippet('cli') }}</pre>
-          <button type="button" class="btn-copy" (click)="copyConfig('cli')">
-            Copiar Comando CLI
-          </button>
-        </article>
-      </div>
-    </section>
-  }
-
-  <!-- TAB 4: Auditoría Criptográfica SHA-256 -->
+  <!-- TAB 5: FULL FORENSIC SHA-256 AUDIT TRAIL -->
   @if (activeTab() === 'audit') {
-    <section class="tab-section audit-section">
-      <div class="audit-summary-bar">
-        <div class="stat-pill">
-          <span class="stat-num">{{ mcp.totalCallsServed() }}</span>
-          <span class="stat-lbl">Llamadas Totales</span>
+    <section class="ai-content-card panel-pad">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Registro Forense SHA-256 (SQLite WAL)</h2>
+          <p class="panel-desc">Cada invocación MCP persiste hash SHA-256 real de entrada/salida, actor y latencia.</p>
         </div>
-        <div class="stat-pill">
-          <span class="stat-num">SHA-256</span>
-          <span class="stat-lbl">Trazabilidad Criptográfica</span>
-        </div>
-        <div class="stat-pill">
-          <span class="stat-num">0</span>
-          <span class="stat-lbl">Claves Expuestas (Zero-Leak)</span>
-        </div>
+        <input
+          type="search"
+          class="mcp-input audit-search"
+          placeholder="Filtrar por tool, actor o hash..."
+          [ngModel]="auditSearchQuery()"
+          (ngModelChange)="auditSearchQuery.set($event)"
+        />
       </div>
 
       <div class="audit-table-wrap">
-        <table class="audit-table">
+        <table class="audit-table ai-tabular">
           <thead>
             <tr>
               <th>Timestamp</th>
               <th>Herramienta</th>
-              <th>Hash Entrada (SHA-256)</th>
-              <th>Hash Salida (SHA-256)</th>
+              <th>Actor</th>
+              <th>Latencia</th>
+              <th>Input SHA-256</th>
+              <th>Output SHA-256</th>
               <th>Estado</th>
             </tr>
           </thead>
           <tbody>
-            @for (log of mcp.recentAuditLogs(); track log.timestamp) {
+            @for (log of filteredAuditLogs(); track log.timestamp + log.toolName + log.inputHash) {
               <tr>
-                <td class="font-mono text-muted">{{ log.timestamp | date:'HH:mm:ss dd/MM' }}</td>
-                <td><code class="tool-badge">{{ log.toolName }}</code></td>
-                <td><code class="hash-badge">{{ log.inputHash }}</code></td>
-                <td><code class="hash-badge">{{ log.outputHash }}</code></td>
+                <td>{{ log.timestamp | date: 'HH:mm:ss dd/MM' }}</td>
+                <td class="mono-strong">{{ log.toolName }}</td>
+                <td><span class="caller-pill">{{ log.caller ?? 'Host' }}</span></td>
+                <td>{{ log.latencyMs ?? 0 }} ms</td>
+                <td class="mono-hash" [title]="log.inputHash">{{ formatHash(log.inputHash) }}</td>
+                <td class="mono-hash" [title]="log.outputHash">{{ formatHash(log.outputHash) }}</td>
                 <td>
-                  <span class="badge-result" [class.success]="log.success" [class.error]="!log.success">
-                    {{ log.success ? 'EXITOSA' : 'FALLIDA' }}
+                  <span class="status-tag" [class.online]="log.success">
+                    {{ log.success ? 'OK' : 'ERROR' }}
                   </span>
                 </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="empty-cell">Sin registros de auditoría todavía.</td>
               </tr>
             }
           </tbody>
         </table>
+      </div>
+    </section>
+  }
+
+  <!-- TAB 6: AI COPILOT STRATEGIST (LIQUID GLASS, ZERO HARDCODED ZINC) -->
+  @if (activeTab() === 'intelligence') {
+    <section class="ai-content-card panel-pad">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Estratega IA conectado al Host MCP</h2>
+          <p class="panel-desc">Ejecuta consultas tácticas sobre las herramientas MCP reales vía Gemini ReAct.</p>
+        </div>
+      </div>
+
+      <div class="copilot-box">
+        <textarea
+          class="mcp-textarea"
+          rows="3"
+          [ngModel]="copilotPrompt()"
+          (ngModelChange)="copilotPrompt.set($event)"
+          placeholder="Ej: Audita el orderbook USDT/VES y verifica riesgos antes de publicar anuncio..."
+        ></textarea>
+        <div class="workbench-actions">
+          <button
+            type="button"
+            class="cta-primary"
+            [disabled]="copilotExecuting()"
+            (click)="runCopilotStrategy()"
+          >
+            {{ copilotExecuting() ? 'Orquestando herramientas MCP…' : '🧠 Ejecutar Estratega IA' }}
+          </button>
+        </div>
+      </div>
+
+      @if (copilotMemoResult(); as memo) {
+        <div class="memo-card">
+          <div class="memo-meta">
+            <span class="truth-pill truth-live">{{ memo.marketRegime }}</span>
+            <strong>{{ memo.recommendedAction }}</strong>
+          </div>
+          <p class="memo-summary">{{ memo.executiveSummary }}</p>
+          @if (memo.toolsExecuted.length > 0) {
+            <div class="tool-chips">
+              @for (tr of memo.toolsExecuted; track tr.toolName + tr.executionTimeMs) {
+                <span class="env-chip">{{ tr.toolName }} · {{ tr.executionTimeMs }} ms ({{ tr.status }})</span>
+              }
+            </div>
+          }
+        </div>
+      }
+    </section>
+  }
+
+  <!-- TAB 7: DYNAMIC IDE CONFIG GENERATOR -->
+  @if (activeTab() === 'config') {
+    <section class="ai-content-card panel-pad">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Configuración 1-Click para IDEs y Agentes Externos</h2>
+          <p class="panel-desc">Ruta resuelta dinámicamente desde tu instalación local (sin rutas hardcodeadas).</p>
+        </div>
+        <div class="ai-capsule">
+          <button
+            type="button"
+            class="ai-pill-tab"
+            [class.active]="selectedConfigClient() === 'antigravity'"
+            (click)="selectedConfigClient.set('antigravity')"
+          >
+            Antigravity / Cursor
+          </button>
+          <button
+            type="button"
+            class="ai-pill-tab"
+            [class.active]="selectedConfigClient() === 'claude'"
+            (click)="selectedConfigClient.set('claude')"
+          >
+            Claude Desktop
+          </button>
+          <button
+            type="button"
+            class="ai-pill-tab"
+            [class.active]="selectedConfigClient() === 'sse'"
+            (click)="selectedConfigClient.set('sse')"
+          >
+            SSE Local
+          </button>
+          <button
+            type="button"
+            class="ai-pill-tab"
+            [class.active]="selectedConfigClient() === 'cli'"
+            (click)="selectedConfigClient.set('cli')"
+          >
+            CLI stdio
+          </button>
+        </div>
+      </div>
+
+      <div class="config-preview">
+        <pre class="json-output">{{ activeConfigSnippet() }}</pre>
+        <div class="workbench-actions">
+          <button
+            type="button"
+            class="cta-primary"
+            (click)="copyConfig(selectedConfigClient())"
+          >
+            {{ copySuccess() === selectedConfigClient() ? '✓ Copiado al portapapeles' : 'Copiar Configuración' }}
+          </button>
+        </div>
       </div>
     </section>
   }
