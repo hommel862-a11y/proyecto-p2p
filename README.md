@@ -6,7 +6,7 @@
 
 **P2P Decisor (v1.5.1)** es una plataforma de apoyo a la decisión, ejecución asistida y control financiero diseñada para operaciones de **arbitraje P2P (USDT/VES/EUR)**, **mesa cambiaria multibanco BCV** y **tesorería Pyme** en el contexto venezolano.
 
-Combina una interfaz **Spatial Liquid Glass** (4 temas) multiplataforma (**Angular 22 Web**, **Electron 44 Desktop** y **Capacitor 8 Android**) con motores deterministas (`@p2p/core`), un **Copiloto Estratega con IA** (Gemini ReAct + escudo HITL), un **Enjambre de Agentes Autónomos (`Agent Studio`)**, **65 herramientas MCP** (con Centro de Control MCP en vivo, Zod Auto-Form, auditoría SHA-256 SQLite y conectores TronGrid/SQLite/Omnicanal) y conectividad omnicanal (**Binance P2P & SAPI**, **CotizaVe / BCV**, **Telegram Sentinel 2.0** y **WhatsApp Inbound Gateway**).
+Combina una interfaz **Spatial Liquid Glass** (4 temas) multiplataforma (**Angular 22 Web**, **Electron 44 Desktop** y **Capacitor 8 Android**) con motores deterministas (`@p2p/core`), un **Copiloto Estratega con IA** (Gemini ReAct + escudo HITL), un **Enjambre de Agentes Autónomos (`Agent Studio`)**, **71 herramientas MCP** (Bus MCP Federado `stdio`/`SSE`, Bóveda DPAPI, Binance Merchant SAPI, OFAC SDN SQLite, EVM Multi-Chain + TronGrid, Conciliador Bancario IMAP Read-Only, BCV Fail-Over, Evidence Vault SHA-256 y Supabase CRM) y conectividad omnicanal (**Binance P2P & SAPI**, **CotizaVe / BCV**, **Telegram Sentinel 2.0** y **WhatsApp Inbound Gateway**).
 
 ---
 
@@ -42,7 +42,7 @@ Combina una interfaz **Spatial Liquid Glass** (4 temas) multiplataforma (**Angul
 | ------ | ---- | ----------------- |
 | **Copiloto Estratega IA** | `/copilot` | Chat con streaming en vivo, adjuntos multimodales (`Ctrl+V`), comando `/evaluar` por consenso y escudo HITL |
 | **Agent Studio** | `/agents` | Plataforma de 3 vistas: Fleet Dashboard, Live Sandbox y Forensic Ledger (`agent_runs`) con `AgentDaemonScheduler` |
-| **Centro MCP** | `/mcp` | Centro de Control Spatial Liquid Glass: protocolo MCP real, Zod Auto-Form, conectores P0/P1/P2 (SQLite, Omnicanal, TronGrid USDT, Portales VE), recursos/prompts y auditoría SHA-256 (65 tools) |
+| **Centro MCP** | `/mcp` | Centro de Control Spatial Liquid Glass: protocolo MCP real, Federación `stdio`/`SSE`, Bóveda DPAPI, Zod Auto-Form, OFAC SDN local, Conciliador IMAP VE, Evidence Vault, Binance SAPI, EVM/TronGrid y auditoría SHA-256 (71 tools) |
 
 ### Riesgo, Cumplimiento, Contabilidad y Omnicanalidad
 

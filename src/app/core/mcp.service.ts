@@ -8,6 +8,12 @@ import type {
   McpExternalConnectorDto,
   McpConnectorProbeResult,
   McpToolTruthfulness,
+  McpVaultKeyName,
+  McpVaultEntryStatusDto,
+  McpFederatedServerDto,
+  OfacSyncStatusDto,
+  ImapSyncResultDto,
+  EvidenceVaultFileDto,
 } from '../../../electron/shared/types';
 import { FALLBACK_MCP_SERVERS } from './mcp/mcp-catalog';
 import { simulateMcpTool } from './mcp/mcp-fallbacks';
@@ -124,6 +130,13 @@ export class McpService {
   private readonly _resources = signal<McpResourceDto[]>([]);
   private readonly _prompts = signal<McpPromptDto[]>([]);
   private readonly _connectors = signal<McpExternalConnectorDto[]>(WEB_FALLBACK_CONNECTORS);
+  private readonly _vaultEntries = signal<McpVaultEntryStatusDto[]>([]);
+  private readonly _vaultEncryptionAvailable = signal<boolean>(false);
+  private readonly _federatedServers = signal<McpFederatedServerDto[]>([]);
+  private readonly _ofacStatus = signal<OfacSyncStatusDto | null>(null);
+  private readonly _imapStatus = signal<ImapSyncResultDto | null>(null);
+  private readonly _evidenceFiles = signal<EvidenceVaultFileDto[]>([]);
+  private readonly _evidenceVaultDir = signal<string>('');
 
   readonly status = computed(() => this._status());
   readonly servers = computed(() => this._status().servers);
@@ -164,6 +177,13 @@ export class McpService {
   );
   readonly isLoading = computed(() => this._loading());
   readonly lastError = computed(() => this._lastError());
+  readonly vaultEntries = computed(() => this._vaultEntries());
+  readonly vaultEncryptionAvailable = computed(() => this._vaultEncryptionAvailable());
+  readonly federatedServers = computed(() => this._federatedServers());
+  readonly ofacStatus = computed(() => this._ofacStatus());
+  readonly imapStatus = computed(() => this._imapStatus());
+  readonly evidenceFiles = computed(() => this._evidenceFiles());
+  readonly evidenceVaultDir = computed(() => this._evidenceVaultDir());
 
   readonly onlineCount = computed(() => this.servers().filter((s) => s.status === 'ONLINE').length);
 
@@ -301,6 +321,110 @@ export class McpService {
       message: 'Sondeo en vivo disponible solo en Electron Desktop.',
       checkedAt: new Date().toISOString(),
     };
+  }
+
+  async loadVault(): Promise<void> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.vault) {
+      const res = await window.electron.mcp.vault('list');
+      this._vaultEncryptionAvailable.set(res.encryptionAvailable);
+      this._vaultEntries.set(res.entries);
+    }
+  }
+
+  async setVaultSecret(key: McpVaultKeyName, value: string): Promise<{ ok: boolean; error?: string }> {
+    if (typeof window === 'undefined' || !window.electron?.mcp?.vault) {
+      return { ok: false, error: 'Bóveda DPAPI disponible solo en Electron Desktop.' };
+    }
+    const res = await window.electron.mcp.vault('set', key, value);
+    this._vaultEncryptionAvailable.set(res.encryptionAvailable);
+    this._vaultEntries.set(res.entries);
+    await this.loadConnectors();
+    return { ok: res.ok, error: res.error };
+  }
+
+  async deleteVaultSecret(key: McpVaultKeyName): Promise<{ ok: boolean; error?: string }> {
+    if (typeof window === 'undefined' || !window.electron?.mcp?.vault) {
+      return { ok: false, error: 'Bóveda DPAPI disponible solo en Electron Desktop.' };
+    }
+    const res = await window.electron.mcp.vault('delete', key);
+    this._vaultEncryptionAvailable.set(res.encryptionAvailable);
+    this._vaultEntries.set(res.entries);
+    await this.loadConnectors();
+    return { ok: res.ok, error: res.error };
+  }
+
+  async loadFederation(): Promise<void> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.federation) {
+      const res = await window.electron.mcp.federation('list');
+      this._federatedServers.set(res.servers);
+    }
+  }
+
+  async addFederatedServer(server: {
+    id: string;
+    name: string;
+    transport: 'stdio' | 'sse';
+    command?: string;
+    args?: string[];
+    url?: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    if (typeof window === 'undefined' || !window.electron?.mcp?.federation) {
+      return { ok: false, error: 'Federación MCP externa disponible solo en Electron Desktop.' };
+    }
+    const res = await window.electron.mcp.federation('add', { server });
+    this._federatedServers.set(res.servers);
+    return { ok: res.ok, error: res.error };
+  }
+
+  async federatedAction(
+    action: 'remove' | 'connect' | 'disconnect',
+    id: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (typeof window === 'undefined' || !window.electron?.mcp?.federation) {
+      return { ok: false, error: 'Federación MCP disponible solo en Electron Desktop.' };
+    }
+    const res = await window.electron.mcp.federation(action, { id });
+    this._federatedServers.set(res.servers);
+    if (action === 'connect' || action === 'disconnect') {
+      if (window.electron.mcp.listTools) {
+        this._toolsCatalog.set(await window.electron.mcp.listTools());
+      }
+    }
+    return { ok: res.ok, error: res.error };
+  }
+
+  async loadOfacStatus(): Promise<void> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.ofac) {
+      this._ofacStatus.set(await window.electron.mcp.ofac('status'));
+    }
+  }
+
+  async syncOfac(): Promise<OfacSyncStatusDto | null> {
+    if (typeof window === 'undefined' || !window.electron?.mcp?.ofac) return null;
+    const res = await window.electron.mcp.ofac('sync');
+    this._ofacStatus.set(res);
+    return res;
+  }
+
+  async loadImapStatus(): Promise<void> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.imap) {
+      this._imapStatus.set(await window.electron.mcp.imap('status'));
+    }
+  }
+
+  async syncImap(lookbackDays = 2): Promise<ImapSyncResultDto | null> {
+    if (typeof window === 'undefined' || !window.electron?.mcp?.imap) return null;
+    const res = await window.electron.mcp.imap('sync', lookbackDays);
+    this._imapStatus.set(res);
+    return res;
+  }
+
+  async loadEvidenceVault(): Promise<void> {
+    if (typeof window !== 'undefined' && window.electron?.mcp?.evidence) {
+      const res = await window.electron.mcp.evidence('list');
+      this._evidenceVaultDir.set(res.vaultDir);
+      this._evidenceFiles.set(res.files);
+    }
   }
 
   async testTool(

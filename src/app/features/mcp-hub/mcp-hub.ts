@@ -7,6 +7,7 @@ import type {
   McpToolTruthfulness,
   McpToolDescriptorDto,
   McpConnectorProbeResult,
+  McpVaultKeyName,
 } from '../../../../electron/shared/types';
 
 export type McpHubTab =
@@ -89,6 +90,29 @@ const PAYLOAD_SAMPLES: Record<string, unknown> = {
     txHash: '0000000000000000000000000000000000000000000000000000000000000000',
     expectedAmountUsdt: 100,
   },
+  verify_evm_stablecoin_tx: {
+    chain: 'bsc',
+    token: 'USDT',
+    txHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+    expectedAmount: 100,
+  },
+  list_binance_merchant_ads: { page: 1, rows: 10 },
+  execute_binance_merchant_sapi: {
+    action: 'UPDATE_AD',
+    advNo: '1234567890',
+    price: 114.5,
+    expectedPreviousPrice: 114.0,
+    maxDeviationPct: 3.0,
+    humanConfirm: false,
+  },
+  fetch_bcv_official_failover: {},
+  list_evidence_vault: {},
+  export_evidence_dossier: {
+    filename: 'dossier_sample.json',
+    kind: 'dossier',
+    payload: { orderId: 'ORD-SAMPLE', notes: 'Evidencia de prueba' },
+  },
+  supabase_crm_query: { table: 'leads', limit: 10 },
   inspect_tron_wallet_live: { address: 'TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL' },
   probe_ve_bank_portal_live: { bankCode: 'BANESCO' },
   screen_wallet_address: {
@@ -156,9 +180,22 @@ export class McpHub {
   readonly isExecuting = signal<boolean>(false);
   readonly copySuccess = signal<string | null>(null);
 
-  // Connectors state
+  // Connectors, Vault, OFAC, IMAP & Federation state
   readonly probingConnectorId = signal<string | null>(null);
   readonly lastProbeResults = signal<Record<string, McpConnectorProbeResult>>({});
+  readonly vaultSelectedKey = signal<McpVaultKeyName>('COTIZAVE_API_KEY');
+  readonly vaultSecretDraft = signal<string>('');
+  readonly vaultMessage = signal<string | null>(null);
+  readonly syncingOfac = signal<boolean>(false);
+  readonly syncingImap = signal<boolean>(false);
+  readonly fedId = signal<string>('');
+  readonly fedName = signal<string>('');
+  readonly fedTransport = signal<'stdio' | 'sse'>('stdio');
+  readonly fedCommand = signal<string>('npx');
+  readonly fedArgsText = signal<string>('-y @playwright/mcp');
+  readonly fedUrl = signal<string>('http://127.0.0.1:51859/sse');
+  readonly fedMessage = signal<string | null>(null);
+  readonly fedBusyId = signal<string | null>(null);
 
   // Resources & Prompts state
   readonly selectedResourceUri = signal<string | null>(null);
@@ -320,6 +357,11 @@ export class McpHub {
       void this.mcpService.loadPrompts();
     } else if (tab === 'connectors') {
       void this.mcpService.loadConnectors();
+      void this.mcpService.loadVault();
+      void this.mcpService.loadFederation();
+      void this.mcpService.loadOfacStatus();
+      void this.mcpService.loadImapStatus();
+      void this.mcpService.loadEvidenceVault();
     } else if (tab === 'tools' && !this.selectedTool()) {
       const first = this.allTools()[0];
       if (first) this.selectTool(first);
@@ -461,6 +503,78 @@ export class McpHub {
       }
     } finally {
       this.probingConnectorId.set(null);
+    }
+  }
+
+  async onSaveVaultSecret(): Promise<void> {
+    const key = this.vaultSelectedKey();
+    const val = this.vaultSecretDraft().trim();
+    if (!val) {
+      this.vaultMessage.set('Ingresá un valor antes de guardar en la Bóveda DPAPI.');
+      return;
+    }
+    const res = await this.mcpService.setVaultSecret(key, val);
+    this.vaultSecretDraft.set('');
+    this.vaultMessage.set(
+      res.ok ? `Secreto ${key} cifrado y guardado vía DPAPI.` : (res.error ?? 'Error guardando secreto.'),
+    );
+  }
+
+  async onDeleteVaultSecret(key: McpVaultKeyName): Promise<void> {
+    const res = await this.mcpService.deleteVaultSecret(key);
+    this.vaultMessage.set(res.ok ? `Secreto ${key} eliminado de la Bóveda.` : (res.error ?? 'Error eliminando.'));
+  }
+
+  async onSyncOfac(): Promise<void> {
+    this.syncingOfac.set(true);
+    try {
+      await this.mcpService.syncOfac();
+    } finally {
+      this.syncingOfac.set(false);
+    }
+  }
+
+  async onSyncImap(): Promise<void> {
+    this.syncingImap.set(true);
+    try {
+      await this.mcpService.syncImap(2);
+    } finally {
+      this.syncingImap.set(false);
+    }
+  }
+
+  async onAddFederatedServer(): Promise<void> {
+    const transport = this.fedTransport();
+    const args = this.fedArgsText()
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const res = await this.mcpService.addFederatedServer({
+      id: this.fedId().trim(),
+      name: this.fedName().trim(),
+      transport,
+      command: transport === 'stdio' ? this.fedCommand().trim() : undefined,
+      args: transport === 'stdio' ? args : undefined,
+      url: transport === 'sse' ? this.fedUrl().trim() : undefined,
+    });
+    if (res.ok) {
+      this.fedId.set('');
+      this.fedName.set('');
+      this.fedMessage.set('Servidor MCP federado registrado. Hacé clic en "Conectar" para descubrir sus tools.');
+    } else {
+      this.fedMessage.set(res.error ?? 'No se pudo registrar el servidor.');
+    }
+  }
+
+  async onFederatedAction(action: 'connect' | 'disconnect' | 'remove', id: string): Promise<void> {
+    this.fedBusyId.set(id);
+    try {
+      const res = await this.mcpService.federatedAction(action, id);
+      if (!res.ok && res.error) {
+        this.fedMessage.set(res.error);
+      }
+    } finally {
+      this.fedBusyId.set(null);
     }
   }
 

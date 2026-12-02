@@ -546,6 +546,257 @@
           </article>
         }
       </div>
+
+      <!-- ENTERPRISE OPERATIONS STRIP: OFAC SDN + IMAP CONCILIATOR + EVIDENCE VAULT -->
+      <div class="enterprise-ops-grid">
+        <article class="connector-card">
+          <div class="connector-head">
+            <div>
+              <h3 class="server-name">OFAC SDN Local (Tesoro EE.UU.)</h3>
+              <span class="server-id">Screening cripto local &lt;5 ms en SQLite</span>
+            </div>
+            <button
+              type="button"
+              class="dock-btn mini"
+              [disabled]="syncingOfac()"
+              (click)="onSyncOfac()"
+            >
+              {{ syncingOfac() ? 'Sincronizando…' : 'Sincronizar OFAC' }}
+            </button>
+          </div>
+          <p class="connector-detail ai-tabular">
+            @if (mcpService.ofacStatus(); as st) {
+              {{ st.totalAddresses }} direcciones indexadas ·
+              {{ st.lastSyncedAt ? (st.lastSyncedAt | date: 'dd/MM HH:mm') : 'Sin sincronizar aún' }}
+              @if (st.error) {
+                — {{ st.error }}
+              }
+            } @else {
+              Hacé clic en Sincronizar OFAC para indexar la lista oficial SDN en SQLite.
+            }
+          </p>
+        </article>
+
+        <article class="connector-card">
+          <div class="connector-head">
+            <div>
+              <h3 class="server-name">Conciliador Bancario IMAP (Solo Lectura)</h3>
+              <span class="server-id">EXAMINE INBOX · 7 dominios bancarios VE oficiales</span>
+            </div>
+            <button
+              type="button"
+              class="dock-btn mini"
+              [disabled]="syncingImap()"
+              (click)="onSyncImap()"
+            >
+              {{ syncingImap() ? 'Escaneando…' : 'Conciliar Correo' }}
+            </button>
+          </div>
+          <p class="connector-detail ai-tabular">
+            @if (mcpService.imapStatus(); as im) {
+              @if (im.configured) {
+                {{ im.host }} · Escaneados: {{ im.scannedMessages }} · Nuevos pagos: {{ im.ingestedEvents }} · Duplicados: {{ im.duplicatesSkipped }}
+                @if (im.error) {
+                  — {{ im.error }}
+                }
+              } @else {
+                {{ im.error }}
+              }
+            } @else {
+              Configurá IMAP_HOST, IMAP_USER e IMAP_PASS en la Bóveda DPAPI abajo.
+            }
+          </p>
+        </article>
+
+        <article class="connector-card">
+          <div class="connector-head">
+            <div>
+              <h3 class="server-name">Evidence Vault (Sandboxed SHA-256)</h3>
+              <span class="server-id">{{ mcpService.evidenceVaultDir() || 'userData/evidence-vault' }}</span>
+            </div>
+            <button type="button" class="dock-btn mini" (click)="mcpService.loadEvidenceVault()">
+              Actualizar
+            </button>
+          </div>
+          <p class="connector-detail ai-tabular">
+            {{ mcpService.evidenceFiles().length }} archivos forenses almacenados con integridad SHA-256.
+          </p>
+        </article>
+      </div>
+
+      <!-- DPAPI VAULT MANAGER + EXTERNAL FEDERATED SERVERS -->
+      <div class="enterprise-split">
+        <section class="connector-card">
+          <div class="connector-head">
+            <div>
+              <h3 class="server-name">Bóveda DPAPI de Credenciales MCP</h3>
+              <span class="server-id">
+                Cifrado nativo del SO (fail-closed) · Nunca expone texto plano al renderer
+              </span>
+            </div>
+            <span class="connector-status-pill" [attr.data-status]="mcpService.vaultEncryptionAvailable() ? 'CONNECTED' : 'NEEDS_CONFIG'">
+              {{ mcpService.vaultEncryptionAvailable() ? 'DPAPI ACTIVO' : 'SOLO DESKTOP' }}
+            </span>
+          </div>
+
+          <div class="vault-form-row">
+            <select
+              class="mcp-input"
+              [ngModel]="vaultSelectedKey()"
+              (ngModelChange)="vaultSelectedKey.set($event)"
+              aria-label="Clave de Bóveda MCP"
+            >
+              @for (entry of mcpService.vaultEntries(); track entry.key) {
+                <option [value]="entry.key">{{ entry.key }} — {{ entry.label }}</option>
+              }
+              @if (mcpService.vaultEntries().length === 0) {
+                <option value="COTIZAVE_API_KEY">COTIZAVE_API_KEY</option>
+                <option value="TRONGRID_API_KEY">TRONGRID_API_KEY</option>
+                <option value="IMAP_HOST">IMAP_HOST</option>
+                <option value="IMAP_USER">IMAP_USER</option>
+                <option value="IMAP_PASS">IMAP_PASS</option>
+                <option value="SUPABASE_URL">SUPABASE_URL</option>
+              }
+            </select>
+            <input
+              type="password"
+              class="mcp-input"
+              placeholder="Valor secreto (se cifra vía DPAPI)..."
+              [ngModel]="vaultSecretDraft()"
+              (ngModelChange)="vaultSecretDraft.set($event)"
+              aria-label="Valor del secreto MCP"
+            />
+            <button type="button" class="cta-primary" (click)="onSaveVaultSecret()">
+              Guardar
+            </button>
+          </div>
+
+          @if (vaultMessage()) {
+            <p class="connector-detail">{{ vaultMessage() }}</p>
+          }
+
+          @if (mcpService.vaultEntries().length > 0) {
+            <div class="vault-list">
+              @for (entry of mcpService.vaultEntries(); track entry.key) {
+                <div class="vault-row">
+                  <div>
+                    <span class="mono-strong">{{ entry.key }}</span>
+                    <span class="server-id"> · {{ entry.label }}</span>
+                  </div>
+                  <div class="vault-row-actions">
+                    <span class="connector-status-pill" [attr.data-status]="entry.configured ? 'CONNECTED' : 'OFFLINE'">
+                      {{ entry.source }}
+                    </span>
+                    @if (entry.source === 'VAULT_DPAPI') {
+                      <button type="button" class="dock-btn mini" (click)="onDeleteVaultSecret(entry.key)">
+                        Borrar
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </section>
+
+        <section class="connector-card">
+          <div class="connector-head">
+            <div>
+              <h3 class="server-name">Servidores MCP Federados (stdio / SSE)</h3>
+              <span class="server-id">Conecta MCP externos oficiales con namespace ext.&lt;id&gt;.* para Playground y Copilot</span>
+            </div>
+          </div>
+
+          <div class="fed-form-grid">
+            <input
+              type="text"
+              class="mcp-input"
+              placeholder="ID (ej. playwright)"
+              [ngModel]="fedId()"
+              (ngModelChange)="fedId.set($event)"
+            />
+            <input
+              type="text"
+              class="mcp-input"
+              placeholder="Nombre (ej. Playwright Browser MCP)"
+              [ngModel]="fedName()"
+              (ngModelChange)="fedName.set($event)"
+            />
+            <select
+              class="mcp-input"
+              [ngModel]="fedTransport()"
+              (ngModelChange)="fedTransport.set($event)"
+            >
+              <option value="stdio">stdio (proceso local seguro)</option>
+              <option value="sse">SSE (HTTPS / localhost)</option>
+            </select>
+            @if (fedTransport() === 'stdio') {
+              <input
+                type="text"
+                class="mcp-input"
+                placeholder="Comando (node, npx, uvx, python...)"
+                [ngModel]="fedCommand()"
+                (ngModelChange)="fedCommand.set($event)"
+              />
+              <input
+                type="text"
+                class="mcp-input fed-span-2"
+                placeholder="Argumentos separados por espacio (ej. -y @playwright/mcp)"
+                [ngModel]="fedArgsText()"
+                (ngModelChange)="fedArgsText.set($event)"
+              />
+            } @else {
+              <input
+                type="url"
+                class="mcp-input fed-span-2"
+                placeholder="URL SSE (https://... o http://127.0.0.1:...)"
+                [ngModel]="fedUrl()"
+                (ngModelChange)="fedUrl.set($event)"
+              />
+            }
+            <button type="button" class="cta-primary" (click)="onAddFederatedServer()">
+              + Registrar Servidor
+            </button>
+          </div>
+
+          @if (fedMessage()) {
+            <p class="connector-detail">{{ fedMessage() }}</p>
+          }
+
+          <div class="vault-list">
+            @for (srv of mcpService.federatedServers(); track srv.id) {
+              <div class="vault-row">
+                <div>
+                  <span class="mono-strong">{{ srv.name }}</span>
+                  <span class="server-id"> ({{ srv.id }} · {{ srv.transport }} · {{ srv.toolCount }} tools)</span>
+                  @if (srv.lastError) {
+                    <div class="panel-desc">{{ srv.lastError }}</div>
+                  }
+                </div>
+                <div class="vault-row-actions">
+                  <span class="connector-status-pill" [attr.data-status]="srv.status === 'CONNECTED' ? 'CONNECTED' : srv.status === 'ERROR' ? 'ERROR' : 'OFFLINE'">
+                    {{ srv.status }}
+                  </span>
+                  @if (srv.status === 'CONNECTED') {
+                    <button type="button" class="dock-btn mini" [disabled]="fedBusyId() === srv.id" (click)="onFederatedAction('disconnect', srv.id)">
+                      Desconectar
+                    </button>
+                  } @else {
+                    <button type="button" class="dock-btn mini" [disabled]="fedBusyId() === srv.id" (click)="onFederatedAction('connect', srv.id)">
+                      Conectar
+                    </button>
+                  }
+                  <button type="button" class="dock-btn mini" [disabled]="fedBusyId() === srv.id" (click)="onFederatedAction('remove', srv.id)">
+                    Quitar
+                  </button>
+                </div>
+              </div>
+            } @empty {
+              <p class="panel-desc">Sin servidores MCP externos registrados todavía. Podés conectar @playwright/mcp o Postgres MCP acá.</p>
+            }
+          </div>
+        </section>
+      </div>
     </section>
   }
 
