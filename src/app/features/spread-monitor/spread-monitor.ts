@@ -55,7 +55,6 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TradeTimerService, type TradePreset } from '../../core/trade-timer.service';
 import { DatePipe } from '@angular/common';
 import { BinanceP2pService } from '../../core/binance-p2p.service';
-import { BybitP2pService } from '../../core/bybit-p2p.service';
 import { BinanceRepricerService } from '../../core/binance-repricer.service';
 import { McpAdPublisherService } from '../../core/mcp-ad-publisher.service';
 import { AdComposerService } from '../../core/ad-composer.service';
@@ -72,14 +71,9 @@ import {
   type MicrostructureRepricerPayload,
 } from '../../core/microstructure-engine.service';
 import { CredentialStoreService } from '../../core/credential-store.service';
-import {
-  CotizaveService,
-  describeCotizaveProvenance,
-  formatCotizaveDataAge,
-} from '../../core/cotizave.service';
+import { CotizaveService } from '../../core/cotizave.service';
 import { McpService } from '../../core/mcp.service';
 import { SpotMarketService } from '../../core/spot-market.service';
-import { CrossExchangeMatrix } from './components/cross-exchange-matrix.component';
 import {
   MicrostructureShield,
   type MicrostructureApplyPriceEvent,
@@ -97,15 +91,6 @@ import {
   type BreakevenRoiStep,
   type BreakevenSplitItem,
 } from './components/breakeven-thermometer/breakeven-thermometer.component';
-import {
-  buildTriangulationRow,
-  computeExecutableGaps,
-  resolveBybitBook,
-  type LiveBookLeg,
-  type TriangulationGaps,
-  type TriangulationRow,
-  type VenueBooks,
-} from './executable-gaps';
 
 interface TradingWindow {
   id: string;
@@ -127,7 +112,6 @@ interface TradingWindow {
   imports: [
     DatePipe,
     ...FORMAT_PIPES,
-    CrossExchangeMatrix,
     MicrostructureShield,
     MacroSpotPulseComponent,
     SpatialTilt3dDirective,
@@ -146,7 +130,6 @@ export class SpreadMonitor implements OnInit, OnDestroy {
   readonly toast = inject(ToastService);
   private readonly hotkeys = inject(HotkeysService);
   readonly binance = inject(BinanceP2pService);
-  readonly bybit = inject(BybitP2pService);
   readonly repricer = inject(BinanceRepricerService);
   readonly accountsService = inject(AccountsService);
   readonly marketHistory = inject(MarketHistoryService);
@@ -166,9 +149,7 @@ export class SpreadMonitor implements OnInit, OnDestroy {
   private mcpSyncTimerId: number | null = null;
   readonly mcpSyncing = signal<boolean>(false);
   readonly mcpLastSynced = signal<Date | null>(null);
-  readonly analyticsSubTab = signal<'microstructure' | 'triangulation' | 'treasury'>(
-    'microstructure',
-  );
+  readonly analyticsSubTab = signal<'microstructure' | 'treasury'>('microstructure');
   readonly selectedAutofillMargin = signal<number>(1.2);
   readonly mcpConsoleExpanded = signal<boolean>(false);
   readonly adStudioTab = signal<'pricing' | 'banks' | 'rules' | 'publish'>('pricing');
@@ -179,13 +160,14 @@ export class SpreadMonitor implements OnInit, OnDestroy {
   readonly selectedSellOffer = signal<BinanceOfferSummary | null>(null);
   readonly isIntelWorkspace = computed<boolean>(() => {
     const mode = this.activeMode();
-    return (
-      mode === 'microstructure' ||
-      mode === 'macro_spot' ||
-      mode === 'cross_exchange' ||
-      mode === 'high_demand'
-    );
+    return mode === 'microstructure' || mode === 'macro_spot' || mode === 'high_demand';
   });
+
+  openTriangulationHub(tab?: 'routes' | 'synthetic' | 'cross-exchange'): void {
+    void this.router.navigate(['/triangulation'], {
+      queryParams: tab ? { tab } : undefined,
+    });
+  }
 
   selectWorkspace(workspace: 'spread' | 'breakeven' | 'repricer' | 'intel'): void {
     if (workspace === 'intel') {
@@ -297,7 +279,6 @@ export class SpreadMonitor implements OnInit, OnDestroy {
     };
   });
 
-  readonly triangulationThresholdVes = signal<number>(2);
   readonly cotizaveKeyDraft = signal<string>('');
   private cotizaveKeyDraftDirty = false;
 
@@ -337,131 +318,6 @@ export class SpreadMonitor implements OnInit, OnDestroy {
     return map;
   });
 
-  /**
-   * Veredicto de la pata de Bybit: libro real o motivo por el que no lo hay.
-   *
-   * Se resuelve desde las OFERTAS (`bestSellOffer`/`bestBuyOffer`) y no desde
-   * `buyPrice`/`sellPrice`, que arrancan en 808.5 / 813.0 como constantes de
-   * demo. Con los defaults como entrada, una brecha "en vivo" saldría de un
-   * número que nadie cotizó. Ver `resolveBybitBook`.
-   */
-  readonly bybitBook = computed(() =>
-    resolveBybitBook({
-      mode: this.bybit.mode(),
-      bestSellOffer: this.bybit.bestSellOffer(),
-      bestBuyOffer: this.bybit.bestBuyOffer(),
-      lastFetched: this.bybit.lastFetched(),
-    }),
-  );
-
-  /**
-   * Los dos únicos libros de órdenes de la app, ya traducidos a "pago" /
-   * "recibo". Cualquiera de los dos puede faltar, y en ese caso no hay brecha.
-   */
-  private readonly venueBooks = computed<VenueBooks>(() => {
-    const depth = this.binance.marketDepth();
-    const binance: LiveBookLeg | null =
-      depth && depth.bestBuyPrice > 0 && depth.bestSellPrice > 0
-        ? { payPrice: depth.bestBuyPrice, receivePrice: depth.bestSellPrice }
-        : null;
-    return { binance, bybit: this.bybitBook().leg };
-  });
-
-  /** Por qué la fila de Bybit no tiene brecha, cuando no la tiene. Nunca vacía. */
-  readonly executableGapReason = computed<string>(() => {
-    const bybitReason = this.bybitBook().reason;
-    if (this.venueBooks().binance) return bybitReason;
-    return (
-      'Binance no tiene libro de órdenes en vivo, así que no hay dos puntas que cruzar. ' +
-      bybitReason
-    );
-  });
-
-  /** El libro de Binance, que es la otra pata de toda brecha ejecutable. */
-  readonly binanceBook = computed<LiveBookLeg | null>(() => this.venueBooks().binance);
-
-  /**
-   * Brecha por mercado. Solo Binance ↔ Bybit puede tener una, y solo con los dos
-   * libros reales: el resto de los venues son un `mid` de Cotizave y salen como
-   * anclas indicativas, sin número de brecha. El detalle de por qué está en
-   * `executable-gaps.ts`.
-   *
-   * Cada fila lleva `provenance`, `dataAge` y `fetchedAt` porque las tasas vienen
-   * de `ratesByMarket()` y ese objeto no dice de dónde salió: la única marca de
-   * tiempo que venía por fila era `rate.updated_at`, que es el sello del upstream
-   * POR TASA (y viene `undefined` cuando Cotizave lo omite), no la edad del
-   * fetch. Son dos cosas distintas: un fetch de hace una hora puede traer tasas
-   * "actualizadas" al segundo, y al revés. La edad del fetch es la que decide si
-   * la brecha sirve para operar hoy.
-   *
-   * La tabla ya NO se vacía cuando falta el libro de Binance: las anclas y las
-   * tasas de referencia siguen siendo información real aunque no haya con quién
-   * cruzarlas.
-   */
-  readonly triangulationData = computed<TriangulationRow[]>(() => {
-    const rates = this.cotizave.ratesByMarket();
-    if (Object.keys(rates).length === 0) return [];
-
-    const provenance = this.cotizave.ratesProvenance();
-    const fetchedAt = this.cotizave.lastFetched();
-    const books = this.venueBooks();
-    const gapReason = this.executableGapReason();
-    const lineage = {
-      provenance,
-      fetchedAt,
-      dataAge: formatCotizaveDataAge(fetchedAt),
-    };
-
-    return Object.entries(rates)
-      // `binance` no es un venue a comparar: es el libro contra el que se mide
-      // todo lo demás, y se muestra arriba de la tabla con su propia etiqueta.
-      .filter(([market]) => market !== 'binance')
-      .map(([market, rate]) => buildTriangulationRow(market, rate, books, gapReason, lineage));
-  });
-
-  /** Las dos brechas ejecutables del par, o `null` si no se pueden medir. */
-  readonly executableGaps = computed<{
-    gapForward: TriangulationGaps;
-    gapReverse: TriangulationGaps;
-  }>(() => computeExecutableGaps(this.venueBooks()));
-
-  /**
-   * Linaje del fetch de Cotizave que hay detrás de la tabla de triangulación.
-   * Sale de la primera fila porque todas las filas comparten el mismo fetch: el
-   * linaje es del dato, no del mercado.
-   */
-  readonly triangulationLineage = computed(() => {
-    const rows = this.triangulationData();
-    if (rows.length === 0) return null;
-    const { provenance, dataAge } = rows[0];
-    return { provenance, dataAge, label: describeCotizaveProvenance(provenance) };
-  });
-
-  readonly triangulationAlert = computed(() => {
-    const data = this.triangulationData();
-    const thr = this.triangulationThresholdVes();
-    let best: { market: string; gapVes: number } | null = null;
-
-    for (const row of data) {
-      // Segunda red además de los gaps nulos: una ancla de Cotizave o una tasa
-      // de referencia no encienden la señal de oportunidad ni aunque un bug
-      // futuro les fabricara un número. Solo hay dos libros reales detrás.
-      if (row.kind !== 'executable') continue;
-      if (row.gapForward.gapVes != null && row.gapForward.gapVes >= thr) {
-        if (!best || row.gapForward.gapVes > best.gapVes) {
-          best = { market: row.market, gapVes: row.gapForward.gapVes };
-        }
-      }
-      if (row.gapReverse.gapVes != null && row.gapReverse.gapVes >= thr) {
-        if (!best || row.gapReverse.gapVes > best.gapVes) {
-          best = { market: row.market, gapVes: row.gapReverse.gapVes };
-        }
-      }
-    }
-
-    return { hasAlert: best !== null, best };
-  });
-
   selectBank(bankKey: string): void {
     this.binance.setBankFilter(bankKey);
     void this.binance.fetchMarketDepth(this.pair(), 'VES');
@@ -478,7 +334,6 @@ export class SpreadMonitor implements OnInit, OnDestroy {
     | 'spread'
     | 'breakeven'
     | 'repricer'
-    | 'cross_exchange'
     | 'microstructure'
     | 'high_demand'
     | 'macro_spot'
@@ -2460,12 +2315,13 @@ export class SpreadMonitor implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     const modeParam = this.route.snapshot.queryParamMap.get('mode');
-    if (
+    if (modeParam === 'cross_exchange') {
+      void this.router.navigate(['/triangulation'], { queryParams: { tab: 'cross-exchange' } });
+    } else if (
       modeParam === 'repricer' ||
       modeParam === 'breakeven' ||
       modeParam === 'spread' ||
       modeParam === 'microstructure' ||
-      modeParam === 'cross_exchange' ||
       modeParam === 'high_demand' ||
       modeParam === 'macro_spot'
     ) {

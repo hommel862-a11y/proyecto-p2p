@@ -110,17 +110,6 @@
       <button
         type="button"
         class="intel-subtab"
-        [class.active]="activeMode() === 'cross_exchange'"
-        (click)="activeMode.set('cross_exchange')"
-        role="tab"
-        [attr.aria-selected]="activeMode() === 'cross_exchange'"
-      >
-        <span>🌐</span>
-        <span>Multi-Exchange</span>
-      </button>
-      <button
-        type="button"
-        class="intel-subtab"
         [class.active]="activeMode() === 'high_demand'"
         (click)="activeMode.set('high_demand')"
         role="tab"
@@ -129,16 +118,21 @@
         <span>🎯</span>
         <span>Alta Demanda (≥$1k)</span>
       </button>
+      <button
+        type="button"
+        class="intel-subtab"
+        (click)="openTriangulationHub('cross-exchange')"
+        title="Cross-Exchange y Cotizave unificados en Triangulación Multidivisa"
+      >
+        <span>🌐</span>
+        <span>Triangulación & Cross-Exchange →</span>
+      </button>
     </nav>
   }
 
   @if (activeMode() === 'macro_spot') {
     <div style="margin-top: 14px;">
       <app-macro-spot-pulse />
-    </div>
-  } @else if (activeMode() === 'cross_exchange') {
-    <div style="margin-top: 14px;">
-      <app-cross-exchange-matrix />
     </div>
   } @else if (activeMode() === 'microstructure') {
     <div style="margin-top: 14px;">
@@ -2262,21 +2256,17 @@
             <button
               type="button"
               class="subnav-btn"
-              [class.active]="analyticsSubTab() === 'triangulation'"
-              (click)="analyticsSubTab.set('triangulation')"
-            >
-              🌐 Triangulación Cotizave
-              @if (triangulationAlert().hasAlert) {
-                <span class="subnav-indicator-dot"></span>
-              }
-            </button>
-            <button
-              type="button"
-              class="subnav-btn"
               [class.active]="analyticsSubTab() === 'treasury'"
               (click)="analyticsSubTab.set('treasury')"
             >
               🏛️ Tesorería & Ventanas
+            </button>
+            <button
+              type="button"
+              class="subnav-btn"
+              (click)="openTriangulationHub('cross-exchange')"
+            >
+              🌐 Cross-Exchange →
             </button>
           </div>
 
@@ -2408,186 +2398,6 @@
                   </div>
                 </div>
               }
-            } @else if (analyticsSubTab() === 'triangulation') {
-              <!-- ═══ Triangulación Multi-Exchange ═══ -->
-              <div class="triangulation-card">
-                <div class="triangulation-header">
-                  <div class="triangulation-title-group">
-                    <span class="section-eyebrow" style="margin: 0; padding: 0; border: none;">Triangulación Multi-Exchange</span>
-                    <span class="badge badge-accent" style="font-size: 0.68rem;">Cotizave</span>
-                    @if (triangulationAlert().hasAlert; as alert) {
-                      <span class="badge" style="background: #10b981; color: #fff; font-size: 0.68rem; font-weight: 800;">
-                        OPORTUNIDAD
-                      </span>
-                    }
-                  </div>
-                  <span class="text-muted" style="font-size: 0.74rem;">
-                    @if (cotizave.loading()) {
-                      <span style="color: var(--gold);">Sincronizando...</span>
-                    } @else if (cotizave.lastFetched(); as date) {
-                      Actualizado {{ date | date:'HH:mm:ss' }}
-                    } @else {
-                      Sin datos
-                    }
-                  </span>
-                </div>
-
-                @if (!cotizave.apiKey()) {
-                  <div class="triangulation-empty">
-                    <p style="margin: 0 0 10px; font-size: 0.82rem; color: var(--muted);">
-                      Introduce tu API key de Cotizave para activar la triangulación multi-exchange.
-                    </p>
-                    <p style="margin: 0 0 12px; font-size: 0.75rem; color: var(--muted);">
-                      Obtén tu key en <span class="font-mono" style="color: var(--gold);">cotizave.com/docs</span> — Plan gratis: 1500 req/mes.
-                    </p>
-                  </div>
-                }
-
-                <div class="triangulation-key-row">
-                  <input
-                    type="password"
-                    class="triangulation-key-input"
-                    placeholder="ctz_live_..."
-                    aria-label="Clave de API de Cotizave"
-                    [value]="cotizaveKeyDraft()"
-                    (input)="onCotizaveKeyInput($any($event.target).value)"
-                    (keydown.enter)="saveCotizaveKey()"
-                  />
-                  <button
-                    type="button"
-                    class="btn btn-secondary"
-                    (click)="saveCotizaveKey()"
-                    [disabled]="cotizave.loading()"
-                    style="font-size: 0.78rem; padding: 6px 14px; white-space: nowrap;"
-                  >
-                    Guardar
-                  </button>
-                  <button type="button" class="btn btn-secondary" (click)="refreshCotizave()" [disabled]="cotizave.loading() || (!cotizave.apiKey() && !cotizaveKeyDraft().trim())" style="font-size: 0.78rem; padding: 6px 14px; white-space: nowrap;">
-                    {{ cotizave.loading() ? '...' : 'Actualizar' }}
-                  </button>
-                </div>
-
-                @if (cotizave.error(); as errMsg) {
-                  <p class="text-muted" style="margin: 8px 0 0; font-size: 0.78rem; color: #f87171;">{{ errMsg }}</p>
-                }
-
-                @if (triangulationLineage(); as lin) {
-                  <!-- Las dos patas de una brecha ejecutable. Se declaran arriba de
-                       la tabla porque sin verlas el número de la fila no significa
-                       nada: "pagás acá, recibís allá" es el libro entero. -->
-                  <div class="triangulation-books-row">
-                    <span class="triangulation-book-leg">
-                      <span class="triangulation-book-venue">binance (libro)</span>
-                      @if (binanceBook(); as bb) {
-                        <span class="font-mono">pagás {{ bb.payPrice | num }} Bs · recibís {{ bb.receivePrice | num }} Bs</span>
-                      } @else {
-                        <span class="font-mono">sin libro en vivo</span>
-                      }
-                    </span>
-                    <span class="triangulation-book-leg">
-                      <span class="triangulation-book-venue">bybit (libro)</span>
-                      @if (bybitBook().leg; as ob) {
-                        <span class="font-mono">pagás {{ ob.payPrice | num }} Bs · recibís {{ ob.receivePrice | num }} Bs</span>
-                      } @else {
-                        <span class="font-mono">{{ executableGapReason() }}</span>
-                      }
-                    </span>
-                  </div>
-
-                  <div class="triangulation-threshold-row">
-                    <!-- Los gaps se calculan sobre `ratesByMarket()`, así que la edad
-                         y la procedencia van de la tabla entera, no de cada tasa:
-                         `rate.updated_at` es el sello del upstream por tasa y no
-                         dice nada sobre cuándo se hizo el fetch. -->
-                    <span class="text-muted font-mono" style="font-size: 0.74rem;">
-                      Tasas de Cotizave: {{ lin.dataAge }} · {{ lin.label }}
-                    </span>
-                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--muted);">
-                      Umbral brecha (VES):
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.5"
-                        class="triangulation-threshold-input"
-                        [value]="triangulationThresholdVes()"
-                        (input)="triangulationThresholdVes.set(+$any($event.target).value)"
-                      />
-                    </label>
-                  </div>
-
-                  <div class="triangulation-table-wrap">
-                    <!-- Cada columna nombra de dónde sale SU número. `Cotizave` solo
-                         publica `mid`: no hay ask ni bid en el payload, así que
-                         una columna de "precio" alimentada con un mid sería una
-                         etiqueta falsa sobre un número que no es un precio de
-                         libro. -->
-                    <table class="triangulation-table">
-                      <thead>
-                        <tr>
-                          <th>Exchange</th>
-                          <th>Qué es</th>
-                          <th>Pagás</th>
-                          <th>Recibís</th>
-                          <th>Mid (Cotizave)</th>
-                          <th>Gap (VES)</th>
-                          <th>Gap (%)</th>
-                          <th>Estado</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (row of triangulationData(); track row.market) {
-                          @let bestGap = row.gapForward.gapVes !== null && (row.gapReverse.gapVes === null || row.gapForward.gapVes >= row.gapReverse.gapVes) ? row.gapForward : row.gapReverse;
-                          @let bestGapPct = bestGap.gapPct;
-                          @let bestGapVes = bestGap.gapVes;
-                          @let isOpportunity = row.kind === 'executable' && bestGapVes !== null && bestGapVes >= triangulationThresholdVes();
-                          <tr [attr.data-market]="row.market" [attr.data-kind]="row.kind">
-                            <td class="td-market">
-                              <span class="font-mono" style="text-transform: capitalize;">{{ row.market }}</span>
-                            </td>
-                            <td class="td-kind">
-                              @switch (row.kind) {
-                                @case ('executable') {
-                                  <span class="triangulation-chip triangulation-chip-green">Libro en vivo</span>
-                                }
-                                @case ('reference') {
-                                  <span class="triangulation-chip triangulation-chip-gray">Tasa de referencia</span>
-                                }
-                                @default {
-                                  <span class="triangulation-chip triangulation-chip-gray">Ancla indicativa</span>
-                                }
-                              }
-                            </td>
-                            <td class="td-pay font-mono" data-label="Pagás">{{ row.payPrice !== null ? (row.payPrice | num) : '--' }}</td>
-                            <td class="td-receive font-mono" data-label="Recibís">{{ row.receivePrice !== null ? (row.receivePrice | num) : '--' }}</td>
-                            <td class="td-mid font-mono" data-label="Mid">{{ row.mid !== null ? (row.mid | num) : '--' }}</td>
-                            <td class="td-gap-ves font-mono" data-label="Gap VES" [class.positive]="bestGapVes !== null && bestGapVes > 0" [class.negative]="bestGapVes !== null && bestGapVes < 0">
-                              {{ bestGapVes !== null ? (bestGapVes | num) : '--' }}
-                            </td>
-                            <td class="td-gap-pct font-mono" data-label="Gap %">
-                              {{ bestGapPct !== null ? (bestGapPct | num) + '%' : '--' }}
-                            </td>
-                            <td class="td-status">
-                              @if (isOpportunity) {
-                                <span class="triangulation-chip triangulation-chip-green">OPORTUNIDAD ≥ {{ triangulationThresholdVes() }} VES</span>
-                              } @else if (row.kind === 'executable') {
-                                <span class="triangulation-chip triangulation-chip-gray">Sin brecha ≥ umbral</span>
-                              } @else {
-                                <span class="triangulation-chip triangulation-chip-gray">Sin brecha</span>
-                              }
-                              <!-- Por qué no hay brecha. Una fila sin número y sin
-                                   motivo parece un fallo de la app; con el motivo,
-                                   es una decisión. -->
-                              <span class="triangulation-row-note">{{ row.label }}</span>
-                            </td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  </div>
-                } @else if (cotizave.apiKey() && !cotizave.loading() && !cotizave.error()) {
-                  <p class="text-muted" style="margin: 10px 0 0; font-size: 0.78rem;">Presiona "Actualizar" para obtener datos de mercados.</p>
-                }
-              </div>
             } @else if (analyticsSubTab() === 'treasury') {
               <!-- 3. Control Diario de Cupos Bancarios -->
               <div class="bank-treasury-card" style="margin-bottom: 12px;">
