@@ -7,9 +7,9 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import {
   simulateCompoundGrowth,
-  type CompoundSimulationInput,
   type CompoundSimulationResult,
   type DailyProjectionPoint,
 } from '@p2p/core';
@@ -45,6 +45,7 @@ export class GrowthProjectorComponent implements OnInit {
   private readonly binanceService = inject(BinanceP2pService);
   private readonly mcpService = inject(McpService);
   private readonly toast = inject(ToastService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   readonly accountsCount = computed(() => this.accountsService.accounts().length);
 
@@ -67,9 +68,22 @@ export class GrowthProjectorComponent implements OnInit {
   readonly mcpVerdict = signal<string | null>(null);
 
   ngOnInit(): void {
+    const qp = this.route?.snapshot?.queryParamMap;
+    if (qp) {
+      const cap = Number(qp.get('capital'));
+      if (Number.isFinite(cap) && cap >= 10) this.initialCapitalUsdt.set(Number(cap.toFixed(2)));
+      const margin = Number(qp.get('netMarginPct'));
+      if (Number.isFinite(margin) && margin >= 0.05 && margin <= 25) {
+        this.netMarginPctPerCycle.set(Number(margin.toFixed(2)));
+      }
+      const cycles = Number(qp.get('cycles'));
+      if (Number.isFinite(cycles) && cycles >= 0.5 && cycles <= 20) {
+        this.cyclesPerDay.set(Number(cycles.toFixed(1)));
+      }
+    }
     // Precarga silenciosa en background para que el spread y las tasas estén frescas
-    void this.binanceService.fetchMarketDepth('USDT', 'VES', true).catch(() => {});
-    void this.cotizaveService.refreshIfStale().catch(() => {});
+    void this.binanceService.fetchMarketDepth('USDT', 'VES', true).catch(() => undefined);
+    void this.cotizaveService.refreshIfStale().catch(() => undefined);
   }
 
   // Límites bancarios consolidados reales de las 16 cuentas de AccountsService

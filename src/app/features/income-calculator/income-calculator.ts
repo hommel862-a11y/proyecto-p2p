@@ -1,48 +1,54 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  OnDestroy,
+  OnInit,
+  ViewEncapsulation,
   computed,
   effect,
   inject,
   signal,
-  OnInit,
-  OnDestroy,
 } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { Router } from '@angular/router';
 import {
-  capitalFromDailyIncome,
-  toBs,
-  clampMoney as sharedClampMoney,
-  OPS_KEY,
   DEFAULT_DAYS_PER_YEAR,
-  computeArbitrageCycle,
-  simulateCompoundGrowth,
-  evaluateGoldenSpread,
-  auditOperatorPerformance,
-  computeFifoAccounting,
-  computeDashboard,
-  VENEZUELAN_BANK_FEES,
   MAKER_FEE_RATES,
-  type BankCode,
-  type P2PRole,
+  OPS_KEY,
+  VENEZUELAN_BANK_FEES,
+  auditOperatorPerformance,
+  buildTeamAllocationPlan,
+  capitalFromDailyIncome,
+  clampMoney as sharedClampMoney,
+  computeArbitrageCycle,
+  computeDashboard,
+  computeDynamicOrderLimits,
+  computeFifoAccounting,
+  evaluateGoldenSpread,
+  planReverseGoal,
+  projectVelocityEarnings,
+  resolveRoleOrientedBookPrices,
+  simulateCompoundGrowth,
+  solveTargetSellPriceForNetRoi,
+  toBs,
   type ArbitrageCycleResult,
-  type ReverseGoalResult,
+  type BankCode,
   type CompoundSimulationResult,
-  type DailyProjectionPoint,
-  type OperatorProfile,
-  type TeamAllocationPlan,
-  type OperatorAuditResult,
   type GoldenSpreadCheck,
   type MakerMerchantLevel,
   type Operation,
+  type OperatorAuditResult,
+  type OperatorProfile,
+  type OrderbookVwapResult,
+  type P2PRole,
+  type ReverseGoalResult,
+  type TeamAllocationPlan,
 } from '@p2p/core';
-import { UiCard } from '../../shared/ui/ui-card';
-import { UiPanelHeader } from '../../shared/ui/ui-panel-header';
 import { FORMAT_PIPES } from '../../core/format';
 import { BinanceP2pService } from '../../core/binance-p2p.service';
+import { BinanceAccountProfileService } from '../../core/binance-account-profile.service';
 import { AccountsService } from '../../core/accounts.service';
 import { ToastService } from '../../core/toast.service';
-import { DecimalPipe, DatePipe } from '@angular/common';
-import { Router } from '@angular/router';
 import { StorageService } from '../../core/storage';
 import { McpService } from '../../core/mcp.service';
 import { Finance360Service } from '../../core/finance-360.service';
@@ -50,15 +56,35 @@ import { AdComposerService } from '../../core/ad-composer.service';
 import { TradeTimerService } from '../../core/trade-timer.service';
 import { CotizaveService } from '../../core/cotizave.service';
 import { MarketHistoryService } from '../../core/market-history.service';
+import { RisksService } from '../../core/rules';
+import { SpreadQualityService } from '../../core/spread-quality.service';
 import {
   computeTriMonetaryAmount,
   generateFinanceId,
   todayVetIso,
 } from '../../core/models/finance-360.models';
+import {
+  ReversePlannerTabComponent,
+  type ClassicTableRowView,
+  type ReverseScenarioItemView,
+  type ReverseSolverSummaryView,
+} from './components/reverse-planner-tab.component';
+import {
+  TeamDeskTabComponent,
+  type OperatorSettlementItemView,
+} from './components/team-desk-tab.component';
+import {
+  McpRiskSuiteTabComponent,
+  type CompoundBridgePreview,
+  type NormalizedDeltaHedgeView,
+  type NormalizedOrderbookPressureView,
+  type NormalizedRebalanceAllocationView,
+  type NormalizedRebalanceView,
+  type NormalizedTradeImpactView,
+} from './components/mcp-risk-suite-tab.component';
 
 export type CalcViewMode = 'cycle' | 'reverse' | 'compound' | 'team' | 'classic' | 'mcp-portfolio';
 
-/** Local UI-view key (component-scoped), following the app-wide `p2p.*` storage pattern. */
 const CALC_UI_KEY = 'p2p.income-calculator.ui';
 export const ACTIVE_DAILY_GOAL_KEY = 'p2p.active-daily-goal';
 const DAILY_TARGET_LEGACY_KEY = 'p2p.daily-target';
@@ -72,7 +98,9 @@ const CALC_MODES: readonly CalcViewMode[] = [
   'classic',
   'mcp-portfolio',
 ];
+
 const REINVEST_RATES: readonly number[] = [100, 70, 50, 30, 0];
+const VELOCITY_CYCLE_STEPS: readonly number[] = [1, 2, 3, 4, 5, 10];
 
 export interface ActiveDailyGoalState {
   targetGoalUsd: number;
@@ -83,31 +111,7 @@ export interface ActiveDailyGoalState {
   updatedAt: string;
 }
 
-export interface OperatorSettlementRecord {
-  id: string;
-  operatorId: string;
-  operatorName: string;
-  commissionSplitPct: number;
-  allocatedCapitalUsdt: number;
-  cycles: number;
-  amountUsd: number;
-  amountVes: number;
-  rateAppliedVes: number;
-  expenseId: string;
-  settledAt: string;
-}
-
-interface CalcUiState {
-  activeMode: CalcViewMode;
-  compoundReinvestmentRate: number;
-  merchantLevel?: MakerMerchantLevel;
-  devaluationSlippagePct?: number;
-  holdHoursInVes?: number;
-  teamDeskCapital?: number;
-  teamExpectedSpreadPct?: number;
-  leaderDailyCycles?: number;
-  teamOperators?: OperatorProfile[];
-}
+export type OperatorSettlementRecord = OperatorSettlementItemView;
 
 export interface EnhancedVelocityRow {
   cyclesPerDay: number;
@@ -123,55 +127,109 @@ export interface EnhancedVelocityRow {
   quotaStatus: 'SAFE' | 'WARNING' | 'EXCEEDED';
 }
 
-export interface ReverseScenarioRow {
-  cycles: number;
+export type ReverseScenarioRow = ReverseScenarioItemView;
+
+export interface WaterfallStageView {
+  key: string;
   label: string;
-  requiredCapitalUsdt: number;
-  capitalGapUsdt: number;
-  requiredSellPriceVes: number;
-  requiredNetRoiPct: number;
-  dailyBankVolumeVes: number;
-  minutesPerCycle: number;
-  isFeasibleWithCurrentCapital: boolean;
+  sublabel: string;
+  valueLabel: string;
+  heightPct: number;
+  offsetPct: number;
+  tone: 'base' | 'cost' | 'breakeven' | 'profit' | 'loss';
+}
+
+export interface DevalCurvePoint {
+  devalPct: number;
+  label: string;
+  realNetUsdt: number;
+  erosionUsdt: number;
+  barPct: number;
+}
+
+interface CalcUiState {
+  activeMode: CalcViewMode;
+  compoundReinvestmentRate: number;
+  merchantLevel?: MakerMerchantLevel;
+  devaluationSlippagePct?: number;
+  holdHoursInVes?: number;
+  igtfEnabled?: boolean;
+  networkFeeEnabled?: boolean;
+  networkFeeUsdt?: number;
+  interbankSenderOnly?: boolean;
+  teamDeskCapital?: number;
+  teamExpectedSpreadPct?: number;
+  leaderDailyCycles?: number;
+  teamOperators?: OperatorProfile[];
 }
 
 function sanitizeCalcUi(raw: CalcUiState | null): CalcUiState | null {
   if (!raw) return null;
-  const activeMode = CALC_MODES.includes(raw.activeMode) ? raw.activeMode : null;
+  const activeMode = CALC_MODES.includes(raw.activeMode) ? raw.activeMode : 'cycle';
   const compoundReinvestmentRate = REINVEST_RATES.includes(raw.compoundReinvestmentRate)
     ? raw.compoundReinvestmentRate
     : 50;
-  if (!activeMode) return null;
   return {
     activeMode,
     compoundReinvestmentRate,
-    merchantLevel: raw.merchantLevel ?? 'STANDARD',
+    merchantLevel: raw.merchantLevel,
     devaluationSlippagePct:
-      typeof raw.devaluationSlippagePct === 'number' ? raw.devaluationSlippagePct : 0,
-    holdHoursInVes: typeof raw.holdHoursInVes === 'number' ? raw.holdHoursInVes : 2,
-    teamDeskCapital: typeof raw.teamDeskCapital === 'number' ? raw.teamDeskCapital : 10000,
+      typeof raw.devaluationSlippagePct === 'number' && Number.isFinite(raw.devaluationSlippagePct)
+        ? Math.max(0, Math.min(20, raw.devaluationSlippagePct))
+        : 0.5,
+    holdHoursInVes:
+      typeof raw.holdHoursInVes === 'number' && Number.isFinite(raw.holdHoursInVes)
+        ? Math.max(0, Math.min(72, raw.holdHoursInVes))
+        : 2,
+    igtfEnabled: raw.igtfEnabled === true,
+    networkFeeEnabled: raw.networkFeeEnabled !== false,
+    networkFeeUsdt:
+      typeof raw.networkFeeUsdt === 'number' && Number.isFinite(raw.networkFeeUsdt)
+        ? Math.max(0, Math.min(50, raw.networkFeeUsdt))
+        : 1,
+    interbankSenderOnly: raw.interbankSenderOnly !== false,
+    teamDeskCapital:
+      typeof raw.teamDeskCapital === 'number' && Number.isFinite(raw.teamDeskCapital)
+        ? Math.max(0, raw.teamDeskCapital)
+        : 10000,
     teamExpectedSpreadPct:
-      typeof raw.teamExpectedSpreadPct === 'number' ? raw.teamExpectedSpreadPct : 0.9,
-    leaderDailyCycles: typeof raw.leaderDailyCycles === 'number' ? raw.leaderDailyCycles : 2.0,
-    teamOperators: Array.isArray(raw.teamOperators) && raw.teamOperators.length > 0
-      ? raw.teamOperators
-      : undefined,
+      typeof raw.teamExpectedSpreadPct === 'number' && Number.isFinite(raw.teamExpectedSpreadPct)
+        ? Math.max(0.1, raw.teamExpectedSpreadPct)
+        : 0.9,
+    leaderDailyCycles:
+      typeof raw.leaderDailyCycles === 'number' && Number.isFinite(raw.leaderDailyCycles)
+        ? Math.max(0, raw.leaderDailyCycles)
+        : 2.0,
+    teamOperators:
+      Array.isArray(raw.teamOperators) && raw.teamOperators.length > 0
+        ? raw.teamOperators
+        : undefined,
   };
 }
 
 /**
- * C2 — Smart P2P Arbitrage, Reverse Engineering & Institutional Capital Calculator.
+ * Institutional P2P Pricing, VWAP & Sizing Hub (`/income`).
+ * 4-Theme Spatial Liquid Glass architecture with deferred sub-tabs and fail-closed MCP contracts.
  */
 @Component({
   selector: 'app-income-calculator',
+  standalone: true,
+  encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, UiCard, UiPanelHeader, ...FORMAT_PIPES],
+  imports: [
+    DecimalPipe,
+    ...FORMAT_PIPES,
+    ReversePlannerTabComponent,
+    TeamDeskTabComponent,
+    McpRiskSuiteTabComponent,
+  ],
   templateUrl: './income-calculator.html',
   styleUrl: './income-calculator.scss',
 })
 export class IncomeCalculator implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   readonly binance = inject(BinanceP2pService);
+  private readonly binanceProfile = inject(BinanceAccountProfileService, { optional: true });
   readonly accounts = inject(AccountsService);
   private readonly toast = inject(ToastService);
   private readonly storage = inject(StorageService);
@@ -181,79 +239,125 @@ export class IncomeCalculator implements OnInit, OnDestroy {
   private readonly tradeTimer = inject(TradeTimerService);
   readonly cotizave = inject(CotizaveService);
   readonly marketHistory = inject(MarketHistoryService);
+  private readonly riskRules = inject(RisksService, { optional: true });
+  private readonly spreadQuality = inject(SpreadQualityService, { optional: true });
 
   private readonly restoredUi: CalcUiState | null = sanitizeCalcUi(
     this.storage.get<CalcUiState>(CALC_UI_KEY),
   );
 
+  // ─── Reactive Ledger Tick (replaces stale synchronous storage reads inside computed) ───
+  private readonly ledgerVersion = signal<number>(0);
+  private ledgerRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly onStorageOrFocus = (): void => {
+    this.ledgerVersion.update((v) => v + 1);
+  };
+
   readonly activeMode = signal<CalcViewMode>(this.restoredUi?.activeMode ?? 'cycle');
+  readonly activePair = signal<'USDT' | 'EUR'>('USDT');
   readonly syncingLive = signal<boolean>(false);
   readonly autoSyncLiveOrderbook = signal<boolean>(true);
+  readonly marketPriceSource = signal<string>('Sin cotización en vivo');
 
-  readonly isLivePricesSynced = computed<boolean>(() => {
-    const depth = this.binance.marketDepth();
-    if (!depth || depth.bestBuyPrice <= 0 || depth.bestSellPrice <= 0) return false;
-    return (
-      Math.abs(this.buyPrice() - depth.bestBuyPrice) < 0.01 &&
-      Math.abs(this.sellPrice() - depth.bestSellPrice) < 0.01
-    );
-  });
-
-  // --- Global Merchant VIP Level ---
+  // ─── Global Merchant VIP Level (hydrated from BinanceAccountProfileService) ───
   readonly merchantLevel = signal<MakerMerchantLevel>(
-    this.restoredUi?.merchantLevel ?? 'STANDARD',
+    this.binanceProfile?.merchantLevel() ?? this.restoredUi?.merchantLevel ?? 'STANDARD',
   );
 
-  readonly makerFeeRate = computed<number>(() => {
-    return MAKER_FEE_RATES[this.merchantLevel()] ?? MAKER_FEE_RATES.STANDARD;
-  });
-
+  readonly makerFeeRate = computed<number>(
+    () => MAKER_FEE_RATES[this.merchantLevel()] ?? MAKER_FEE_RATES.STANDARD,
+  );
   readonly makerFeePct = computed<number>(() => Number((this.makerFeeRate() * 100).toFixed(3)));
 
-  // --- Mode A: Cycle Arbitrage Inputs ---
-  readonly capitalUsdt = signal<number>(1000);
-  readonly buyPrice = signal<number>(980.0);
-  readonly sellPrice = signal<number>(1005.0);
-  readonly buyRole = signal<P2PRole>('TAKER');
+  // ─── Tab 1: Cycle & VWAP Parameters ───
+  readonly capitalUsdt = signal<number>(2500);
+  readonly buyPrice = signal<number>(0);
+  readonly sellPrice = signal<number>(0);
+  readonly buyRole = signal<P2PRole>('MAKER');
   readonly sellRole = signal<P2PRole>('MAKER');
   readonly sourceBank = signal<BankCode>('BANESCO');
   readonly targetBank = signal<BankCode>('BANESCO');
   readonly isInterbank = signal<boolean>(false);
+  readonly interbankSenderOnly = signal<boolean>(this.restoredUi?.interbankSenderOnly ?? true);
+  readonly igtfEnabled = signal<boolean>(this.restoredUi?.igtfEnabled ?? false);
+  readonly networkFeeEnabled = signal<boolean>(this.restoredUi?.networkFeeEnabled ?? false);
+  readonly networkFeeUsdt = signal<number>(this.restoredUi?.networkFeeUsdt ?? 1.0);
   readonly extraFixedFeeVes = signal<number>(0);
 
-  // --- VES Intraday / Overnight Devaluation Stress Simulator ---
-  readonly devaluationSlippagePct = signal<number>(this.restoredUi?.devaluationSlippagePct ?? 0);
+  // ─── VES Hold Devaluation Stress (now wired into core cycle math!) ───
+  readonly devaluationSlippagePct = signal<number>(
+    this.restoredUi?.devaluationSlippagePct ?? 0.5,
+  );
   readonly holdHoursInVes = signal<number>(this.restoredUi?.holdHoursInVes ?? 2);
 
-  // --- Mode B: 3-Way Reverse Goal Planner Inputs & Active Goal Persistence ---
+  readonly bankCodes: readonly BankCode[] = Object.keys(VENEZUELAN_BANK_FEES) as BankCode[];
+  readonly bankFeeMap = VENEZUELAN_BANK_FEES;
+
+  // ─── Tab 2: Reverse 360° & Classic APR Benchmark ───
   private readonly savedDailyGoal = this.storage.get<ActiveDailyGoalState>(ACTIVE_DAILY_GOAL_KEY);
   readonly activeDailyGoal = signal<ActiveDailyGoalState | null>(this.savedDailyGoal);
-
-  readonly targetGoalUsd = signal<number>(this.savedDailyGoal?.targetGoalUsd ?? 35);
-  readonly availableCapitalGoal = signal<number>(this.savedDailyGoal?.availableCapitalUsdt ?? 1000);
-  readonly desiredCyclesPerDay = signal<number>(this.savedDailyGoal?.desiredCyclesPerDay ?? 2);
+  readonly targetGoalUsd = signal<number>(this.savedDailyGoal?.targetGoalUsd ?? 200);
+  readonly availableCapitalGoal = signal<number>(
+    this.savedDailyGoal?.availableCapitalUsdt ?? 2500,
+  );
+  readonly desiredCyclesPerDay = signal<number>(this.savedDailyGoal?.desiredCyclesPerDay ?? 4);
   readonly operationalShiftHours = signal<number>(8);
 
-  // --- Mode C: Compound Growth Projector Inputs ---
-  readonly compoundInitialCapital = signal<number>(5000);
-  readonly compoundNetMarginPct = signal<number>(0.95);
-  readonly compoundCyclesPerDay = signal<number>(2);
-  readonly compoundOperationalDays = signal<number>(90);
-  readonly compoundReinvestmentRate = signal<number>(
-    this.restoredUi?.compoundReinvestmentRate ?? 50,
-  );
-  readonly compoundReferenceRate = signal<number>(800.0);
+  // Classic APR Benchmark (preserves public API + unit test contract)
+  readonly targetUsd = signal<number>(20);
+  readonly aprPct = signal<number>(10);
+  readonly daysPerYear = signal<number>(DEFAULT_DAYS_PER_YEAR);
+  readonly rate = signal<number>(0);
+  readonly bands = [10, 20, 30, 50, 80, 120] as const;
+  private readonly classicTargets = [15, 20, 35, 50, 100] as const;
 
-  // --- Mode D: Team Delegation & Scaling ($1,000/day Desk) ---
+  readonly result = computed(() => {
+    const t = this.clampMoney(this.targetUsd());
+    const a = this.clampMoney(this.aprPct());
+    const d = Math.max(1, Math.round(this.clampMoney(this.daysPerYear())));
+    if (t <= 0 || a <= 0) return null;
+    return capitalFromDailyIncome(t, a / 100, d);
+  });
+
+  readonly annual = computed<number>(() => this.result()?.annual ?? 0);
+  readonly capital = computed<number>(() => this.result()?.capital ?? 0);
+  readonly capitalBs = computed<number>(() => {
+    const cap = this.capital();
+    const r = this.clampMoney(this.rate());
+    return cap > 0 && r > 0 ? toBs(cap, r) : 0;
+  });
+
+  readonly table = computed<ClassicTableRowView[]>(() => {
+    const d = Math.max(1, Math.round(this.clampMoney(this.daysPerYear())));
+    return this.classicTargets.map((target) => ({
+      target,
+      cells: this.bands.map((apr) => {
+        const res = capitalFromDailyIncome(target, apr / 100, d);
+        return res.capital;
+      }),
+    }));
+  });
+
+  // ─── Compound Preview Inputs (powers /growth-projector Bridge Card) ───
+  readonly compoundInitialCapital = signal<number>(2500);
+  readonly compoundNetMarginPct = signal<number>(1.2);
+  readonly compoundCyclesPerDay = signal<number>(2);
+  readonly compoundOperationalDays = signal<number>(30);
+  readonly compoundReinvestmentRate = signal<number>(
+    this.restoredUi?.compoundReinvestmentRate ?? 100,
+  );
+  readonly compoundReferenceRate = signal<number>(0);
+
+  // ─── Tab 3: Team Desk & Real Operator Audits ───
   readonly teamDeskCapital = signal<number>(this.restoredUi?.teamDeskCapital ?? 10000);
-  readonly teamReferenceRate = signal<number>(800.0);
+  readonly teamReferenceRate = signal<number>(0);
   readonly teamExpectedSpreadPct = signal<number>(this.restoredUi?.teamExpectedSpreadPct ?? 0.9);
   readonly leaderDailyCycles = signal<number>(this.restoredUi?.leaderDailyCycles ?? 2.0);
   readonly teamOperators = signal<OperatorProfile[]>(
     this.restoredUi?.teamOperators ?? [
       {
         id: 'op-william',
-        name: 'William (Operador Principal)',
+        name: 'Operador 1 (Principal)',
         assignedCapitalUsdt: 5000,
         commissionSplitPct: 30,
         targetDailyCycles: 2.5,
@@ -273,440 +377,149 @@ export class IncomeCalculator implements OnInit, OnDestroy {
     this.storage.get<OperatorSettlementRecord[]>(OPERATOR_SETTLEMENTS_KEY) ?? [],
   );
 
-  // --- Mode E: Classic & P2P APR Benchmark Inputs ---
-  readonly targetUsd = signal<number>(35);
-  readonly aprPct = signal<number>(15);
-  readonly daysPerYear = signal<number>(DEFAULT_DAYS_PER_YEAR);
-  readonly rate = signal<number>(800);
+  // ─── Tab 4: MCP Risk & Liquidity Suite (Strictly Typed & Fail-Closed) ───
+  readonly mcpIncomeLoading = signal<boolean>(false);
+  readonly rebalanceCapitalUsdt = signal<number>(10000);
+  readonly rebalanceRiskMode = signal<'CONSERVATIVE' | 'AGGRESSIVE' | 'BALANCED'>('BALANCED');
+  readonly impactTradeSizeUsdt = signal<number>(2500);
+  readonly impactCurrentExposureUsdt = signal<number>(3700);
+  readonly impactExposureLimitUsdt = signal<number>(10000);
+  readonly hedgeRatioPct = signal<number>(50);
 
-  // --- Real Treasury & FIFO Snapshot ---
+  readonly mcpTradeImpactResult = signal<NormalizedTradeImpactView | null>(null);
+  readonly mcpRebalanceResult = signal<NormalizedRebalanceView | null>(null);
+  readonly mcpOrderbookPressure = signal<NormalizedOrderbookPressureView | null>(null);
+  readonly mcpDeltaHedgeResult = signal<NormalizedDeltaHedgeView | null>(null);
+  readonly mcpRunwayResult = signal<{
+    operationalDays: number;
+    projectedFinalCapitalUsdt: number | null;
+    totalNetProfitUsdt: number | null;
+    hasReachedBankingWall: boolean;
+    bankingWallMessage: string | null;
+  } | null>(null);
+  readonly mcpTradeRiskVerdict = signal<{
+    approved: boolean | null;
+    score: number | null;
+    reason: string;
+  } | null>(null);
+
+  // ─── Role-Accurate L2 Orderbook VWAP Computation ───
+  readonly roleBookPrices = computed(() => {
+    const depth = this.binance.marketDepth();
+    if (!depth || depth.bestBuyPrice <= 0 || depth.bestSellPrice <= 0) return null;
+    return resolveRoleOrientedBookPrices(
+      depth,
+      this.buyRole(),
+      this.sellRole(),
+      Math.max(1, this.clampMoney(this.capitalUsdt())),
+    );
+  });
+
+  readonly activeBuyVwap = computed<OrderbookVwapResult | null>(
+    () => this.roleBookPrices()?.buyVwap ?? null,
+  );
+  readonly activeSellVwap = computed<OrderbookVwapResult | null>(
+    () => this.roleBookPrices()?.sellVwap ?? null,
+  );
+
+  readonly measuredVwapSlippagePct = computed<number | null>(() => {
+    const rb = this.roleBookPrices();
+    if (!rb) return null;
+    const total = rb.buyVwap.slippagePct + rb.sellVwap.slippagePct;
+    return Number(total.toFixed(3));
+  });
+
+  readonly isLivePricesSynced = computed<boolean>(() => {
+    const rb = this.roleBookPrices();
+    if (!rb) return false;
+    return (
+      Math.abs(this.buyPrice() - rb.buyPrice) < 0.02 &&
+      Math.abs(this.sellPrice() - rb.sellPrice) < 0.02
+    );
+  });
+
+  readonly effectiveReferenceRateVes = computed<number>(() => {
+    if (this.sellPrice() > 0) return this.sellPrice();
+    if (this.buyPrice() > 0) return this.buyPrice();
+    const rb = this.roleBookPrices();
+    if (rb && rb.askTop > 0) return rb.askTop;
+    const par = this.finance360.currentParallelRate();
+    if (par > 0) return par;
+    const rates = this.cotizave.ratesByMarket();
+    const cRate = rates['binance']?.ask ?? rates['parallel']?.mid ?? rates['oficial']?.mid ?? 0;
+    return cRate > 0 ? cRate : 0;
+  });
+
+  // ─── Reactive Ledger Telemetry & Daily Goal Progress ───
+  readonly reactiveOperations = computed<Operation[]>(() => {
+    this.ledgerVersion(); // subscribe to tick
+    return this.storage.get<Operation[]>(OPS_KEY) ?? [];
+  });
+
   readonly treasuryTelemetry = computed(() => {
+    const ops = this.reactiveOperations();
+    const fifo = computeFifoAccounting(ops);
     const summary = this.accounts.treasurySummary();
     const totalDailyLimitVes = summary.accountsUsage.reduce(
-      (acc, u) => acc + u.account.dailyLimitVes,
+      (s, u) => s + (u.account.dailyLimitVes || 0),
       0,
     );
     const remainingDailyLimitVes = summary.accountsUsage.reduce(
-      (acc, u) => acc + Math.max(0, u.remainingLimitVes),
+      (s, u) => s + (u.remainingLimitVes || 0),
       0,
     );
-    const activeAccountsCount = summary.accountsUsage.length;
-
-    const ops = this.storage.get<Operation[]>(OPS_KEY) ?? [];
-    let openFifoUsdt = 0;
-    let openFifoAvgVes = 0;
-    if (ops.length > 0) {
-      try {
-        const fifo = computeFifoAccounting(ops);
-        openFifoUsdt = fifo.openInventoryAmount;
-        openFifoAvgVes = fifo.openInventoryAvgPriceVes;
-      } catch {
-        openFifoUsdt = 0;
-      }
-    }
-
     return {
-      totalDailyLimitVes: totalDailyLimitVes > 0 ? totalDailyLimitVes : 1_500_000,
-      remainingDailyLimitVes: remainingDailyLimitVes > 0 ? remainingDailyLimitVes : 1_500_000,
-      hasRealAccounts: activeAccountsCount > 0,
-      activeAccountsCount,
+      openFifoUsdt: Number(fifo.openInventoryAmount.toFixed(2)),
+      openFifoAvgVes: Number(fifo.openInventoryAvgPriceVes.toFixed(2)),
+      realizedProfitVes: Number(fifo.realizedPnlVes.toFixed(2)),
       totalBalanceVes: summary.totalBalanceVes,
-      openFifoUsdt: Number(openFifoUsdt.toFixed(2)),
-      openFifoAvgVes: Number(openFifoAvgVes.toFixed(2)),
+      totalDailyLimitVes,
+      remainingDailyLimitVes,
+      accountsUsage: summary.accountsUsage,
     };
   });
 
-  /** Live tracker comparing today's closed P2P operations against the Active Daily Goal. */
   readonly liveDailyGoalTracker = computed(() => {
-    const ops = this.storage.get<Operation[]>(OPS_KEY) ?? [];
-    const todaySummary = computeDashboard(ops).today;
-    const pinned = this.activeDailyGoal();
-    const goalUsd = pinned ? pinned.targetGoalUsd : this.targetGoalUsd();
-    const targetCycles = pinned ? pinned.desiredCyclesPerDay : this.desiredCyclesPerDay();
-    const targetSellVes = pinned ? pinned.requiredSellPriceVes : this.sellPrice();
-
-    const todayPnlUsdt = Number(todaySummary.pnlUsdt.toFixed(2));
-    const todayPnlVes = Number(todaySummary.pnlVes.toFixed(2));
-    const todayOpsCount = todaySummary.operations;
-    const completedCyclesEst = Number((todayOpsCount / 2).toFixed(1));
-    const progressPct =
-      goalUsd > 0 ? Math.min(100, Math.max(0, Math.round((todayPnlUsdt / goalUsd) * 100))) : 0;
-    const remainingUsd = Number(Math.max(0, goalUsd - todayPnlUsdt).toFixed(2));
-    const isAchieved = goalUsd > 0 && todayPnlUsdt >= goalUsd;
-
+    const ops = this.reactiveOperations();
+    const refRate = this.effectiveReferenceRateVes();
+    const dash = computeDashboard(ops);
+    const goal = this.activeDailyGoal();
+    const targetUsd = goal?.targetGoalUsd ?? this.clampMoney(this.targetGoalUsd());
+    const earnedUsd =
+      dash.today.pnlUsdt !== 0
+        ? Number(dash.today.pnlUsdt.toFixed(2))
+        : refRate > 0
+          ? Number((dash.today.pnlVes / refRate).toFixed(2))
+          : 0;
+    const pct = targetUsd > 0 ? Math.min(100, Math.max(0, (earnedUsd / targetUsd) * 100)) : 0;
+    const remainingUsd = Math.max(0, Number((targetUsd - earnedUsd).toFixed(2)));
+    const perCycleUsd = this.cycleResult()?.netGainUsd ?? 0;
+    const remainingCycles =
+      perCycleUsd > 0 ? Math.ceil(remainingUsd / perCycleUsd) : 0;
     return {
-      isPinned: pinned !== null,
-      goalUsd,
-      targetCycles,
-      targetSellVes,
-      todayPnlUsdt,
-      todayPnlVes,
-      todayOpsCount,
-      completedCyclesEst,
-      progressPct,
+      targetUsd,
+      earnedUsd,
+      pct: Number(pct.toFixed(1)),
       remainingUsd,
-      isAchieved,
-      updatedAt: pinned?.updatedAt ?? null,
+      remainingCycles,
+      todayOpsCount: dash.today.operations,
     };
   });
 
-  private readonly persistEffect = effect(() => {
-    this.storage.set(CALC_UI_KEY, {
-      activeMode: this.activeMode(),
-      compoundReinvestmentRate: this.compoundReinvestmentRate(),
-      merchantLevel: this.merchantLevel(),
-      devaluationSlippagePct: this.devaluationSlippagePct(),
-      holdHoursInVes: this.holdHoursInVes(),
-      teamDeskCapital: this.teamDeskCapital(),
-      teamExpectedSpreadPct: this.teamExpectedSpreadPct(),
-      leaderDailyCycles: this.leaderDailyCycles(),
-      teamOperators: this.teamOperators(),
-    });
-  });
+  // ─── Core Arbitrage Cycle (Exact Multiplicative Cascade) ───
+  readonly activeIgtfFraction = computed<number>(() => (this.igtfEnabled() ? 0.03 : 0));
+  readonly activeNetworkFeeUsdt = computed<number>(() =>
+    this.networkFeeEnabled() ? this.clampMoney(this.networkFeeUsdt()) : 0,
+  );
 
-  private readonly liveBookSyncEffect = effect(() => {
-    const isAuto = this.autoSyncLiveOrderbook();
-    const depth = this.binance.marketDepth();
-    if (isAuto && depth && depth.bestBuyPrice > 0 && depth.bestSellPrice > 0) {
-      this.buyPrice.set(depth.bestBuyPrice);
-      this.sellPrice.set(depth.bestSellPrice);
-      this.compoundReferenceRate.set(depth.bestSellPrice);
-      this.teamReferenceRate.set(depth.bestSellPrice);
-      this.rate.set(depth.bestSellPrice);
-    }
-  });
-
-  /** Resuelve la mejor referencia de precio de mercado disponible (Libro L2 > Historial > Finanzas 360 > Cotizave). */
-  resolveBestAvailableMarketPrices(): { buy: number; sell: number; source: string } {
-    // 1. Profundidad L2 de Binance en memoria o persistida en disco
-    const depth = this.binance.marketDepth();
-    if (depth && depth.bestBuyPrice > 0 && depth.bestSellPrice > 0) {
-      return { buy: depth.bestBuyPrice, sell: depth.bestSellPrice, source: 'Binance P2P L2' };
-    }
-
-    // 2. Último snapshot registrado en el historial de mercado
-    const history = this.marketHistory.history();
-    if (history.length > 0) {
-      const latest = history[history.length - 1];
-      if (latest.bestBuyPrice > 0 && latest.bestSellPrice > 0) {
-        return { buy: latest.bestBuyPrice, sell: latest.bestSellPrice, source: 'Historial de Mercado' };
-      }
-    }
-
-    // 3. Tasa paralela de Finanzas 360
-    const parallel = this.finance360.currentParallelRate();
-    if (parallel > 0) {
-      const sell = Number((parallel * 1.015).toFixed(2));
-      return { buy: parallel, sell, source: 'Tasa Paralela Finanzas 360' };
-    }
-
-    // 4. Cotizave Binance market rate
-    const cotizaveRates = this.cotizave.ratesByMarket();
-    const binanceRate = cotizaveRates['binance']?.ask || cotizaveRates['binance']?.bid;
-    if (binanceRate && binanceRate > 0) {
-      return { buy: binanceRate, sell: Number((binanceRate * 1.015).toFixed(2)), source: 'Cotizave P2P' };
-    }
-
-    // 5. Fallback por defecto vigente en el mercado venezolano
-    return { buy: 980.0, sell: 1005.0, source: 'Referencia P2P' };
-  }
-
-  constructor() {
-    // Hidratar con la mejor cotización disponible de inmediato
-    const init = this.resolveBestAvailableMarketPrices();
-    this.buyPrice.set(init.buy);
-    this.sellPrice.set(init.sell);
-    this.compoundReferenceRate.set(init.sell);
-    this.teamReferenceRate.set(init.sell);
-    this.rate.set(init.sell);
-  }
-
-  ngOnInit(): void {
-    // Mantener fresco el libro L2 cada 30 segundos
-    this.binance.startAutoRefresh(30_000, 'USDT');
-    const depth = this.binance.marketDepth();
-    if (!depth || depth.bestBuyPrice <= 0 || depth.bestSellPrice <= 0) {
-      void this.loadBinancePrices(true);
-    } else if (this.autoSyncLiveOrderbook()) {
-      this.buyPrice.set(depth.bestBuyPrice);
-      this.sellPrice.set(depth.bestSellPrice);
-      this.compoundReferenceRate.set(depth.bestSellPrice);
-      this.teamReferenceRate.set(depth.bestSellPrice);
-      this.rate.set(depth.bestSellPrice);
-    }
-  }
-
-  ngOnDestroy(): void {
-    this.binance.stopAutoRefresh();
-  }
-
-  /** Template helper: collapse NaN/empty/negative money entries to 0. */
-  clampMoney(v: number): number {
-    return sharedClampMoney(v);
-  }
-
-  /** Manual edit handlers: pauses live auto-sync so operator typing is not overwritten. */
-  onBuyPriceManualChange(val: number): void {
-    this.autoSyncLiveOrderbook.set(false);
-    this.buyPrice.set(this.clampMoney(val));
-  }
-
-  onSellPriceManualChange(val: number): void {
-    this.autoSyncLiveOrderbook.set(false);
-    this.sellPrice.set(this.clampMoney(val));
-  }
-
-  /** Direct 1-click button to fix buy price to Binance P2P best buy. */
-  applyLiveBuyPrice(): void {
-    const depth = this.binance.marketDepth();
-    if (depth && depth.bestBuyPrice > 0) {
-      this.buyPrice.set(depth.bestBuyPrice);
-      this.toast.info(`Precio de compra sincronizado con libro L2: ${depth.bestBuyPrice.toFixed(2)} Bs`);
-    } else {
-      void this.loadBinancePrices(true);
-    }
-  }
-
-  /** Direct 1-click button to fix sell price to Binance P2P best sell. */
-  applyLiveSellPrice(): void {
-    const depth = this.binance.marketDepth();
-    if (depth && depth.bestSellPrice > 0) {
-      this.sellPrice.set(depth.bestSellPrice);
-      this.toast.info(`Precio de venta sincronizado con libro L2: ${depth.bestSellPrice.toFixed(2)} Bs`);
-    } else {
-      void this.loadBinancePrices(true);
-    }
-  }
-
-  /** Toggles between live L2 auto-sync and manual simulation modeling. */
-  toggleAutoSyncLiveOrderbook(): void {
-    const next = !this.autoSyncLiveOrderbook();
-    this.autoSyncLiveOrderbook.set(next);
-    if (next) {
-      const depth = this.binance.marketDepth();
-      if (depth && depth.bestBuyPrice > 0 && depth.bestSellPrice > 0) {
-        this.buyPrice.set(depth.bestBuyPrice);
-        this.sellPrice.set(depth.bestSellPrice);
-        this.compoundReferenceRate.set(depth.bestSellPrice);
-        this.teamReferenceRate.set(depth.bestSellPrice);
-        this.rate.set(depth.bestSellPrice);
-        this.toast.success('Auto-sincronización con libro L2 reactivada.');
-      } else {
-        void this.loadBinancePrices(true);
-      }
-    } else {
-      this.toast.info('Auto-sincronización pausada (modo simulación manual activo).');
-    }
-  }
-
-  /** Quick role preset switcher for Mode A & Mode B. */
-  applyRolePreset(buy: P2PRole, sell: P2PRole): void {
-    this.buyRole.set(buy);
-    this.sellRole.set(sell);
-  }
-
-  /** Calculates and sets the exact sellPrice needed to earn `targetNetRoiPct` over current `buyPrice` + fees. */
-  applyQuickNetMarginTarget(targetNetRoiPct: number): void {
-    this.autoSyncLiveOrderbook.set(false);
-    const buy = this.buyPrice();
-    if (buy <= 0) return;
-    const feeRate = this.makerFeeRate();
-    const buyFee = this.buyRole() === 'MAKER' ? feeRate : 0;
-    const sellFee = this.sellRole() === 'MAKER' ? feeRate : 0;
-    const bankRate = this.isInterbank()
-      ? VENEZUELAN_BANK_FEES[this.sourceBank()].transferInterbankFeePct +
-        VENEZUELAN_BANK_FEES[this.targetBank()].pagoMovilFeePct
-      : 0;
-    const totalFrictionPct = (buyFee + sellFee + bankRate) * 100;
-    const requiredNominalSpreadPct = totalFrictionPct + targetNetRoiPct;
-    const nextSell = Number((buy * (1 + requiredNominalSpreadPct / 100)).toFixed(2));
-    this.sellPrice.set(nextSell);
-    this.toast.info(
-      `Precio de venta ajustado a ${nextSell.toFixed(2)} Bs para lograr +${targetNetRoiPct}% neto.`,
-    );
-  }
-
-  /** Swap buy and sell prices if user inverted them accidentally. */
-  swapBuyAndSellPrices(): void {
-    this.autoSyncLiveOrderbook.set(false);
-    const b = this.buyPrice();
-    const s = this.sellPrice();
-    this.buyPrice.set(s);
-    this.sellPrice.set(b);
-  }
-
-  // --- Computed Mode A: Cycle Arbitrage, Break-Even Floor & Velocity ---
   readonly cycleResult = computed<ArbitrageCycleResult | null>(() => {
+    const cap = this.clampMoney(this.capitalUsdt());
+    const buy = this.clampMoney(this.buyPrice());
+    const sell = this.clampMoney(this.sellPrice());
+    if (cap <= 0 || buy <= 0 || sell <= 0) return null;
     try {
-      if (this.capitalUsdt() <= 0 || this.buyPrice() <= 0 || this.sellPrice() <= 0) {
-        return null;
-      }
-      const base = computeArbitrageCycle({
-        capitalUsdt: this.capitalUsdt(),
-        buyPrice: this.buyPrice(),
-        sellPrice: this.sellPrice(),
-        buyRole: this.buyRole(),
-        sellRole: this.sellRole(),
-        sourceBank: this.sourceBank(),
-        targetBank: this.targetBank(),
-        isInterbank: this.isInterbank(),
-        makerFeeRate: this.makerFeeRate(),
-      });
-      const extraVes = this.extraFixedFeeVes();
-      if (extraVes <= 0) return base;
-
-      const bankFeesVes = base.bankFeesVes + extraVes;
-      const netProceedsVes = base.grossProceedsVes - bankFeesVes;
-      const netGainVes = netProceedsVes - base.capitalVesInvested;
-      const netGainUsd = netGainVes / this.sellPrice();
-      const roiCyclePct = (netGainVes / base.capitalVesInvested) * 100;
-      const effectiveFeeDragPct = base.spreadNominalPct - roiCyclePct;
-
-      return {
-        ...base,
-        bankFeesVes,
-        netProceedsVes,
-        netGainVes,
-        netGainUsd,
-        roiCyclePct,
-        effectiveFeeDragPct,
-      };
-    } catch {
-      return null;
-    }
-  });
-
-  /** Exact minimum sell price in Bs where cycle PnL = $0 after VIP Maker/Taker & Bank fees. */
-  readonly cycleBreakEvenSellPrice = computed<number>(() => {
-    const buy = this.buyPrice();
-    const cap = this.capitalUsdt();
-    if (buy <= 0 || cap <= 0) return 0;
-    const feeRate = this.makerFeeRate();
-    const buyFee = this.buyRole() === 'MAKER' ? feeRate : 0;
-    const sellFee = this.sellRole() === 'MAKER' ? feeRate : 0;
-    const srcBankFee = this.isInterbank()
-      ? VENEZUELAN_BANK_FEES[this.sourceBank()].transferInterbankFeePct
-      : 0;
-    const tgtBankFee = this.isInterbank()
-      ? VENEZUELAN_BANK_FEES[this.targetBank()].pagoMovilFeePct
-      : 0;
-
-    const netCryptoSold = cap * (1 - buyFee) * (1 - sellFee);
-    if (netCryptoSold <= 0) return 0;
-    const totalCostVes = cap * buy * (1 + srcBankFee) + this.extraFixedFeeVes();
-    const breakEvenSell = totalCostVes / (netCryptoSold * (1 - tgtBankFee));
-    return Number(breakEvenSell.toFixed(2));
-  });
-
-  readonly cycleGoldenVerdict = computed<GoldenSpreadCheck | null>(() => {
-    const c = this.cycleResult();
-    if (!c) return null;
-    return evaluateGoldenSpread(c.roiCyclePct);
-  });
-
-  /**
-   * Simulates the real purchasing-power impact (in USDT) if the Bolívar (VES) devalues
-   * by `devaluationSlippagePct`% while the operator holds VES waiting to repurchase USDT.
-   */
-  readonly devaluationStressMetrics = computed(() => {
-    const c = this.cycleResult();
-    const buy = this.buyPrice();
-    const sell = this.sellPrice();
-    if (!c || buy <= 0 || sell <= 0 || c.capitalUsdt <= 0) return null;
-
-    const devalPct = Math.max(0, this.devaluationSlippagePct());
-    const nextRepurchaseRateVes = Number((buy * (1 + devalPct / 100)).toFixed(2));
-    const usdtRepurchasedAfterDeval =
-      nextRepurchaseRateVes > 0 ? c.netProceedsVes / nextRepurchaseRateVes : 0;
-    const realNetGainUsdt = Number((usdtRepurchasedAfterDeval - c.capitalUsdt).toFixed(2));
-    const realRoiAfterDevalPct = Number(((realNetGainUsdt / c.capitalUsdt) * 100).toFixed(2));
-    const erodedUsdt = Number(Math.max(0, c.netGainUsd - realNetGainUsdt).toFixed(2));
-
-    // Exact % rise in buyPrice that wipes out 100% of the cycle's net gain (PnL = 0 USDT)
-    const maxDevalTolerancePct =
-      c.capitalVesInvested > 0
-        ? Number(Math.max(0, (c.netProceedsVes / c.capitalVesInvested - 1) * 100).toFixed(2))
-        : 0;
-
-    // Protected sell price needed to preserve the target margin against expected devaluation
-    const baseTargetSell =
-      this.activeMode() === 'reverse'
-        ? (this.reverseSolverMatrix()?.requiredSellPriceVes ?? sell)
-        : sell;
-    const devalProtectedSellPriceVes = Number((baseTargetSell * (1 + devalPct / 100)).toFixed(2));
-
-    const status: 'SAFE' | 'ERODED' | 'LOSS' =
-      realRoiAfterDevalPct >= 0.5 ? 'SAFE' : realRoiAfterDevalPct > 0 ? 'ERODED' : 'LOSS';
-
-    return {
-      devalPct,
-      holdHours: this.holdHoursInVes(),
-      nextRepurchaseRateVes,
-      usdtRepurchasedAfterDeval: Number(usdtRepurchasedAfterDeval.toFixed(2)),
-      realNetGainUsdt,
-      realRoiAfterDevalPct,
-      erodedUsdt,
-      maxDevalTolerancePct,
-      devalProtectedSellPriceVes,
-      status,
-    };
-  });
-
-  readonly velocityProjections = computed<EnhancedVelocityRow[]>(() => {
-    const cycle = this.cycleResult();
-    if (!cycle) return [];
-    const dailyLimitVes = this.treasuryTelemetry().totalDailyLimitVes;
-    const marginFrac = cycle.roiCyclePct / 100;
-    const rates: { cycles: number; label: string }[] = [
-      { cycles: 1, label: 'Conservador' },
-      { cycles: 2, label: 'Estándar' },
-      { cycles: 3, label: 'Activo' },
-      { cycles: 5, label: 'Alta Rotación' },
-      { cycles: 8, label: 'Intensivo' },
-      { cycles: 10, label: 'Desk Pro' },
-    ];
-
-    return rates.map(({ cycles, label }) => {
-      const linearDailyUsd = cycle.netGainUsd * cycles;
-      const linearDailyVes = cycle.netGainVes * cycles;
-      const compoundFactor = marginFrac > -0.99 ? Math.pow(1 + marginFrac, cycles) - 1 : 0;
-      const compoundDailyUsd = cycle.capitalUsdt * compoundFactor;
-      const compoundRoiDayPct = compoundFactor * 100;
-      const dailyBankVolumeVes = (cycle.capitalVesInvested + cycle.netProceedsVes) * cycles;
-      const bankQuotaUsagePct =
-        dailyLimitVes > 0 ? Number(((dailyBankVolumeVes / dailyLimitVes) * 100).toFixed(1)) : 0;
-      const quotaStatus: 'SAFE' | 'WARNING' | 'EXCEEDED' =
-        bankQuotaUsagePct > 100 ? 'EXCEEDED' : bankQuotaUsagePct >= 75 ? 'WARNING' : 'SAFE';
-
-      return {
-        cyclesPerDay: cycles,
-        label,
-        linearDailyUsd,
-        linearDailyVes,
-        compoundDailyUsd,
-        compoundRoiDayPct,
-        weeklyGainUsd: linearDailyUsd * 7,
-        monthlyGainUsd: linearDailyUsd * 30,
-        dailyBankVolumeVes,
-        bankQuotaUsagePct,
-        quotaStatus,
-      };
-    });
-  });
-
-  // --- Computed Mode B: 3-Way Reverse Goal Engineering ---
-  readonly reverseGoalResult = computed<ReverseGoalResult | null>(() => {
-    try {
-      const targetUsd = this.targetGoalUsd();
-      const availCap = this.availableCapitalGoal();
-      const buy = this.buyPrice();
-      const sell = this.sellPrice();
-      if (targetUsd <= 0 || availCap <= 0 || buy <= 0 || sell <= 0) {
-        return null;
-      }
-
-      const cycle = computeArbitrageCycle({
-        capitalUsdt: availCap,
+      return computeArbitrageCycle({
+        capitalUsdt: cap,
         buyPrice: buy,
         sellPrice: sell,
         buyRole: this.buyRole(),
@@ -715,834 +528,817 @@ export class IncomeCalculator implements OnInit, OnDestroy {
         targetBank: this.targetBank(),
         isInterbank: this.isInterbank(),
         makerFeeRate: this.makerFeeRate(),
+        interbankSenderOnly: this.interbankSenderOnly(),
+        igtfPct: this.activeIgtfFraction(),
+        networkFeeUsdt: this.activeNetworkFeeUsdt(),
+        extraFixedFeeVes: this.clampMoney(this.extraFixedFeeVes()),
+        holdHoursInVes: this.clampMoney(this.holdHoursInVes()),
+        dailyDevaluationPct: this.clampMoney(this.devaluationSlippagePct()),
       });
-
-      const netGainPerCycleUsd = cycle.netGainUsd;
-      const roiCyclePct = cycle.roiCyclePct;
-
-      if (netGainPerCycleUsd <= 0) {
-        return {
-          dailyTargetUsd: targetUsd,
-          availableCapitalUsdt: availCap,
-          netGainPerCycleUsd: 0,
-          roiCyclePct: Number(roiCyclePct.toFixed(2)),
-          requiredCycles: Infinity,
-          totalDailyBankVolumeVes: 0,
-          isFeasible: false,
-          warning:
-            'El diferencial actual genera pérdida o ganancia nula tras descontar comisiones VIP y bancarias. Ajusta tu precio de venta por encima del piso de equilibrio.',
-        };
-      }
-
-      const rawCycles = targetUsd / netGainPerCycleUsd;
-      const requiredCycles = Math.ceil(rawCycles);
-      const totalDailyBankVolumeVes =
-        (cycle.capitalVesInvested + cycle.netProceedsVes) * requiredCycles;
-      const isFeasible = requiredCycles <= 10;
-
-      let warning: string | undefined;
-      if (requiredCycles > 10) {
-        warning = `Requiere ${requiredCycles} vueltas completas al día (${rawCycles.toFixed(2)} exactas). Con este capital y spread quemarás tus cupos bancarios antes de lograr la meta.`;
-      } else if (requiredCycles > 5) {
-        warning = `Requiere ${requiredCycles} vueltas al día (${rawCycles.toFixed(2)} exactas). Exige alta rotación o ampliar capital por lote.`;
-      }
-
-      return {
-        dailyTargetUsd: targetUsd,
-        availableCapitalUsdt: availCap,
-        netGainPerCycleUsd: Number(netGainPerCycleUsd.toFixed(2)),
-        roiCyclePct: Number(roiCyclePct.toFixed(2)),
-        requiredCycles,
-        totalDailyBankVolumeVes: Number(totalDailyBankVolumeVes.toFixed(2)),
-        isFeasible,
-        warning,
-      };
     } catch {
       return null;
     }
   });
 
-  /**
-   * 3-Way Reverse Engineering Matrix:
-   * 1. Exact cycles & cadence with current capital & spread
-   * 2. Required capital (USDT) to hit daily target in `desiredCyclesPerDay`
-   * 3. Required sell price (Bs) & net ROI % to hit daily target with current capital in `desiredCyclesPerDay`
-   */
-  readonly reverseSolverMatrix = computed(() => {
-    const targetUsd = this.targetGoalUsd();
-    const availCap = this.availableCapitalGoal();
-    const desiredCycles = Math.max(1, this.desiredCyclesPerDay());
-    const shiftHours = Math.max(1, this.operationalShiftHours());
-    const buy = this.buyPrice();
-    const sell = this.sellPrice();
-    if (targetUsd <= 0 || availCap <= 0 || buy <= 0 || sell <= 0) return null;
-
-    const unitCycle = computeArbitrageCycle({
-      capitalUsdt: availCap,
+  readonly targetSolveSnapshot = computed(() => {
+    const cap = this.clampMoney(this.capitalUsdt());
+    const buy = this.clampMoney(this.buyPrice());
+    if (cap <= 0 || buy <= 0) return null;
+    return solveTargetSellPriceForNetRoi({
+      capitalUsdt: cap,
       buyPrice: buy,
-      sellPrice: sell,
       buyRole: this.buyRole(),
       sellRole: this.sellRole(),
       sourceBank: this.sourceBank(),
       targetBank: this.targetBank(),
       isInterbank: this.isInterbank(),
       makerFeeRate: this.makerFeeRate(),
+      interbankSenderOnly: this.interbankSenderOnly(),
+      igtfPct: this.activeIgtfFraction(),
+      networkFeeUsdt: this.activeNetworkFeeUsdt(),
+      extraFixedFeeVes: this.clampMoney(this.extraFixedFeeVes()),
+      targetNetRoiPct: Math.max(0.5, this.riskRules?.config().minSpreadPct ?? 1.2),
+    });
+  });
+
+  readonly cycleBreakEvenSellPrice = computed<number>(() => {
+    const be = this.cycleResult()?.breakEvenSellPrice ?? this.targetSolveSnapshot()?.breakEvenSellPrice ?? 0;
+    return Number(be.toFixed(2));
+  });
+
+  readonly goldenSpreadCheck = computed<GoldenSpreadCheck | null>(() => {
+    const c = this.cycleResult();
+    if (!c) return null;
+    return evaluateGoldenSpread(c.roiCyclePct);
+  });
+
+  // ─── Institutional Risk & SQS Verdict (RiskRulesService + SpreadQualityService) ───
+  readonly sqs4hSnapshot = computed(
+    () => this.spreadQuality?.currentMarketQuality(this.buyRole(), this.sellRole())() ?? null,
+  );
+
+  readonly institutionalVerdict = computed<{
+    label: string;
+    tone: 'emerald' | 'amber' | 'danger';
+    detail: string;
+    capacityPct: number;
+  }>(() => {
+    const c = this.cycleResult();
+    const rulesCfg = this.riskRules?.config();
+    const tel = this.treasuryTelemetry();
+    const capacityPct =
+      tel.totalDailyLimitVes > 0
+        ? Math.min(
+            100,
+            Math.round(((tel.totalDailyLimitVes - tel.remainingDailyLimitVes) / tel.totalDailyLimitVes) * 100),
+          )
+        : 0;
+
+    if (!c) {
+      return {
+        label: 'SIN PRECIOS',
+        tone: 'amber',
+        detail: 'Sincroniza Binance L2 o ingresa precios de ciclo',
+        capacityPct,
+      };
+    }
+
+    if (rulesCfg?.apiStatus === 'down') {
+      return {
+        label: 'PAUSA KILLSWITCH',
+        tone: 'danger',
+        detail: 'Reglas de Riesgo en modo pausa',
+        capacityPct,
+      };
+    }
+
+    const minSpreadPct = rulesCfg?.minSpreadPct ?? 0.6;
+    if (c.roiCyclePct <= 0 || c.realNetGainUsdt !== undefined && c.realNetGainUsdt <= 0) {
+      return {
+        label: 'INVIABLE',
+        tone: 'danger',
+        detail: 'Comisiones o erosión VES absorben el margen',
+        capacityPct,
+      };
+    }
+    if (c.roiCyclePct < minSpreadPct) {
+      return {
+        label: 'CAUTELA',
+        tone: 'amber',
+        detail: `Spread ${c.roiCyclePct.toFixed(2)}% < mínimo RiskRules (${minSpreadPct}%)`,
+        capacityPct,
+      };
+    }
+    if (capacityPct >= 85) {
+      return {
+        label: 'CUPO CRÍTICO',
+        tone: 'amber',
+        detail: `Capacidad bancaria al ${capacityPct}%`,
+        capacityPct,
+      };
+    }
+    return {
+      label: 'APROBADO',
+      tone: 'emerald',
+      detail: `RiskRules OK · Capacidad ${capacityPct}%`,
+      capacityPct,
+    };
+  });
+
+  // ─── Stepped Cost Waterfall Chart Data (Matches Hero Mockup 1) ───
+  readonly costWaterfallStages = computed<WaterfallStageView[]>(() => {
+    const c = this.cycleResult();
+    const buy = this.buyPrice();
+    if (!c || buy <= 0) return [];
+    const sell = this.sellPrice();
+    const binancePct = c.capitalUsdt > 0 ? (c.binanceFeeUsdt / c.capitalUsdt) * 100 : 0;
+    const bankPct = c.capitalVesInvested > 0 ? (c.bankFeesVes / c.capitalVesInvested) * 100 : 0;
+    const igtfPct = c.capitalVesInvested > 0 ? ((c.igtfFeeVes ?? 0) / c.capitalVesInvested) * 100 : 0;
+    const netFeePct =
+      c.capitalVesInvested > 0
+        ? (((c.networkFeeVes ?? 0) + (c.extraFixedFeeVes ?? 0)) / c.capitalVesInvested) * 100
+        : 0;
+    const be = this.cycleBreakEvenSellPrice();
+    const netRoi = c.roiCyclePct;
+
+    const stages: WaterfallStageView[] = [
+      {
+        key: 'base',
+        label: 'Compra Base',
+        sublabel: `${buy.toFixed(2)} Bs`,
+        valueLabel: `${buy.toFixed(2)} Bs`,
+        heightPct: 78,
+        offsetPct: 0,
+        tone: 'base',
+      },
+      {
+        key: 'binance',
+        label: 'Fee Binance',
+        sublabel: `${this.buyRole()}/${this.sellRole()}`,
+        valueLabel: `-${binancePct.toFixed(2)}%`,
+        heightPct: Math.max(10, Math.min(34, binancePct * 24)),
+        offsetPct: 54,
+        tone: 'cost',
+      },
+      {
+        key: 'bank',
+        label: this.isInterbank() ? 'Pago Móvil' : 'Mismo Banco',
+        sublabel: this.sourceBank(),
+        valueLabel: `-${bankPct.toFixed(2)}%`,
+        heightPct: Math.max(8, Math.min(34, bankPct * 24)),
+        offsetPct: 44,
+        tone: 'cost',
+      },
+    ];
+
+    if (igtfPct > 0 || netFeePct > 0) {
+      const combined = igtfPct + netFeePct;
+      stages.push({
+        key: 'extra',
+        label: igtfPct > 0 ? 'IGTF + Red' : 'Red / Fijo',
+        sublabel: this.networkFeeEnabled() ? `TRC20 $${this.activeNetworkFeeUsdt()}` : 'Fijo',
+        valueLabel: `-${combined.toFixed(2)}%`,
+        heightPct: Math.max(10, Math.min(38, combined * 14)),
+        offsetPct: 34,
+        tone: 'cost',
+      });
+    }
+
+    stages.push(
+      {
+        key: 'breakeven',
+        label: 'Break-Even',
+        sublabel: 'Piso Exacto',
+        valueLabel: `${be.toFixed(2)} Bs`,
+        heightPct: 52,
+        offsetPct: 0,
+        tone: 'breakeven',
+      },
+      {
+        key: 'net',
+        label: 'Margen Limpio',
+        sublabel: `${sell.toFixed(2)} Bs`,
+        valueLabel: `${netRoi >= 0 ? '+' : ''}${netRoi.toFixed(2)}%`,
+        heightPct: Math.max(16, Math.min(82, Math.abs(netRoi) * 26)),
+        offsetPct: 0,
+        tone: netRoi >= 0 ? 'profit' : 'loss',
+      },
+    );
+
+    return stages;
+  });
+
+  // ─── VES Devaluation Erosion Curve (0% / 0.5% / 1.5% / 3.0% daily rate at holdHoursInVes) ───
+  readonly devaluationCurve = computed<DevalCurvePoint[]>(() => {
+    const cap = this.clampMoney(this.capitalUsdt());
+    const buy = this.clampMoney(this.buyPrice());
+    const sell = this.clampMoney(this.sellPrice());
+    if (cap <= 0 || buy <= 0 || sell <= 0) return [];
+    const holdH = Math.max(0.5, this.clampMoney(this.holdHoursInVes()));
+    const scenarios = [0, 0.5, 1.5, 3.0];
+
+    const raw = scenarios.map((devalPct) => {
+      const sim = computeArbitrageCycle({
+        capitalUsdt: cap,
+        buyPrice: buy,
+        sellPrice: sell,
+        buyRole: this.buyRole(),
+        sellRole: this.sellRole(),
+        sourceBank: this.sourceBank(),
+        targetBank: this.targetBank(),
+        isInterbank: this.isInterbank(),
+        makerFeeRate: this.makerFeeRate(),
+        interbankSenderOnly: this.interbankSenderOnly(),
+        igtfPct: this.activeIgtfFraction(),
+        networkFeeUsdt: this.activeNetworkFeeUsdt(),
+        extraFixedFeeVes: this.clampMoney(this.extraFixedFeeVes()),
+        holdHoursInVes: holdH,
+        dailyDevaluationPct: devalPct,
+      });
+      return {
+        devalPct,
+        label: `${devalPct}%`,
+        realNetUsdt: Number((sim.realNetGainUsdt ?? sim.netGainUsd).toFixed(2)),
+        erosionUsdt: Number((sim.vesHoldErosionUsdt ?? 0).toFixed(2)),
+      };
     });
 
-    const roiDecimal = unitCycle.roiCyclePct / 100;
-    const exactCycles =
-      unitCycle.netGainUsd > 0 ? Number((targetUsd / unitCycle.netGainUsd).toFixed(2)) : Infinity;
-    const minutesPerCycle =
-      Number.isFinite(exactCycles) && exactCycles > 0
-        ? Math.round((shiftHours * 60) / exactCycles)
-        : 0;
-    const usdtVolumePerHour =
-      Number.isFinite(exactCycles) && exactCycles > 0
-        ? Number(((availCap * exactCycles) / shiftHours).toFixed(2))
-        : 0;
+    const maxGain = Math.max(1, ...raw.map((r) => Math.abs(r.realNetUsdt)));
+    return raw.map((r) => ({
+      ...r,
+      barPct: Math.max(8, Math.min(100, Math.round((Math.max(0, r.realNetUsdt) / maxGain) * 100))),
+    }));
+  });
 
-    // Path 2: Capital needed for `desiredCycles` at current spread
-    const requiredCapitalForDesiredCyclesUsdt =
-      roiDecimal > 0 ? Number((targetUsd / (roiDecimal * desiredCycles)).toFixed(2)) : Infinity;
-    const capitalGapUsdt = Number.isFinite(requiredCapitalForDesiredCyclesUsdt)
-      ? Number(Math.max(0, requiredCapitalForDesiredCyclesUsdt - availCap).toFixed(2))
-      : Infinity;
+  // ─── Velocity Projections (reuses projectVelocityEarnings from @p2p/core) ───
+  readonly velocityProjections = computed<EnhancedVelocityRow[]>(() => {
+    const c = this.cycleResult();
+    if (!c) return [];
+    const baseList = projectVelocityEarnings(c, [...VELOCITY_CYCLE_STEPS]);
+    const totalDailyLimitVes = this.treasuryTelemetry().totalDailyLimitVes;
+    const labels: Record<number, string> = {
+      1: '1× Conservador',
+      2: '2× Estándar',
+      3: '3× Activo',
+      4: '4× Desk Pro',
+      5: '5× Alta Rotación',
+      10: '10× Institucional',
+    };
 
-    // Path 3: Sell Price & Net ROI needed with current `availCap` in `desiredCycles`
-    const requiredGainPerCycleUsd = targetUsd / desiredCycles;
-    const requiredNetRoiPerCyclePct = Number(((requiredGainPerCycleUsd / availCap) * 100).toFixed(2));
+    return baseList.map((row) => {
+      const r = c.roiCyclePct / 100;
+      const compoundFactor = r > -0.99 ? Math.pow(1 + r, row.cyclesPerDay) - 1 : 0;
+      const compoundDailyUsd = Number((c.capitalUsdt * compoundFactor).toFixed(2));
+      const bankQuotaUsagePct =
+        totalDailyLimitVes > 0
+          ? Number(((row.dailyBankVolumeVes / totalDailyLimitVes) * 100).toFixed(1))
+          : 0;
+      const quotaStatus: 'SAFE' | 'WARNING' | 'EXCEEDED' =
+        bankQuotaUsagePct > 100 ? 'EXCEEDED' : bankQuotaUsagePct >= 75 ? 'WARNING' : 'SAFE';
 
-    const feeRate = this.makerFeeRate();
-    const buyFee = this.buyRole() === 'MAKER' ? feeRate : 0;
-    const sellFee = this.sellRole() === 'MAKER' ? feeRate : 0;
-    const bankRate = this.isInterbank()
-      ? VENEZUELAN_BANK_FEES[this.sourceBank()].transferInterbankFeePct +
-        VENEZUELAN_BANK_FEES[this.targetBank()].pagoMovilFeePct
-      : 0;
-    const totalFrictionPct = (buyFee + sellFee + bankRate) * 100;
-    const requiredNominalSpreadPct = Number(
-      (totalFrictionPct + requiredNetRoiPerCyclePct).toFixed(2),
-    );
-    const requiredSellPriceVes = Number((buy * (1 + requiredNominalSpreadPct / 100)).toFixed(2));
+      return {
+        cyclesPerDay: row.cyclesPerDay,
+        label: labels[row.cyclesPerDay] ?? `${row.cyclesPerDay}×`,
+        linearDailyUsd: Number(row.dailyGainUsd.toFixed(2)),
+        linearDailyVes: Number(row.dailyGainVes.toFixed(2)),
+        compoundDailyUsd,
+        compoundRoiDayPct: Number((compoundFactor * 100).toFixed(2)),
+        weeklyGainUsd: Number(row.weeklyGainUsd.toFixed(2)),
+        monthlyGainUsd: Number(row.monthlyGainUsd.toFixed(2)),
+        dailyBankVolumeVes: Number(row.dailyBankVolumeVes.toFixed(2)),
+        bankQuotaUsagePct,
+        quotaStatus,
+      };
+    });
+  });
 
-    // Banking capacity check
-    const dailyBankLimitVes = this.treasuryTelemetry().totalDailyLimitVes;
-    const exactDailyBankVolVes = Number.isFinite(exactCycles)
-      ? (unitCycle.capitalVesInvested + unitCycle.netProceedsVes) * Math.ceil(exactCycles)
-      : 0;
-    const bankAccountsNeeded =
-      dailyBankLimitVes > 0 ? Math.max(1, Math.ceil(exactDailyBankVolVes / dailyBankLimitVes)) : 1;
-    const bankUsagePct =
-      dailyBankLimitVes > 0 ? Number(((exactDailyBankVolVes / dailyBankLimitVes) * 100).toFixed(1)) : 0;
+  // ─── Anti-SUDEBAN Ticket Split (reuses computeDynamicOrderLimits from @p2p/core) ───
+  readonly antiSudebanSplitPlan = computed(() => {
+    const cap =
+      this.activeMode() === 'reverse'
+        ? this.clampMoney(this.availableCapitalGoal())
+        : this.clampMoney(this.capitalUsdt());
+    const sell = this.clampMoney(this.sellPrice());
+    if (cap <= 0 || sell <= 0) return null;
+
+    const dyn = computeDynamicOrderLimits(cap, new Date().getHours(), sell);
+    const minTicketUsdt = Math.min(cap, Math.max(25, dyn.minTicketUsdt));
+    const maxTicketUsdt = Math.min(cap, Math.max(minTicketUsdt, Math.min(dyn.maxTicketUsdt, 650)));
+    const ticketCount = Math.max(1, Math.ceil(cap / maxTicketUsdt));
+    const avgTicketUsdt = Number((cap / ticketCount).toFixed(2));
+    const tickets = Array.from({ length: Math.min(6, ticketCount) }, (_, idx) => ({
+      index: idx + 1,
+      amountUsdt: avgTicketUsdt,
+      amountVes: Number((avgTicketUsdt * sell).toFixed(2)),
+      status: avgTicketUsdt <= 650 ? 'Seguro' : 'Revisar',
+    }));
 
     return {
-      exactCycles,
-      minutesPerCycle,
-      usdtVolumePerHour,
-      requiredCapitalForDesiredCyclesUsdt,
-      capitalGapUsdt,
-      requiredNetRoiPerCyclePct,
-      requiredNominalSpreadPct,
-      requiredSellPriceVes,
-      exactDailyBankVolVes,
-      bankAccountsNeeded,
-      bankUsagePct,
-      breakEvenSellPrice: this.cycleBreakEvenSellPrice(),
+      regime: dyn.regime,
+      antiPitufeoRule: dyn.antiPitufeoRule,
+      minTicketUsdt,
+      maxTicketUsdt,
+      estimatedOrdersPerCycle: ticketCount,
+      avgTicketUsdt,
+      tickets,
+    };
+  });
+
+  // ─── Tab 2: Exact Multiplicative Reverse Goal Solver ───
+  readonly reverseGoalResult = computed<ReverseGoalResult | null>(() => {
+    const target = this.clampMoney(this.targetGoalUsd());
+    const cap = this.clampMoney(this.availableCapitalGoal());
+    const buy = this.clampMoney(this.buyPrice());
+    const sell = this.clampMoney(this.sellPrice());
+    if (target <= 0 || cap <= 0 || buy <= 0 || sell <= 0) return null;
+    try {
+      return planReverseGoal({
+        dailyTargetUsd: target,
+        availableCapitalUsdt: cap,
+        buyPrice: buy,
+        sellPrice: sell,
+        bankCode: this.targetBank(),
+        buyRole: this.buyRole(),
+        sellRole: this.sellRole(),
+        isInterbank: this.isInterbank(),
+        makerFeeRate: this.makerFeeRate(),
+        interbankSenderOnly: this.interbankSenderOnly(),
+        igtfPct: this.activeIgtfFraction(),
+        networkFeeUsdt: this.activeNetworkFeeUsdt(),
+        extraFixedFeeVes: this.clampMoney(this.extraFixedFeeVes()),
+      });
+    } catch {
+      return null;
+    }
+  });
+
+  readonly reverseSolverMatrix = computed<ReverseSolverSummaryView | null>(() => {
+    const target = this.clampMoney(this.targetGoalUsd());
+    const cap = this.clampMoney(this.availableCapitalGoal());
+    const cycles = Math.max(1, Math.round(this.clampMoney(this.desiredCyclesPerDay())));
+    const buy = this.clampMoney(this.buyPrice());
+    const shiftH = Math.max(1, this.clampMoney(this.operationalShiftHours()));
+    if (target <= 0 || cap <= 0 || buy <= 0) return null;
+
+    const requiredProfitPerCycleUsd = target / cycles;
+    const requiredNetRoiPerCyclePct = (requiredProfitPerCycleUsd / cap) * 100;
+
+    const solved = solveTargetSellPriceForNetRoi({
+      capitalUsdt: cap,
+      buyPrice: buy,
+      buyRole: this.buyRole(),
+      sellRole: this.sellRole(),
+      sourceBank: this.sourceBank(),
+      targetBank: this.targetBank(),
+      isInterbank: this.isInterbank(),
+      makerFeeRate: this.makerFeeRate(),
+      interbankSenderOnly: this.interbankSenderOnly(),
+      igtfPct: this.activeIgtfFraction(),
+      networkFeeUsdt: this.activeNetworkFeeUsdt(),
+      extraFixedFeeVes: this.clampMoney(this.extraFixedFeeVes()),
+      targetNetRoiPct: requiredNetRoiPerCyclePct,
+    });
+
+    const curCycle = this.cycleResult();
+    const curRoiFrac = curCycle && curCycle.roiCyclePct > 0 ? curCycle.roiCyclePct / 100 : 0;
+    const requiredCapitalForDesiredCyclesUsdt =
+      curRoiFrac > 0 ? target / (cycles * curRoiFrac) : cap;
+    const capitalGapUsdt = Math.max(0, requiredCapitalForDesiredCyclesUsdt - cap);
+    const dailyBankVolumeVes = (cap * buy + cap * solved.targetSellPrice) * cycles;
+
+    return {
+      requiredCyclesAtCurrentSpread: this.reverseGoalResult()?.requiredCycles ?? cycles,
+      requiredCapitalForDesiredCyclesUsdt: Number(requiredCapitalForDesiredCyclesUsdt.toFixed(2)),
+      capitalGapUsdt: Number(capitalGapUsdt.toFixed(2)),
+      requiredSellPriceVes: Number(solved.targetSellPrice.toFixed(2)),
+      requiredNetRoiPerCyclePct: Number(requiredNetRoiPerCyclePct.toFixed(2)),
+      breakEvenSellPriceVes: Number(solved.breakEvenSellPrice.toFixed(2)),
+      dailyBankVolumeVes: Number(dailyBankVolumeVes.toFixed(2)),
+      minutesPerCycle: Number(((shiftH * 60) / cycles).toFixed(0)),
+      isFeasible: cycles <= 10 && requiredNetRoiPerCyclePct <= 5.0,
     };
   });
 
   readonly reverseCycleScenarios = computed<ReverseScenarioRow[]>(() => {
-    const targetUsd = this.targetGoalUsd();
-    const availCap = this.availableCapitalGoal();
-    const shiftHours = Math.max(1, this.operationalShiftHours());
-    const buy = this.buyPrice();
-    const sell = this.sellPrice();
-    if (targetUsd <= 0 || availCap <= 0 || buy <= 0 || sell <= 0) return [];
+    const target = this.clampMoney(this.targetGoalUsd());
+    const cap = this.clampMoney(this.availableCapitalGoal());
+    const buy = this.clampMoney(this.buyPrice());
+    const shiftH = Math.max(1, this.clampMoney(this.operationalShiftHours()));
+    if (target <= 0 || cap <= 0 || buy <= 0) return [];
 
-    const unitCycle = computeArbitrageCycle({
-      capitalUsdt: availCap,
-      buyPrice: buy,
-      sellPrice: sell,
-      buyRole: this.buyRole(),
-      sellRole: this.sellRole(),
-      sourceBank: this.sourceBank(),
-      targetBank: this.targetBank(),
-      isInterbank: this.isInterbank(),
-      makerFeeRate: this.makerFeeRate(),
-    });
-    const roiDecimal = unitCycle.roiCyclePct / 100;
+    const curCycle = this.cycleResult();
+    const curRoiFrac = curCycle && curCycle.roiCyclePct > 0 ? curCycle.roiCyclePct / 100 : 0;
 
-    const feeRate = this.makerFeeRate();
-    const buyFee = this.buyRole() === 'MAKER' ? feeRate : 0;
-    const sellFee = this.sellRole() === 'MAKER' ? feeRate : 0;
-    const bankRate = this.isInterbank()
-      ? VENEZUELAN_BANK_FEES[this.sourceBank()].transferInterbankFeePct +
-        VENEZUELAN_BANK_FEES[this.targetBank()].pagoMovilFeePct
-      : 0;
-    const totalFrictionPct = (buyFee + sellFee + bankRate) * 100;
-
-    const steps = [
-      { cycles: 1, label: '1 vuelta (Relajado)' },
-      { cycles: 2, label: '2 vueltas (Óptimo)' },
-      { cycles: 3, label: '3 vueltas (Estándar)' },
-      { cycles: 5, label: '5 vueltas (Intenso)' },
-      { cycles: 8, label: '8 vueltas (Turbo Desk)' },
-    ];
-
-    return steps.map(({ cycles, label }) => {
-      const reqCap = roiDecimal > 0 ? Number((targetUsd / (roiDecimal * cycles)).toFixed(2)) : 0;
-      const gap = reqCap > 0 ? Number(Math.max(0, reqCap - availCap).toFixed(2)) : 0;
-      const reqNetRoiPct = Number(((targetUsd / cycles / availCap) * 100).toFixed(2));
-      const reqSellPrice = Number(
-        (buy * (1 + (totalFrictionPct + reqNetRoiPct) / 100)).toFixed(2),
-      );
-      const dailyBankVol = reqCap > 0 ? reqCap * (buy + sell) * cycles : availCap * (buy + reqSellPrice) * cycles;
-      const minutesPerCycle = Math.round((shiftHours * 60) / cycles);
-
+    return [1, 2, 3, 4, 6, 8].map((cycles) => {
+      const reqRoiPct = (target / (cycles * cap)) * 100;
+      const solved = solveTargetSellPriceForNetRoi({
+        capitalUsdt: cap,
+        buyPrice: buy,
+        buyRole: this.buyRole(),
+        sellRole: this.sellRole(),
+        sourceBank: this.sourceBank(),
+        targetBank: this.targetBank(),
+        isInterbank: this.isInterbank(),
+        makerFeeRate: this.makerFeeRate(),
+        interbankSenderOnly: this.interbankSenderOnly(),
+        igtfPct: this.activeIgtfFraction(),
+        networkFeeUsdt: this.activeNetworkFeeUsdt(),
+        extraFixedFeeVes: this.clampMoney(this.extraFixedFeeVes()),
+        targetNetRoiPct: reqRoiPct,
+      });
+      const reqCap = curRoiFrac > 0 ? target / (cycles * curRoiFrac) : cap;
       return {
         cycles,
-        label,
-        requiredCapitalUsdt: reqCap,
-        capitalGapUsdt: gap,
-        requiredSellPriceVes: reqSellPrice,
-        requiredNetRoiPct: reqNetRoiPct,
-        dailyBankVolumeVes: dailyBankVol,
-        minutesPerCycle,
-        isFeasibleWithCurrentCapital: reqCap > 0 && reqCap <= availCap,
+        label: `${cycles} vueltas/día`,
+        requiredCapitalUsdt: Number(reqCap.toFixed(2)),
+        capitalGapUsdt: Number(Math.max(0, reqCap - cap).toFixed(2)),
+        requiredSellPriceVes: Number(solved.targetSellPrice.toFixed(2)),
+        requiredNetRoiPct: Number(reqRoiPct.toFixed(2)),
+        dailyBankVolumeVes: Number(((cap * buy + cap * solved.targetSellPrice) * cycles).toFixed(2)),
+        minutesPerCycle: Number(((shiftH * 60) / cycles).toFixed(0)),
+        isFeasibleWithCurrentCapital: reqCap <= cap * 1.05,
       };
     });
   });
 
-  // --- Computed Mode C: Compound Growth Projector ---
-  readonly compoundResult = computed<CompoundSimulationResult | null>(() => {
-    try {
-      if (
-        this.compoundInitialCapital() <= 0 ||
-        this.compoundNetMarginPct() <= 0 ||
-        this.compoundCyclesPerDay() <= 0 ||
-        this.compoundOperationalDays() <= 0
-      ) {
-        return null;
+  // ─── Tab 3: Team Allocation Plan (reuses buildTeamAllocationPlan from @p2p/core) ───
+  readonly teamPlan = computed<TeamAllocationPlan | null>(() => {
+    const cap = this.clampMoney(this.teamDeskCapital());
+    const spread = this.clampMoney(this.teamExpectedSpreadPct());
+    const refRate = this.clampMoney(this.teamReferenceRate()) || this.effectiveReferenceRateVes() || 1;
+    if (cap <= 0 || spread <= 0) return null;
+    const base = buildTeamAllocationPlan(cap, this.teamOperators(), refRate, spread);
+    // Honor configurable leaderDailyCycles cleanly
+    const leaderCycles = this.clampMoney(this.leaderDailyCycles());
+    const leaderProfit = Number(
+      (base.deskOwnerRetainedCapitalUsdt * (spread / 100) * leaderCycles).toFixed(2),
+    );
+    const opsTotal = base.operatorsAllocations.reduce((s, a) => s + a.targetDailyProfitUsdt, 0);
+    const ownerFromOps = base.operatorsAllocations.reduce((s, a) => s + a.ownerDailyTakeUsdt, 0);
+    const totalDailyOwnerProfitUsdt = Number((leaderProfit + ownerFromOps).toFixed(2));
+    return {
+      ...base,
+      totalDailyEstimatedProfitUsdt: Number((leaderProfit + opsTotal).toFixed(2)),
+      totalDailyOwnerProfitUsdt,
+      monthlyProjectedDeskProfitUsdt: Number((totalDailyOwnerProfitUsdt * 30).toFixed(2)),
+    };
+  });
+
+  // Strictly real operator attribution: NEVER attribute unrelated ops via generic words or hardcoded fallback IDs
+  readonly operatorAudits = computed<OperatorAuditResult[]>(() => {
+    const ops = this.reactiveOperations();
+    const refRate = this.clampMoney(this.teamReferenceRate()) || this.effectiveReferenceRateVes();
+    return this.teamOperators().map((op) => {
+      if (refRate <= 0) {
+        return auditOperatorPerformance(op, [], 1, 10);
       }
+      const idLower = op.id.trim().toLowerCase();
+      const fullNameLower = op.name.trim().toLowerCase();
+      const matched = ops.filter((o) => {
+        if (o.operatorId && o.operatorId.trim().toLowerCase() === idLower) return true;
+        if (o.operatorName && o.operatorName.trim().toLowerCase() === fullNameLower) return true;
+        const note = (o.notes ?? '').toLowerCase();
+        if (!note) return false;
+        return note.includes(idLower) || (fullNameLower.length >= 4 && note.includes(fullNameLower));
+      });
+      return auditOperatorPerformance(op, matched, refRate, 10);
+    });
+  });
 
-      const dailyBankLimitVes = this.treasuryTelemetry().totalDailyLimitVes;
-
+  // ─── Compound Preview & SVG Sparkline for /growth-projector Bridge ───
+  readonly compoundResult = computed<CompoundSimulationResult | null>(() => {
+    const cap = Math.max(10, this.clampMoney(this.capitalUsdt()));
+    const margin = Math.max(0.05, this.cycleResult()?.roiCyclePct ?? this.clampMoney(this.compoundNetMarginPct()));
+    const cycles = Math.max(1, this.clampMoney(this.compoundCyclesPerDay()));
+    const refRate = this.effectiveReferenceRateVes();
+    const bankLimit = this.treasuryTelemetry().totalDailyLimitVes;
+    try {
       return simulateCompoundGrowth({
-        initialCapitalUsdt: this.compoundInitialCapital(),
-        netMarginPctPerCycle: this.compoundNetMarginPct(),
-        cyclesPerDay: this.compoundCyclesPerDay(),
-        operationalDays: this.compoundOperationalDays(),
+        initialCapitalUsdt: cap,
+        netMarginPctPerCycle: margin,
+        cyclesPerDay: cycles,
+        operationalDays: 30,
         reinvestmentRatePct: this.compoundReinvestmentRate(),
-        dailyBankLimitVes,
-        referenceRateVes: this.compoundReferenceRate(),
+        dailyBankLimitVes: bankLimit > 0 ? bankLimit : undefined,
+        referenceRateVes: refRate > 0 ? refRate : undefined,
       });
     } catch {
       return null;
     }
   });
 
-  /** Filtered milestone schedule rows from `compoundResult().dailyProjection` for visual table. */
-  readonly compoundScheduleRows = computed<DailyProjectionPoint[]>(() => {
-    const comp = this.compoundResult();
-    if (!comp || comp.dailyProjection.length === 0) return [];
-    const targetDays = new Set<number>([1, 7, 15, 30, 45, 60, 75, 90, 120, 150, 180]);
-    targetDays.add(comp.dailyProjection.length);
-    if (comp.bankingWallAlert) {
-      targetDays.add(comp.bankingWallAlert.firstDayExceeded);
-    }
-    return comp.dailyProjection.filter((pt) => targetDays.has(pt.day));
-  });
-
-  // --- Computed Mode D: Team Allocation Plan ($1,000/day Desk) ---
-  readonly teamPlan = computed<TeamAllocationPlan | null>(() => {
-    try {
-      const safeTotalCapital = Math.max(0, this.teamDeskCapital());
-      if (safeTotalCapital <= 0) return null;
-      const referenceRateVes = this.teamReferenceRate() || 800;
-      const expectedAvgCycleSpreadPct = this.teamExpectedSpreadPct();
-      const activeOperators = this.teamOperators().filter((op) => op.active);
-
-      let totalAllocatedToOperators = 0;
-      const allocations: TeamAllocationPlan['operatorsAllocations'] = [];
-
-      for (const op of activeOperators) {
-        const allocatedCapital = Math.min(
-          Math.max(0, op.assignedCapitalUsdt),
-          Math.max(0, safeTotalCapital - totalAllocatedToOperators),
-        );
-        totalAllocatedToOperators += allocatedCapital;
-
-        const dailyCycleProfitPerCycle = allocatedCapital * (expectedAvgCycleSpreadPct / 100);
-        const totalDailyProfit = dailyCycleProfitPerCycle * Math.max(0.5, op.targetDailyCycles);
-        const opShare = totalDailyProfit * (op.commissionSplitPct / 100);
-        const ownerShare = totalDailyProfit - opShare;
-
-        allocations.push({
-          operator: op,
-          allocatedCapitalUsdt: Number(allocatedCapital.toFixed(2)),
-          allocatedCapitalVes: Number((allocatedCapital * referenceRateVes).toFixed(2)),
-          targetDailyProfitUsdt: Number(totalDailyProfit.toFixed(2)),
-          operatorDailyTakeUsdt: Number(opShare.toFixed(2)),
-          ownerDailyTakeUsdt: Number(ownerShare.toFixed(2)),
-        });
-      }
-
-      const deskOwnerRetainedCapitalUsdt = Math.max(0, safeTotalCapital - totalAllocatedToOperators);
-      const leaderCycles = Math.max(0, this.leaderDailyCycles());
-      const leaderRetainedProfitUsdt =
-        deskOwnerRetainedCapitalUsdt * (expectedAvgCycleSpreadPct / 100) * leaderCycles;
-
-      const operatorsDailyProfitSum = allocations.reduce((acc, a) => acc + a.targetDailyProfitUsdt, 0);
-      const operatorsTakeSum = allocations.reduce((acc, a) => acc + a.operatorDailyTakeUsdt, 0);
-      const ownerFromOperatorsSum = allocations.reduce((acc, a) => acc + a.ownerDailyTakeUsdt, 0);
-
-      const totalDailyEstimatedProfitUsdt = Number(
-        (leaderRetainedProfitUsdt + operatorsDailyProfitSum).toFixed(2),
-      );
-      const totalDailyOwnerProfitUsdt = Number(
-        (leaderRetainedProfitUsdt + ownerFromOperatorsSum).toFixed(2),
-      );
-      const totalDailyOperatorsProfitUsdt = Number(operatorsTakeSum.toFixed(2));
-
-      return {
-        totalDeskCapitalUsdt: safeTotalCapital,
-        referenceRateVes,
-        deskOwnerRetainedCapitalUsdt: Number(deskOwnerRetainedCapitalUsdt.toFixed(2)),
-        operatorsAllocations: allocations,
-        totalDailyEstimatedProfitUsdt,
-        totalDailyOwnerProfitUsdt,
-        totalDailyOperatorsProfitUsdt,
-        monthlyProjectedDeskProfitUsdt: Number((totalDailyOwnerProfitUsdt * 30).toFixed(2)),
-      };
-    } catch {
-      return null;
-    }
-  });
-
-  readonly operatorAudits = computed<OperatorAuditResult[]>(() => {
-    const ops = this.storage.get<Operation[]>(OPS_KEY) ?? [];
-    const refRate = this.teamReferenceRate();
-    return this.teamOperators().map((op) => {
-      const opOps = ops.filter(
-        (o) =>
-          (o.merchantNote && o.merchantNote.toLowerCase().includes(op.name.toLowerCase())) ||
-          (o.notes && o.notes.toLowerCase().includes(op.name.toLowerCase())),
-      );
-      const targetOps = opOps.length > 0 ? opOps : op.id === 'op-william' ? ops.slice(0, 10) : [];
-      return auditOperatorPerformance(op, targetOps, refRate, 10);
+  readonly compoundBridgePreview = computed<CompoundBridgePreview | null>(() => {
+    const sim = this.compoundResult();
+    if (!sim || sim.dailyProjection.length < 2) return null;
+    const pts = sim.dailyProjection;
+    const minVal = Math.min(...pts.map((p) => p.endingCapitalUsdt));
+    const maxVal = Math.max(minVal + 1, ...pts.map((p) => p.endingCapitalUsdt));
+    const width = 260;
+    const height = 78;
+    const coords = pts.map((p, i) => {
+      const x = (i / (pts.length - 1)) * (width - 12) + 6;
+      const y = height - ((p.endingCapitalUsdt - minVal) / (maxVal - minVal)) * (height - 14) - 4;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
     });
-  });
-
-  // --- Team Roster Actions ---
-  addTeamOperator(): void {
-    const idx = this.teamOperators().length + 1;
-    this.teamOperators.update((list) => [
-      ...list,
-      {
-        id: generateFinanceId('op'),
-        name: `Cajero ${idx} (Multibanco)`,
-        assignedCapitalUsdt: 1500,
-        commissionSplitPct: 25,
-        targetDailyCycles: 2,
-        active: true,
-      },
-    ]);
-  }
-
-  removeTeamOperator(id: string): void {
-    if (this.teamOperators().length <= 1) return;
-    this.teamOperators.update((list) => list.filter((op) => op.id !== id));
-  }
-
-  updateTeamOperator(
-    id: string,
-    field: 'name' | 'assignedCapitalUsdt' | 'commissionSplitPct' | 'targetDailyCycles' | 'active',
-    value: string | number | boolean,
-  ): void {
-    this.teamOperators.update((list) =>
-      list.map((op) => {
-        if (op.id !== id) return op;
-        if (field === 'name') return { ...op, name: String(value) };
-        if (field === 'active') return { ...op, active: Boolean(value) };
-        const num = Math.max(0, Number(value) || 0);
-        if (field === 'commissionSplitPct') {
-          return { ...op, commissionSplitPct: Math.min(90, num) };
-        }
-        return { ...op, [field]: num };
-      }),
-    );
-  }
-
-  /**
-   * Settles a single operator's daily commission directly into Finance 360 (Pyme Drawer 2: Operations & Payroll)
-   * and records an immutable audit receipt in `p2p.income-calculator.operator-settlements`.
-   */
-  settleOperatorCommission(
-    alloc: TeamAllocationPlan['operatorsAllocations'][0],
-    silentToast = false,
-  ): boolean {
-    if (!alloc || alloc.operatorDailyTakeUsdt <= 0) {
-      if (!silentToast) {
-        this.toast.warn('La comisión a liquidar debe ser mayor a $0.00 USDT.');
-      }
-      return false;
-    }
-
-    const bcv = this.finance360.currentBcvRate();
-    const par = this.teamReferenceRate() > 0 ? this.teamReferenceRate() : this.finance360.currentParallelRate();
-    const amountUsd = Number(alloc.operatorDailyTakeUsdt.toFixed(2));
-    const amountVes = Number((amountUsd * par).toFixed(2));
-    const today = todayVetIso();
-    const availableVaults = this.finance360.state().assets;
-    const targetVault =
-      availableVaults.find((v) => v.scope === 'business' && v.channel !== 'receivable') ??
-      availableVaults.find((v) => v.channel !== 'receivable');
-
-    const expenseEntry = this.finance360.addExpense({
-      title: `Comisión Cajero P2P: ${alloc.operator.name}`,
-      scope: 'business',
-      category: 'payroll',
-      channel: targetVault?.channel ?? 'crypto',
-      vaultId: targetVault?.id,
-      drawerAllocation: 'drawer_operations',
-      triMonetary: computeTriMonetaryAmount(amountUsd, 'USD', bcv, par),
-      date: today,
-      notes: `Split ${alloc.operator.commissionSplitPct}% · Capital operado: $${alloc.allocatedCapitalUsdt} USDT (${alloc.operator.targetDailyCycles} vueltas/día)`,
-    });
-
-    const record: OperatorSettlementRecord = {
-      id: generateFinanceId('settle'),
-      operatorId: alloc.operator.id,
-      operatorName: alloc.operator.name,
-      commissionSplitPct: alloc.operator.commissionSplitPct,
-      allocatedCapitalUsdt: alloc.allocatedCapitalUsdt,
-      cycles: alloc.operator.targetDailyCycles,
-      amountUsd,
-      amountVes,
-      rateAppliedVes: par,
-      expenseId: expenseEntry.id,
-      settledAt: new Date().toISOString(),
-    };
-
-    const nextList = [record, ...this.operatorSettlements()].slice(0, 30);
-    this.operatorSettlements.set(nextList);
-    this.storage.set(OPERATOR_SETTLEMENTS_KEY, nextList);
-
-    if (!silentToast) {
-      this.toast.success(
-        `Comisión de ${alloc.operator.name} ($${amountUsd.toFixed(2)} USD / ${amountVes.toLocaleString('es-VE')} Bs) imputada a Gaveta 2 (Nómina Pyme).`,
-      );
-    }
-    return true;
-  }
-
-  /** Settles commissions for all active operators in the Desk in a single batch. */
-  settleAllOperatorsCommissions(): void {
-    const plan = this.teamPlan();
-    if (!plan || plan.operatorsAllocations.length === 0) return;
-
-    let count = 0;
-    let totalUsd = 0;
-    for (const alloc of plan.operatorsAllocations) {
-      if (alloc.operatorDailyTakeUsdt > 0 && this.settleOperatorCommission(alloc, true)) {
-        count++;
-        totalUsd += alloc.operatorDailyTakeUsdt;
-      }
-    }
-
-    if (count > 0) {
-      this.toast.success(
-        `Liquidación masiva completada: ${count} cajero(s) por $${totalUsd.toFixed(2)} USD registrados en Finanzas 360° (Gaveta 2 Operación/Nómina).`,
-      );
-    } else {
-      this.toast.info('No hay comisiones pendientes mayores a $0 para liquidar.');
-    }
-  }
-
-  /** Reverses a commission settlement and removes its corresponding expense from Finance 360. */
-  revertOperatorSettlement(recordId: string): void {
-    const target = this.operatorSettlements().find((r) => r.id === recordId);
-    if (!target) return;
-
-    this.finance360.deleteMovement(target.expenseId, 'expense');
-    const nextList = this.operatorSettlements().filter((r) => r.id !== recordId);
-    this.operatorSettlements.set(nextList);
-    this.storage.set(OPERATOR_SETTLEMENTS_KEY, nextList);
-    this.toast.info(`Liquidación de ${target.operatorName} ($${target.amountUsd.toFixed(2)}) revertida de Finanzas 360°.`);
-  }
-
-  // --- Computed Mode E: Classic & P2P APR Benchmark Results ---
-  readonly bands = [10, 20, 120, 240, 365] as const;
-  readonly targets = [15, 35, 50, 100, 250] as const;
-
-  readonly result = computed(() => {
-    try {
-      return capitalFromDailyIncome(this.targetUsd(), this.aprPct() / 100, this.daysPerYear());
-    } catch {
-      return null;
-    }
-  });
-
-  readonly annual = computed(() => this.result()?.annual ?? 0);
-  readonly capital = computed(() => this.result()?.capital ?? 0);
-
-  readonly capitalBs = computed(() => {
-    const r = this.result();
-    if (!r) return 0;
-    try {
-      return toBs(r.capital, this.rate());
-    } catch {
-      return 0;
-    }
-  });
-
-  /** Compare Passive APR Required Capital vs Active P2P Capital (using Mode A net ROI * 2 cycles/day). */
-  readonly activeP2pComparison = computed(() => {
-    const target = this.targetUsd();
-    const cycleRoiPct = this.cycleResult()?.roiCyclePct ?? 0.9;
-    const effectiveDailyRoiFrac = Math.max(0.002, (cycleRoiPct / 100) * 2); // 2 cycles/day
-    const p2pCapitalNeeded = Number((target / effectiveDailyRoiFrac).toFixed(2));
-    const passiveCapitalNeeded = this.capital();
-    const capitalSavedMultiplier =
-      p2pCapitalNeeded > 0 ? Number((passiveCapitalNeeded / p2pCapitalNeeded).toFixed(1)) : 1;
-
+    const svgPath = `M ${coords.join(' L ')}`;
+    const svgAreaPath = `${svgPath} L ${(width - 6).toFixed(1)},${height} L 6,${height} Z`;
+    const mcpRunway = this.mcpRunwayResult();
     return {
-      p2pCapitalNeeded,
-      effectiveDailyRoiPct: Number((effectiveDailyRoiFrac * 100).toFixed(2)),
-      effectiveAnnualizedAprPct: Number((effectiveDailyRoiFrac * this.daysPerYear() * 100).toFixed(0)),
-      capitalSavedMultiplier,
+      initialCapitalUsdt: sim.initialCapitalUsdt,
+      projected30dUsdt: mcpRunway?.projectedFinalCapitalUsdt ?? sim.finalWorkingCapitalUsdt,
+      netMarginPct: Number(
+        (this.cycleResult()?.roiCyclePct ?? this.compoundNetMarginPct()).toFixed(2),
+      ),
+      cyclesPerDay: this.compoundCyclesPerDay(),
+      svgPath,
+      svgAreaPath,
+      hasBankingWall: Boolean(mcpRunway?.hasReachedBankingWall || sim.bankingWallAlert),
+      bankingWallMessage:
+        mcpRunway?.bankingWallMessage ??
+        (sim.bankingWallAlert
+          ? `Muro bancario estimado en día ${sim.bankingWallAlert.firstDayExceeded}.`
+          : null),
     };
   });
 
-  readonly table = computed(() =>
-    this.targets.map((target) => ({
-      target,
-      cells: this.bands.map((band) => {
-        try {
-          return capitalFromDailyIncome(target, band / 100, this.daysPerYear()).capital;
-        } catch {
-          return 0;
-        }
-      }),
-    })),
-  );
-
-  // ─── Cross-Tab Bridges, Devaluation Shield & Active Daily Goal Pinning ───
-  applyDevalProtectedSellPrice(): void {
-    const stress = this.devaluationStressMetrics();
-    if (!stress || stress.devalProtectedSellPriceVes <= 0) return;
-    this.sellPrice.set(stress.devalProtectedSellPriceVes);
-    this.toast.success(
-      `Precio de venta blindado a ${stress.devalProtectedSellPriceVes.toFixed(2)} Bs contra una devaluación intradía de +${stress.devalPct}%.`,
-    );
-  }
-
-  pinActiveDailyGoal(): void {
-    const solver = this.reverseSolverMatrix();
-    const nextGoal: ActiveDailyGoalState = {
-      targetGoalUsd: this.targetGoalUsd(),
-      availableCapitalUsdt: this.availableCapitalGoal(),
-      desiredCyclesPerDay: this.desiredCyclesPerDay(),
-      requiredSellPriceVes: solver?.requiredSellPriceVes ?? this.sellPrice(),
-      requiredNetRoiPct: solver?.requiredNetRoiPerCyclePct ?? (this.cycleResult()?.roiCyclePct ?? 0.9),
-      updatedAt: new Date().toISOString(),
-    };
-    this.activeDailyGoal.set(nextGoal);
-    this.storage.set(ACTIVE_DAILY_GOAL_KEY, nextGoal);
-    this.storage.set(DAILY_TARGET_LEGACY_KEY, nextGoal.targetGoalUsd);
-    this.toast.success(
-      `Meta diaria activa fijada en $${nextGoal.targetGoalUsd} USD/día (${nextGoal.desiredCyclesPerDay} vueltas @ ${nextGoal.requiredSellPriceVes.toFixed(2)} Bs) y sincronizada con el Centro de Control.`,
-    );
-  }
-
-  clearActiveDailyGoal(): void {
-    this.activeDailyGoal.set(null);
-    this.storage.remove(ACTIVE_DAILY_GOAL_KEY);
-    this.toast.info('Meta diaria personalizada desacoplada.');
-  }
-
-  bridgeCycleToReverse(cyclesPerDay?: number): void {
-    this.availableCapitalGoal.set(this.capitalUsdt());
-    if (cyclesPerDay && cyclesPerDay > 0) {
-      this.desiredCyclesPerDay.set(cyclesPerDay);
-      const c = this.cycleResult();
-      if (c && c.netGainUsd > 0) {
-        this.targetGoalUsd.set(Number((c.netGainUsd * cyclesPerDay).toFixed(2)));
-      }
-    }
-    this.activeMode.set('reverse');
-    this.toast.info('Parámetros enviados al Planificador Reverso 360°.');
-  }
-
-  bridgeCycleToCompound(): void {
-    const c = this.cycleResult();
-    this.compoundInitialCapital.set(this.capitalUsdt());
-    if (c && c.roiCyclePct > 0) {
-      this.compoundNetMarginPct.set(Number(c.roiCyclePct.toFixed(2)));
-    }
-    this.compoundReferenceRate.set(this.sellPrice());
-    this.activeMode.set('compound');
-    this.toast.info('Capital y margen neto sincronizados con el Proyector Compuesto.');
-  }
-
-  applyReverseScenarioToCycle(row: ReverseScenarioRow): void {
-    this.desiredCyclesPerDay.set(row.cycles);
-    if (!row.isFeasibleWithCurrentCapital && row.requiredSellPriceVes > 0) {
-      this.sellPrice.set(row.requiredSellPriceVes);
-      this.toast.info(
-        `Precio de venta ajustado a ${row.requiredSellPriceVes.toFixed(2)} Bs para alcanzar $${this.targetGoalUsd()}/día en ${row.cycles} vueltas.`,
-      );
-    } else {
-      this.toast.success(`Escenario de ${row.cycles} vueltas seleccionado.`);
-    }
-  }
-
-  applyRequiredCapitalToGoal(): void {
-    const solver = this.reverseSolverMatrix();
-    if (!solver || !Number.isFinite(solver.requiredCapitalForDesiredCyclesUsdt)) return;
-    const nextCap = Math.ceil(solver.requiredCapitalForDesiredCyclesUsdt);
-    this.availableCapitalGoal.set(nextCap);
-    this.capitalUsdt.set(nextCap);
-    this.toast.success(`Capital actualizado a ${nextCap} USDT para operar a ${this.desiredCyclesPerDay()} vueltas/día.`);
-  }
-
-  applyRequiredSellPriceToCycle(): void {
-    const solver = this.reverseSolverMatrix();
-    if (!solver || solver.requiredSellPriceVes <= 0) return;
-    this.sellPrice.set(solver.requiredSellPriceVes);
-    this.toast.success(
-      `Precio de venta fijado en ${solver.requiredSellPriceVes.toFixed(2)} Bs (+${solver.requiredNetRoiPerCyclePct}% neto/vuelta).`,
-    );
-  }
-
-  // ─── Fraccionador Inteligente Anti-SUDEBAN & Poder de Compra BCV ───
-  readonly antiSudebanSplitPlan = computed(() => {
-    const cap =
-      this.activeMode() === 'reverse' ? this.availableCapitalGoal() : this.capitalUsdt();
-    const sell =
-      this.activeMode() === 'reverse'
-        ? (this.reverseSolverMatrix()?.requiredSellPriceVes ?? this.sellPrice())
-        : this.sellPrice();
-    if (cap <= 0 || sell <= 0) return null;
-
-    const totalCycleVes = Number((cap * sell).toFixed(2));
-    const minTicketUsdt = Math.max(25, Math.min(100, Math.round(cap * 0.1)));
-    const maxTicketUsdt = Math.max(minTicketUsdt, Math.min(cap, 450));
-    const minTicketVes = Number((minTicketUsdt * sell).toFixed(2));
-    const maxTicketVes = Number((maxTicketUsdt * sell).toFixed(2));
-    const estimatedOrdersPerCycle = Math.max(1, Math.ceil(cap / maxTicketUsdt));
-
-    const activeUsages = this.accounts
-      .usages()
-      .filter((u) => u.account.status !== 'DISABLED' && u.remainingLimitVes > 0);
-
-    const totalRemainingVes = activeUsages.reduce((acc, u) => acc + u.remainingLimitVes, 0);
-    const bankAllocations = activeUsages.map((u) => {
-      const share = totalRemainingVes > 0 ? u.remainingLimitVes / totalRemainingVes : 0;
-      const assignedVes = Number(Math.min(u.remainingLimitVes, totalCycleVes * share).toFixed(2));
-      const assignedUsdt = sell > 0 ? Number((assignedVes / sell).toFixed(2)) : 0;
-      return {
-        bankName: u.account.bankName,
-        alias: u.account.accountNumberMasked,
-        assignedVes,
-        assignedUsdt,
-        remainingAfterVes: Number(Math.max(0, u.remainingLimitVes - assignedVes).toFixed(2)),
-      };
-    });
-
-    return {
-      totalCycleVes,
-      minTicketUsdt,
-      maxTicketUsdt,
-      minTicketVes,
-      maxTicketVes,
-      estimatedOrdersPerCycle,
-      bankAllocations,
-    };
-  });
-
+  // ─── Fail-Closed BCV Purchasing Power (NO hardcoded 400 Bs fallback) ───
   readonly bcvPurchasingPowerBridge = computed(() => {
     const c = this.cycleResult();
-    if (!c || this.sellPrice() <= 0) return null;
+    const p2pSell = this.clampMoney(this.sellPrice());
+    if (!c || p2pSell <= 0) return null;
     const cotizaveRates = this.cotizave.ratesByMarket();
-    const oficialRate = cotizaveRates['oficial'];
+    const oficialRate = cotizaveRates['oficial'] ?? cotizaveRates['bcv'];
     const liveBcv =
-      oficialRate?.mid ??
-      oficialRate?.ask ??
-      oficialRate?.bid ??
-      this.finance360.currentBcvRate();
-    const bcvRate = liveBcv > 0 ? liveBcv : 400;
-    const p2pSell = this.sellPrice();
-    const gapPct = bcvRate > 0 ? Number((((p2pSell - bcvRate) / bcvRate) * 100).toFixed(2)) : 0;
-    const bcvEquivalentProfitUsd =
-      bcvRate > 0 ? Number((c.netGainVes / bcvRate).toFixed(2)) : 0;
-    const bcvTotalPurchasingPowerUsd =
-      bcvRate > 0 ? Number((c.netProceedsVes / bcvRate).toFixed(2)) : 0;
-    const purchasingPowerBonusUsd = Number(
-      Math.max(0, bcvTotalPurchasingPowerUsd - c.capitalUsdt).toFixed(2),
-    );
-
+      oficialRate?.mid ?? oficialRate?.ask ?? oficialRate?.bid ?? this.finance360.currentBcvRate();
+    if (!liveBcv || liveBcv <= 0) return null;
     return {
-      bcvRate: Number(bcvRate.toFixed(2)),
-      p2pSellRate: Number(p2pSell.toFixed(2)),
-      gapPct,
-      bcvEquivalentProfitUsd,
-      bcvTotalPurchasingPowerUsd,
-      purchasingPowerBonusUsd,
+      bcvRate: Number(liveBcv.toFixed(2)),
+      gapPct: Number((((p2pSell - liveBcv) / liveBcv) * 100).toFixed(2)),
+      bcvEquivalentProfitUsd: Number((c.netGainVes / liveBcv).toFixed(2)),
     };
   });
 
-  /** 1-Click Bridge: Hydrate the 360 Ad Studio from Mode A or Mode B and navigate to /spread?mode=repricer. */
-  async sendCycleToAdStudio(side: 'BUY' | 'SELL', customPriceOverride?: number): Promise<void> {
-    const isReverse = this.activeMode() === 'reverse';
-    const cap = isReverse ? this.availableCapitalGoal() : this.capitalUsdt();
-    const price =
-      customPriceOverride && customPriceOverride > 0
-        ? customPriceOverride
-        : side === 'BUY'
-          ? this.buyPrice()
-          : isReverse
-            ? (this.reverseSolverMatrix()?.requiredSellPriceVes ?? this.sellPrice())
-            : this.sellPrice();
-    const split = this.antiSudebanSplitPlan();
+  // ─── Reactive Effects (Profile Sync, L2 VWAP Auto-Sync, UI Persistence) ───
+  private readonly profileFeeSyncEffect = effect(() => {
+    const level = this.binanceProfile?.merchantLevel();
+    if (level) {
+      this.merchantLevel.set(level);
+    }
+  });
 
-    await this.adComposer.stageFromExternal({
-      side,
-      customPriceVes: price,
-      breakEvenSellPrice: side === 'SELL' ? this.cycleBreakEvenSellPrice() : undefined,
-      maxBuyPrice: side === 'BUY' ? price : undefined,
-      targetAssetAmountUsdt: cap,
-      minTicketUsdt: split?.minTicketUsdt ?? 25,
-      preferredBank: this.targetBank(),
-      sourceLabel: isReverse
-        ? `Planificador Reverso ($${this.targetGoalUsd()}/día)`
-        : `Calculadora de Ciclos (${cap} USDT)`,
-    });
-    void this.router.navigate(['/spread'], { queryParams: { mode: 'repricer' } });
+  private readonly liveBookSyncEffect = effect(() => {
+    const isAuto = this.autoSyncLiveOrderbook();
+    const rb = this.roleBookPrices();
+    if (isAuto && rb && rb.buyPrice > 0 && rb.sellPrice > 0) {
+      this.buyPrice.set(rb.buyPrice);
+      this.sellPrice.set(rb.sellPrice);
+      this.compoundReferenceRate.set(rb.askTop);
+      this.teamReferenceRate.set(rb.askTop);
+      this.rate.set(rb.askTop);
+      this.marketPriceSource.set('Binance L2 VWAP');
+    }
+  });
+
+  private readonly persistUiEffect = effect(() => {
+    const snapshot: CalcUiState = {
+      activeMode: this.activeMode(),
+      compoundReinvestmentRate: this.compoundReinvestmentRate(),
+      merchantLevel: this.merchantLevel(),
+      devaluationSlippagePct: this.devaluationSlippagePct(),
+      holdHoursInVes: this.holdHoursInVes(),
+      igtfEnabled: this.igtfEnabled(),
+      networkFeeEnabled: this.networkFeeEnabled(),
+      networkFeeUsdt: this.networkFeeUsdt(),
+      interbankSenderOnly: this.interbankSenderOnly(),
+      teamDeskCapital: this.teamDeskCapital(),
+      teamExpectedSpreadPct: this.teamExpectedSpreadPct(),
+      leaderDailyCycles: this.leaderDailyCycles(),
+      teamOperators: this.teamOperators(),
+    };
+    this.storage.set(CALC_UI_KEY, snapshot);
+  });
+
+  constructor() {
+    const init = this.resolveBestAvailableMarketPrices();
+    this.marketPriceSource.set(init.source);
+    if (init.buy > 0 && init.sell > 0) {
+      this.buyPrice.set(init.buy);
+      this.sellPrice.set(init.sell);
+      this.compoundReferenceRate.set(init.sell);
+      this.teamReferenceRate.set(init.sell);
+      this.rate.set(init.sell);
+    }
   }
 
-  /** 1-Click Bridge: Start trade timer and launch directly in Operation Log (/log). */
-  launchCycleInOperationLog(type: 'buy' | 'sell', customPriceOverride?: number): void {
-    const isReverse = this.activeMode() === 'reverse';
-    const cap = isReverse ? this.availableCapitalGoal() : this.capitalUsdt();
-    const price =
-      customPriceOverride && customPriceOverride > 0
-        ? customPriceOverride
-        : type === 'buy'
-          ? this.buyPrice()
-          : isReverse
-            ? (this.reverseSolverMatrix()?.requiredSellPriceVes ?? this.sellPrice())
-            : this.sellPrice();
-    if (cap <= 0 || price <= 0) return;
-
-    this.tradeTimer.start({
-      pair: 'USDT',
-      type,
-      price: Number(price.toFixed(2)),
-      usdtAmount: Number(cap.toFixed(2)),
-      vesAmount: Number((cap * price).toFixed(2)),
-      merchantNote: isReverse
-        ? `Meta Reversa ($${this.targetGoalUsd()}/día · ${this.desiredCyclesPerDay()} vueltas)`
-        : `Ciclo Calculadora P2P (+${this.cycleResult()?.roiCyclePct.toFixed(2) ?? '0'}% neto)`,
-    });
-    this.toast.success(
-      `Operación ${type === 'buy' ? 'COMPRA' : 'VENTA'} (${cap} USDT @ ${price.toFixed(2)} Bs) enviada a Bitácora con cronómetro activo.`,
-    );
-    void this.router.navigate(['/log']);
+  ngOnInit(): void {
+    // Do NOT call stopAutoRefresh in ngOnDestroy (singleton belongs to the app shell).
+    const depth = this.binance.marketDepth();
+    if (!depth || depth.bestBuyPrice <= 0 || depth.bestSellPrice <= 0) {
+      void this.loadBinancePrices(false);
+    }
+    this.updateLocalDeltaHedge(this.hedgeRatioPct());
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', this.onStorageOrFocus);
+      window.addEventListener('focus', this.onStorageOrFocus);
+      this.ledgerRefreshTimer = setInterval(() => {
+        this.ledgerVersion.update((v) => v + 1);
+      }, 30_000);
+    }
   }
 
-  /** Mode C 1-Click Execution: Transfer today's harvested profit from crypto operating vault to cold/safe vault in Finance 360. */
-  harvestTodayToColdVault(): void {
-    const comp = this.compoundResult();
-    if (!comp) return;
-    const day1ProfitUsdt =
-      this.compoundInitialCapital() *
-      (this.compoundNetMarginPct() / 100) *
-      this.compoundCyclesPerDay();
-    const harvestShareFrac = Math.max(0.1, (100 - this.compoundReinvestmentRate()) / 100);
-    const amountUsd = Number(Math.max(1, day1ProfitUsdt * harvestShareFrac).toFixed(2));
+  ngOnDestroy(): void {
+    if (this.ledgerRefreshTimer) {
+      clearInterval(this.ledgerRefreshTimer);
+      this.ledgerRefreshTimer = null;
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', this.onStorageOrFocus);
+      window.removeEventListener('focus', this.onStorageOrFocus);
+    }
+  }
 
-    const vaults = this.finance360.state().assets.filter((v) => v.channel !== 'receivable');
-    const sourceVault =
-      vaults.find(
-        (v) => v.channel === 'crypto' || v.currency === 'USDT' || /binance|usdt|cripto/i.test(v.name),
-      ) ?? vaults.find((v) => v.currency === 'USD');
-    const targetVault =
-      vaults.find(
-        (v) =>
-          v.id !== sourceVault?.id &&
-          (v.channel === 'cash' || v.channel === 'zelle' || v.currency === 'USD'),
-      ) ?? vaults.find((v) => v.id !== sourceVault?.id);
-
-    if (!sourceVault || !targetVault) {
-      this.toast.warn(
-        'Configura una bóveda origen (USDT/Cripto) y una bóveda destino (Caja/USD) en Finanzas 360 antes de ejecutar la cosecha patrimonial.',
-      );
-      return;
+  // ─── Market Price Resolution (Fail-Closed: NO hardcoded 980/1005 Bs!) ───
+  resolveBestAvailableMarketPrices(): { buy: number; sell: number; source: string } {
+    const rb = this.roleBookPrices();
+    if (rb && rb.buyPrice > 0 && rb.sellPrice > 0) {
+      return { buy: rb.buyPrice, sell: rb.sellPrice, source: 'Binance L2 VWAP' };
     }
 
-    const res = this.finance360.transferBetweenVaults(
-      sourceVault.id,
-      targetVault.id,
-      amountUsd,
-      'Cosecha patrimonial ejecutada desde Calculadora de Ingresos P2P',
-    );
-
-    if (!res.success) {
-      if (res.reason === 'INSUFFICIENT_FUNDS') {
-        this.toast.warn(
-          `Saldo insuficiente en "${sourceVault.name}" (${sourceVault.balance.toFixed(2)} ${sourceVault.currency}) para transferir $${amountUsd.toFixed(2)}.`,
+    const history = this.marketHistory.history();
+    if (history.length > 0) {
+      const latest = history[history.length - 1];
+      if (latest.bestBuyPrice > 0 && latest.bestSellPrice > 0) {
+        const oriented = resolveRoleOrientedBookPrices(
+          { bestBuyPrice: latest.bestBuyPrice, bestSellPrice: latest.bestSellPrice },
+          this.buyRole(),
+          this.sellRole(),
+          Math.max(1, this.clampMoney(this.capitalUsdt())),
         );
-      } else if (res.reason === 'MISSING_FX_RATE') {
-        this.toast.warn(
-          'No hay tasa BCV en vivo para convertir entre las monedas de las bóvedas seleccionadas.',
-        );
-      } else {
-        this.toast.warn('No se pudo completar la transferencia patrimonial en Finanzas 360.');
+        return {
+          buy: oriented.buyPrice,
+          sell: oriented.sellPrice,
+          source: 'Historial de Mercado',
+        };
       }
-      return;
     }
 
-    this.toast.success(
-      `Cosecha patrimonial ejecutada: ${amountUsd.toFixed(2)} ${sourceVault.currency} de "${sourceVault.name}" acreditados como ${res.creditedAmount.toFixed(2)} ${res.targetCurrency} en "${targetVault.name}".`,
-    );
+    const parallel = this.finance360.currentParallelRate();
+    if (parallel > 0) {
+      return {
+        buy: Number(parallel.toFixed(2)),
+        sell: Number((parallel * 1.015).toFixed(2)),
+        source: 'Paralelo Finanzas 360',
+      };
+    }
+
+    const cotizaveRates = this.cotizave.ratesByMarket();
+    const binanceRate = cotizaveRates['binance']?.ask ?? cotizaveRates['binance']?.bid;
+    if (binanceRate && binanceRate > 0) {
+      return {
+        buy: Number(binanceRate.toFixed(2)),
+        sell: Number((binanceRate * 1.015).toFixed(2)),
+        source: 'Cotizave P2P',
+      };
+    }
+
+    return { buy: 0, sell: 0, source: 'Sin cotización en vivo' };
   }
 
-  // ─── Live Binance & Real Treasury Hydration ───
+  clampMoney(v: number): number {
+    return sharedClampMoney(v);
+  }
+
+  clampAtLeast(v: number, min: number): number {
+    return Math.max(min, this.clampMoney(v));
+  }
+
+  // ─── Interactive Handlers ───
+  setPair(pair: 'USDT' | 'EUR'): void {
+    this.activePair.set(pair);
+    void this.loadBinancePrices(true);
+  }
+
+  toggleRolePreset(): void {
+    const isMM = this.buyRole() === 'MAKER' && this.sellRole() === 'MAKER';
+    if (isMM) {
+      this.buyRole.set('TAKER');
+      this.sellRole.set('MAKER');
+    } else {
+      this.buyRole.set('MAKER');
+      this.sellRole.set('MAKER');
+    }
+  }
+
+  onBuyPriceManualChange(val: number): void {
+    this.autoSyncLiveOrderbook.set(false);
+    this.buyPrice.set(this.clampMoney(val));
+    this.marketPriceSource.set('Manual');
+  }
+
+  onSellPriceManualChange(val: number): void {
+    this.autoSyncLiveOrderbook.set(false);
+    this.sellPrice.set(this.clampMoney(val));
+    this.marketPriceSource.set('Manual');
+  }
+
+  applyLiveBuyPrice(): void {
+    const rb = this.roleBookPrices();
+    if (rb && rb.buyPrice > 0) {
+      this.buyPrice.set(rb.buyPrice);
+      this.marketPriceSource.set('Binance L2 VWAP');
+    }
+  }
+
+  applyLiveSellPrice(): void {
+    const rb = this.roleBookPrices();
+    if (rb && rb.sellPrice > 0) {
+      this.sellPrice.set(rb.sellPrice);
+      this.marketPriceSource.set('Binance L2 VWAP');
+    }
+  }
+
+  toggleAutoSyncLiveOrderbook(): void {
+    const next = !this.autoSyncLiveOrderbook();
+    this.autoSyncLiveOrderbook.set(next);
+    if (next) {
+      const rb = this.roleBookPrices();
+      if (rb && rb.buyPrice > 0 && rb.sellPrice > 0) {
+        this.buyPrice.set(rb.buyPrice);
+        this.sellPrice.set(rb.sellPrice);
+        this.marketPriceSource.set('Binance L2 VWAP');
+      }
+    }
+  }
+
+  applyQuickNetMarginTarget(targetNetPct: number): void {
+    const cap = this.clampMoney(this.capitalUsdt());
+    const buy = this.clampMoney(this.buyPrice());
+    if (cap <= 0 || buy <= 0) return;
+    const solved = solveTargetSellPriceForNetRoi({
+      capitalUsdt: cap,
+      buyPrice: buy,
+      buyRole: this.buyRole(),
+      sellRole: this.sellRole(),
+      sourceBank: this.sourceBank(),
+      targetBank: this.targetBank(),
+      isInterbank: this.isInterbank(),
+      makerFeeRate: this.makerFeeRate(),
+      interbankSenderOnly: this.interbankSenderOnly(),
+      igtfPct: this.activeIgtfFraction(),
+      networkFeeUsdt: this.activeNetworkFeeUsdt(),
+      extraFixedFeeVes: this.clampMoney(this.extraFixedFeeVes()),
+      targetNetRoiPct: targetNetPct,
+    });
+    if (solved.targetSellPrice > 0) {
+      this.autoSyncLiveOrderbook.set(false);
+      this.sellPrice.set(Number(solved.targetSellPrice.toFixed(2)));
+      this.marketPriceSource.set(`Objetivo +${targetNetPct}%`);
+    }
+  }
+
   async loadBinancePrices(forceFetch = true): Promise<void> {
     this.syncingLive.set(true);
     try {
       let depth = this.binance.marketDepth();
       if (forceFetch || !depth || depth.bestBuyPrice <= 0 || depth.bestSellPrice <= 0) {
-        await this.binance.fetchMarketDepth('USDT', 'VES', false);
+        await this.binance.fetchMarketDepth(this.activePair(), 'VES', false);
         depth = this.binance.marketDepth();
       }
       if (depth && depth.bestBuyPrice > 0 && depth.bestSellPrice > 0) {
-        this.autoSyncLiveOrderbook.set(true);
-        this.buyPrice.set(depth.bestBuyPrice);
-        this.sellPrice.set(depth.bestSellPrice);
-        this.compoundReferenceRate.set(depth.bestSellPrice);
-        this.teamReferenceRate.set(depth.bestSellPrice);
-        this.rate.set(depth.bestSellPrice);
-        this.toast.success(
-          `Precios sincronizados con el libro L2: Compra ${depth.bestBuyPrice.toFixed(2)} Bs | Venta ${depth.bestSellPrice.toFixed(2)} Bs`,
+        const rb = resolveRoleOrientedBookPrices(
+          depth,
+          this.buyRole(),
+          this.sellRole(),
+          Math.max(1, this.clampMoney(this.capitalUsdt())),
         );
+        this.autoSyncLiveOrderbook.set(true);
+        this.buyPrice.set(rb.buyPrice);
+        this.sellPrice.set(rb.sellPrice);
+        this.compoundReferenceRate.set(rb.askTop);
+        this.teamReferenceRate.set(rb.askTop);
+        this.rate.set(rb.askTop);
+        this.marketPriceSource.set('Binance L2 VWAP');
+        if (forceFetch) {
+          this.toast.success(
+            `Libro L2 VWAP sincronizado (${this.buyRole()}→${this.sellRole()}): Compra ${rb.buyPrice.toFixed(2)} Bs | Venta ${rb.sellPrice.toFixed(2)} Bs`,
+          );
+        }
         return;
       }
 
-      // Si la consulta en vivo no respondió, aplicar la mejor referencia disponible
       const fallback = this.resolveBestAvailableMarketPrices();
+      this.marketPriceSource.set(fallback.source);
       if (fallback.buy > 0 && fallback.sell > 0) {
         this.buyPrice.set(fallback.buy);
         this.sellPrice.set(fallback.sell);
         this.compoundReferenceRate.set(fallback.sell);
         this.teamReferenceRate.set(fallback.sell);
         this.rate.set(fallback.sell);
-        this.toast.info(
-          `Cotización en vivo temporalmente inaccesible. Precios cargados desde ${fallback.source}: Compra ${fallback.buy.toFixed(2)} Bs | Venta ${fallback.sell.toFixed(2)} Bs`,
+      } else if (forceFetch) {
+        this.toast.warn(
+          this.binance.error() ||
+            'Sin cotización en vivo disponible. Ingresa precios manuales para simular.',
         );
-      } else {
-        this.toast.warn(this.binance.error() || 'No se pudo obtener cotización de Binance P2P en este momento.');
       }
     } finally {
       this.syncingLive.set(false);
@@ -1554,83 +1350,377 @@ export class IncomeCalculator implements OnInit, OnDestroy {
     if (tel.openFifoUsdt > 0) {
       this.capitalUsdt.set(tel.openFifoUsdt);
       this.availableCapitalGoal.set(tel.openFifoUsdt);
-      this.compoundInitialCapital.set(tel.openFifoUsdt);
       if (tel.openFifoAvgVes > 0) {
-        this.buyPrice.set(tel.openFifoAvgVes);
+        this.onBuyPriceManualChange(tel.openFifoAvgVes);
       }
       this.toast.success(
-        `Inventario FIFO cargado: ${tel.openFifoUsdt} USDT a costo promedio de ${tel.openFifoAvgVes} Bs.`,
+        `Inventario FIFO cargado: ${tel.openFifoUsdt} USDT a costo promedio ${tel.openFifoAvgVes} Bs.`,
       );
       return;
     }
 
-    const refRate = this.buyPrice() > 0 ? this.buyPrice() : 800;
-    if (tel.totalBalanceVes > 0) {
+    const refRate = this.effectiveReferenceRateVes();
+    if (tel.totalBalanceVes > 0 && refRate > 0) {
       const eqUsdt = Number((tel.totalBalanceVes / refRate).toFixed(2));
       if (eqUsdt > 0) {
         this.capitalUsdt.set(eqUsdt);
         this.availableCapitalGoal.set(eqUsdt);
-        this.toast.success(
-          `Liquidez de Tesorería cargada: ~${eqUsdt} USDT equivalentes (${tel.totalBalanceVes.toLocaleString('es-VE')} Bs).`,
-        );
+        this.toast.success(`Tesorería cargada: ~${eqUsdt} USDT equivalentes.`);
         return;
       }
     }
-    this.toast.info('No se detectaron lotes FIFO abiertos ni saldo VES en Tesorería; usando capital manual.');
+    this.toast.info('Sin lotes FIFO abiertos ni saldo VES disponible en Tesorería.');
   }
 
-  // ─── MCP Suite (3 Tools): Runway, Rebalance, Trade Impact ───
-  readonly mcpRunwayResult = signal<{
-    operationalDays?: number;
-    finalCapitalUsdt?: number;
-    projectedCapitalUsdt?: number;
-    harvestedProfitUsdt?: number;
-    totalHarvestedUsdt?: number;
-    bankingCapacityWallDay?: number;
-  } | null>(null);
-  readonly mcpRebalanceResult = signal<{
-    timeWindow?: string;
-    allocations?: {
-      bankCode?: string;
-      name?: string;
-      assignedUsdt?: number;
-      allocationPct?: number;
-    }[];
-  } | null>(null);
-  readonly mcpTradeImpactResult = signal<{
-    allowed?: boolean;
-    estimatedSlippagePct?: number;
-    resultingExposureUsdt?: number;
-  } | null>(null);
-  readonly mcpIncomeLoading = signal<boolean>(false);
+  // ─── Cross-Module Bridges (Ad Composer, Operation Log, Growth Projector) ───
+  async sendCycleToAdStudio(side: 'BUY' | 'SELL', customPriceOverride?: number): Promise<void> {
+    const isReverse = this.activeMode() === 'reverse';
+    const cap = isReverse
+      ? this.clampMoney(this.availableCapitalGoal())
+      : this.clampMoney(this.capitalUsdt());
+    const price =
+      customPriceOverride && customPriceOverride > 0
+        ? customPriceOverride
+        : side === 'BUY'
+          ? this.clampMoney(this.buyPrice())
+          : isReverse
+            ? (this.reverseSolverMatrix()?.requiredSellPriceVes ?? this.clampMoney(this.sellPrice()))
+            : this.clampMoney(this.sellPrice());
+    if (cap <= 0 || price <= 0) {
+      this.toast.warn('Define capital y precio válidos antes de enviar al Ad Composer.');
+      return;
+    }
+    const split = this.antiSudebanSplitPlan();
+    await this.adComposer.stageFromExternal({
+      side,
+      customPriceVes: price,
+      breakEvenSellPrice: side === 'SELL' ? this.cycleBreakEvenSellPrice() : undefined,
+      maxBuyPrice: side === 'BUY' ? price : undefined,
+      targetAssetAmountUsdt: cap,
+      minTicketUsdt: split?.minTicketUsdt ?? 25,
+      preferredBank: this.targetBank(),
+      sourceLabel: isReverse
+        ? `Planificador Reverso ($${this.targetGoalUsd()}/día)`
+        : `Calculadora P2P (${cap} USDT)`,
+    });
+    void this.router.navigate(['/spread'], { queryParams: { mode: 'repricer' } });
+  }
 
-  readonly rebalanceCapitalUsdt = signal<number>(5000);
-  readonly rebalanceRiskMode = signal<'CONSERVATIVE' | 'AGGRESSIVE' | 'BALANCED'>('BALANCED');
-  readonly impactTradeSizeUsdt = signal<number>(500);
-  readonly impactCurrentExposureUsdt = signal<number>(1000);
-  readonly impactExposureLimitUsdt = signal<number>(3000);
+  launchCycleInOperationLog(type: 'buy' | 'sell'): void {
+    const cap = this.clampMoney(this.capitalUsdt());
+    const price = type === 'buy' ? this.clampMoney(this.buyPrice()) : this.clampMoney(this.sellPrice());
+    if (cap <= 0 || price <= 0) return;
+    this.tradeTimer.start({
+      pair: this.activePair(),
+      type,
+      price: Number(price.toFixed(2)),
+      usdtAmount: Number(cap.toFixed(2)),
+      vesAmount: Number((cap * price).toFixed(2)),
+      merchantNote: `Ciclo Calculadora P2P (+${this.cycleResult()?.roiCyclePct.toFixed(2) ?? '0'}% neto)`,
+    });
+    this.toast.success(`Orden ${type.toUpperCase()} enviada a Bitácora con cronómetro activo.`);
+    void this.router.navigate(['/log']);
+  }
 
-  async runMcpCompoundRunway(): Promise<void> {
+  openGrowthProjectorWithCycle(): void {
+    const cap = Math.max(10, this.clampMoney(this.capitalUsdt()));
+    const margin = Math.max(0.1, Number((this.cycleResult()?.roiCyclePct ?? 1.2).toFixed(2)));
+    const cycles = Math.max(1, this.clampMoney(this.desiredCyclesPerDay()));
+    void this.router.navigate(['/growth-projector'], {
+      queryParams: {
+        capital: cap,
+        netMarginPct: margin,
+        cycles,
+      },
+    });
+  }
+
+  // ─── Reverse Goal Actions ───
+  commitDailyGoalToDashboard(): void {
+    const solver = this.reverseSolverMatrix();
+    if (!solver) return;
+    const nextGoal: ActiveDailyGoalState = {
+      targetGoalUsd: this.clampMoney(this.targetGoalUsd()),
+      availableCapitalUsdt: this.clampMoney(this.availableCapitalGoal()),
+      desiredCyclesPerDay: Math.max(1, Math.round(this.clampMoney(this.desiredCyclesPerDay()))),
+      requiredSellPriceVes: solver.requiredSellPriceVes,
+      requiredNetRoiPct: solver.requiredNetRoiPerCyclePct,
+      updatedAt: new Date().toISOString(),
+    };
+    this.activeDailyGoal.set(nextGoal);
+    this.storage.set(ACTIVE_DAILY_GOAL_KEY, nextGoal);
+    this.storage.set(DAILY_TARGET_LEGACY_KEY, nextGoal.targetGoalUsd);
+    this.toast.success(`Meta diaria activa fijada en $${nextGoal.targetGoalUsd} USDT/día.`);
+  }
+
+  clearActiveDailyGoal(): void {
+    this.activeDailyGoal.set(null);
+    this.storage.remove(ACTIVE_DAILY_GOAL_KEY);
+    this.toast.info('Meta diaria personalizada desacoplada.');
+  }
+
+  applyReverseScenarioToCycle(row: ReverseScenarioRow): void {
+    this.desiredCyclesPerDay.set(row.cycles);
+    if (row.requiredSellPriceVes > 0) {
+      this.onSellPriceManualChange(row.requiredSellPriceVes);
+      this.toast.success(
+        `Escenario ${row.cycles}v aplicado (${row.requiredSellPriceVes.toFixed(2)} Bs).`,
+      );
+    }
+  }
+
+  applyRequiredCapitalToGoal(): void {
+    const solver = this.reverseSolverMatrix();
+    if (!solver || !Number.isFinite(solver.requiredCapitalForDesiredCyclesUsdt)) return;
+    const nextCap = Math.ceil(solver.requiredCapitalForDesiredCyclesUsdt);
+    this.availableCapitalGoal.set(nextCap);
+    this.capitalUsdt.set(nextCap);
+    this.toast.success(`Capital sincronizado en ${nextCap} USDT.`);
+  }
+
+  applyRequiredSellPriceToCycle(): void {
+    const solver = this.reverseSolverMatrix();
+    if (!solver || solver.requiredSellPriceVes <= 0) return;
+    this.onSellPriceManualChange(solver.requiredSellPriceVes);
+    this.toast.success(`Precio de venta fijado en ${solver.requiredSellPriceVes.toFixed(2)} Bs.`);
+  }
+
+  // ─── Team Desk Actions ───
+  addTeamOperator(): void {
+    const current = this.teamOperators();
+    const idx = current.length + 1;
+    this.teamOperators.set([
+      ...current,
+      {
+        id: `op-${Date.now()}`,
+        name: `Operador ${idx}`,
+        assignedCapitalUsdt: 2000,
+        commissionSplitPct: 25,
+        targetDailyCycles: 2,
+        active: true,
+      },
+    ]);
+  }
+
+  removeTeamOperator(id: string): void {
+    this.teamOperators.update((list) => list.filter((op) => op.id !== id));
+  }
+
+  updateTeamOperatorField(ev: {
+    id: string;
+    field: 'name' | 'assignedCapitalUsdt' | 'commissionSplitPct' | 'targetDailyCycles' | 'active';
+    value: string | number | boolean;
+  }): void {
+    this.teamOperators.update((list) =>
+      list.map((op) => {
+        if (op.id !== ev.id) return op;
+        if (ev.field === 'name') return { ...op, name: String(ev.value) };
+        if (ev.field === 'active') return { ...op, active: Boolean(ev.value) };
+        if (ev.field === 'assignedCapitalUsdt') {
+          return { ...op, assignedCapitalUsdt: this.clampMoney(Number(ev.value)) };
+        }
+        if (ev.field === 'commissionSplitPct') {
+          return { ...op, commissionSplitPct: Math.min(90, this.clampMoney(Number(ev.value))) };
+        }
+        return { ...op, targetDailyCycles: Math.max(0.5, this.clampMoney(Number(ev.value))) };
+      }),
+    );
+  }
+
+  settleOperatorCommission(operatorId: string): void {
+    const plan = this.teamPlan();
+    const alloc = plan?.operatorsAllocations.find((a) => a.operator.id === operatorId);
+    if (!alloc || alloc.operatorDailyTakeUsdt <= 0) {
+      this.toast.warn('El operador no tiene comisión liquidable hoy.');
+      return;
+    }
+    const rate = this.effectiveReferenceRateVes();
+    if (rate <= 0) {
+      this.toast.warn('Se requiere una tasa de referencia viva para liquidar comisiones.');
+      return;
+    }
+    const bcv = this.finance360.currentBcvRate() || rate;
+    const expenseId = generateFinanceId('exp');
+    const tri = computeTriMonetaryAmount(alloc.operatorDailyTakeUsdt, 'USD', bcv, rate);
+    const amountVes = Number((alloc.operatorDailyTakeUsdt * rate).toFixed(2));
+    this.finance360.addExpense({
+      title: `Comisión P2P — ${alloc.operator.name}`,
+      date: todayVetIso(),
+      scope: 'business',
+      category: 'payroll',
+      channel: 'crypto',
+      triMonetary: tri,
+      notes: `Liquidación comisión P2P (${alloc.operator.commissionSplitPct}%)`,
+    });
+    const rec: OperatorSettlementRecord = {
+      id: generateFinanceId('settle'),
+      operatorId: alloc.operator.id,
+      operatorName: alloc.operator.name,
+      commissionSplitPct: alloc.operator.commissionSplitPct,
+      allocatedCapitalUsdt: alloc.allocatedCapitalUsdt,
+      cycles: alloc.operator.targetDailyCycles,
+      amountUsd: alloc.operatorDailyTakeUsdt,
+      amountVes,
+      rateAppliedVes: rate,
+      expenseId,
+      settledAt: new Date().toISOString(),
+    };
+    const next = [rec, ...this.operatorSettlements()].slice(0, 40);
+    this.operatorSettlements.set(next);
+    this.storage.set(OPERATOR_SETTLEMENTS_KEY, next);
+    this.toast.success(
+      `Liquidación registrada: $${rec.amountUsd.toFixed(2)} USD para ${rec.operatorName}.`,
+    );
+  }
+
+  // ─── Tab 4: Fail-Closed MCP Suite Runners ───
+  onImpactTradeSizeChange(val: number): void {
+    this.impactTradeSizeUsdt.set(this.clampMoney(val));
+    this.mcpTradeImpactResult.set(null);
+  }
+
+  onImpactCurrentExposureChange(val: number): void {
+    this.impactCurrentExposureUsdt.set(this.clampMoney(val));
+    this.mcpTradeImpactResult.set(null);
+  }
+
+  onImpactExposureLimitChange(val: number): void {
+    this.impactExposureLimitUsdt.set(this.clampMoney(val));
+    this.mcpTradeImpactResult.set(null);
+  }
+
+  async runFullMcpAudit(): Promise<void> {
+    await Promise.all([
+      this.runMcpSimulateTradeImpact(),
+      this.runMcpRebalance(),
+      this.runMcpDeltaHedge(this.hedgeRatioPct()),
+      this.runMcpCompoundRunway(),
+    ]);
+  }
+
+  async runMcpSimulateTradeImpact(): Promise<void> {
     this.mcpIncomeLoading.set(true);
     try {
-      const res = await this.mcpService.projectCompoundRunway({
-        initialCapitalUsdt: this.compoundInitialCapital(),
-        netMarginPctPerCycle: this.compoundNetMarginPct(),
-        cyclesPerDay: this.compoundCyclesPerDay(),
-        operationalDays: this.compoundOperationalDays(),
-        reinvestmentRatePct: this.compoundReinvestmentRate(),
-      });
-      if (res.success && res.result) {
-        this.mcpRunwayResult.set(
-          res.result as NonNullable<ReturnType<typeof this.mcpRunwayResult>>,
-        );
-        this.toast.success('Proyección de pista compuesta MCP calculada.');
+      const proposed = this.clampMoney(this.impactTradeSizeUsdt());
+      const current = this.clampMoney(this.impactCurrentExposureUsdt());
+      const limit = this.clampMoney(this.impactExposureLimitUsdt());
+
+      const [impRes, riskRes] = await Promise.all([
+        this.mcpService.simulateTradeImpact({
+          proposedTradeAmountUsdt: proposed,
+          currentExposureUsdt: current,
+          maxDailyExposureLimitUsdt: limit,
+        }),
+        this.mcpService.evaluateTradeRisk({
+          tradeAmountUsdt: proposed,
+          fiatCurrency: 'VES',
+          currentCapitalUsdt: Math.max(1, this.clampMoney(this.capitalUsdt())),
+          currentSpreadPct: this.cycleResult()?.roiCyclePct ?? 0,
+          openOps: this.liveDailyGoalTracker().todayOpsCount,
+          dailyLossPct: 0,
+          consecutiveErrors: 0,
+        }),
+      ]);
+
+      if (impRes.success && impRes.result) {
+        const raw = impRes.result as Record<string, unknown>;
+        const rawVerdict = String(raw['verdict'] ?? 'UNAVAILABLE');
+        const verdict: NormalizedTradeImpactView['verdict'] =
+          rawVerdict === 'SAFE_TO_EXECUTE'
+            ? 'SAFE_TO_EXECUTE'
+            : rawVerdict === 'REQUIRES_REDUCTION'
+              ? 'REQUIRES_REDUCTION'
+              : 'UNAVAILABLE';
+        const limitExceeded =
+          typeof raw['limitExceeded'] === 'boolean' ? raw['limitExceeded'] : null;
+
+        this.mcpTradeImpactResult.set({
+          verdict,
+          limitExceeded,
+          currentExposureUsdt:
+            typeof raw['currentExposureUsdt'] === 'number' ? raw['currentExposureUsdt'] : null,
+          projectedExposureUsdt:
+            typeof raw['projectedExposureUsdt'] === 'number' ? raw['projectedExposureUsdt'] : null,
+          exposureUtilizationPct:
+            typeof raw['exposureUtilizationPct'] === 'number'
+              ? raw['exposureUtilizationPct']
+              : null,
+          maxSafeRemainingUsdt:
+            typeof raw['maxSafeRemainingUsdt'] === 'number' ? raw['maxSafeRemainingUsdt'] : null,
+          wouldTrigger: Array.isArray(raw['wouldTrigger'])
+            ? (raw['wouldTrigger'] as string[])
+            : [],
+          unavailableReason:
+            typeof raw['unavailableReason'] === 'string' ? raw['unavailableReason'] : null,
+          suggestedAction:
+            typeof raw['suggestedAction'] === 'string'
+              ? raw['suggestedAction']
+              : 'Verifica los límites diarios configurados.',
+        });
       } else {
-        this.toast.error(res.error || 'Error al proyectar pista compuesta');
+        this.mcpTradeImpactResult.set({
+          verdict: 'UNAVAILABLE',
+          limitExceeded: null,
+          currentExposureUsdt: null,
+          projectedExposureUsdt: null,
+          exposureUtilizationPct: null,
+          maxSafeRemainingUsdt: null,
+          wouldTrigger: [],
+          unavailableReason: impRes.error ?? 'mcp_impact_unavailable',
+          suggestedAction: 'No se pudo verificar el impacto MCP; operación no autorizada (fail-closed).',
+        });
+      }
+
+      if (riskRes.success && riskRes.result) {
+        const r = riskRes.result as Record<string, unknown>;
+        const decision = String(r['decision'] ?? 'UNAVAILABLE');
+        this.mcpTradeRiskVerdict.set({
+          approved: decision === 'PROCEED' ? true : decision === 'PAUSE' || decision === 'BLOCK' ? false : null,
+          score: typeof r['tradeRiskPct'] === 'number' ? r['tradeRiskPct'] : null,
+          reason: String(r['reason'] ?? decision),
+        });
+      }
+
+      // Also analyze live orderbook pressure when depth offers are available
+      const depth = this.binance.marketDepth();
+      if (depth && (depth.buyOffers.length > 0 || depth.sellOffers.length > 0)) {
+        const bidDepth = depth.sellOffers.reduce((s, o) => s + (o.surplusAmount ?? 0), 0);
+        const askDepth = depth.buyOffers.reduce((s, o) => s + (o.surplusAmount ?? 0), 0);
+        if (bidDepth > 0 || askDepth > 0) {
+          const pressRes = await this.mcpService.analyzeOrderbookPressure({
+            fiat: 'VES',
+            bidDepthUsdt: Number(bidDepth.toFixed(2)),
+            askDepthUsdt: Number(askDepth.toFixed(2)),
+          });
+          if (pressRes.success && pressRes.result) {
+            const pr = pressRes.result as Record<string, unknown>;
+            const total = Math.max(1, bidDepth + askDepth);
+            const bidSharePct = Number(((bidDepth / total) * 100).toFixed(1));
+            const imbalancePct = Number((((bidDepth - askDepth) / total) * 100).toFixed(1));
+            this.mcpOrderbookPressure.set({
+              bias: String(
+                pr['dominantSide'] ?? pr['pressureBias'] ?? (imbalancePct >= 0 ? 'BID DOMINANT' : 'ASK DOMINANT'),
+              ),
+              imbalancePct:
+                typeof pr['imbalancePct'] === 'number' ? pr['imbalancePct'] : imbalancePct,
+              bidSharePct,
+            });
+          }
+        }
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Fallo en projectCompoundRunway';
-      this.toast.error(msg);
+      this.mcpTradeImpactResult.set({
+        verdict: 'UNAVAILABLE',
+        limitExceeded: null,
+        currentExposureUsdt: null,
+        projectedExposureUsdt: null,
+        exposureUtilizationPct: null,
+        maxSafeRemainingUsdt: null,
+        wouldTrigger: [],
+        unavailableReason: err instanceof Error ? err.message : 'mcp_impact_error',
+        suggestedAction: 'Fallo al consultar impacto MCP; operación no verificada (fail-closed).',
+      });
+      this.toast.error(err instanceof Error ? err.message : 'Error al simular impacto MCP');
     } finally {
       this.mcpIncomeLoading.set(false);
     }
@@ -1639,48 +1729,178 @@ export class IncomeCalculator implements OnInit, OnDestroy {
   async runMcpRebalance(): Promise<void> {
     this.mcpIncomeLoading.set(true);
     try {
+      const cap = this.clampMoney(this.rebalanceCapitalUsdt());
+      const refRate = this.effectiveReferenceRateVes();
+      if (refRate <= 0) {
+        this.mcpRebalanceResult.set({
+          riskMode: this.rebalanceRiskMode(),
+          referenceRate: null,
+          regime: 'SIN_TASA',
+          allocations: [],
+          unavailableReason: 'missing_live_reference_rate',
+        });
+        this.toast.warn('Se requiere una tasa de referencia viva para rebalancear capital.');
+        return;
+      }
+
       const res = await this.mcpService.rebalanceCapitalAllocation({
-        totalCapitalUsdt: this.rebalanceCapitalUsdt(),
+        totalCapitalUsdt: cap,
+        referenceRate: refRate,
         riskMode: this.rebalanceRiskMode(),
         hourOfDay: new Date().getHours(),
       });
+
       if (res.success && res.result) {
-        this.mcpRebalanceResult.set(
-          res.result as NonNullable<ReturnType<typeof this.mcpRebalanceResult>>,
-        );
-        this.toast.success('Rebalanceo de capital multi-bancario MCP completado.');
-      } else {
-        this.toast.error(res.error || 'Error al rebalancear capital');
+        const raw = res.result as Record<string, unknown>;
+        const rawAllocs = Array.isArray(raw['allocations'])
+          ? (raw['allocations'] as Record<string, unknown>[])
+          : [];
+        const usages = this.accounts.usages();
+
+        const allocations: NormalizedRebalanceAllocationView[] = rawAllocs
+          .filter((a) => Number(a['recommendedPct'] ?? 0) > 0)
+          .map((a) => {
+            const custodian = String(a['custodian'] ?? a['bankCode'] ?? 'Custodio');
+            const pct = Number(a['recommendedPct'] ?? 0);
+            const assigned = Number(a['allocatedCapitalUsdt'] ?? 0);
+            const matchedUsage = usages.find((u) =>
+              custodian.toUpperCase().includes(u.account.bankCode.toUpperCase()),
+            );
+
+            let saturationLabel = 'ÓPTIMO';
+            let saturationTone: NormalizedRebalanceAllocationView['saturationTone'] = 'emerald';
+            if (/vault|reserve|cold|colch/i.test(custodian)) {
+              saturationLabel = 'COLCHÓN';
+              saturationTone = 'violet';
+            } else if (/binance|hot/i.test(custodian)) {
+              saturationLabel = 'LIQUIDEZ';
+              saturationTone = 'cyan';
+            } else if (matchedUsage) {
+              const usedPct = Math.round(matchedUsage.consumedLimitPct);
+              if (usedPct >= 90) {
+                saturationLabel = `SAT ${usedPct}%`;
+                saturationTone = 'danger';
+              } else if (usedPct >= 70) {
+                saturationLabel = `SAT ${usedPct}%`;
+                saturationTone = 'amber';
+              } else {
+                saturationLabel = usedPct > 0 ? `USO ${usedPct}%` : 'DISPONIBLE';
+                saturationTone = usedPct > 0 ? 'emerald' : 'cyan';
+              }
+            }
+
+            return {
+              custodian,
+              recommendedPct: pct,
+              allocatedCapitalUsdt: assigned,
+              saturationLabel,
+              saturationTone,
+            };
+          });
+
+        const dynLim = raw['dynamicLimits'] as Record<string, unknown> | undefined;
+        this.mcpRebalanceResult.set({
+          riskMode: String(raw['riskMode'] ?? this.rebalanceRiskMode()),
+          referenceRate:
+            typeof raw['referenceRate'] === 'number' ? raw['referenceRate'] : refRate,
+          regime: String(dynLim?.['regime'] ?? 'OPERATIVO'),
+          allocations,
+          unavailableReason:
+            typeof raw['unavailableReason'] === 'string' ? raw['unavailableReason'] : null,
+        });
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Fallo en rebalanceCapitalAllocation';
-      this.toast.error(msg);
+      this.toast.error(err instanceof Error ? err.message : 'Error al rebalancear capital MCP');
     } finally {
       this.mcpIncomeLoading.set(false);
     }
   }
 
-  async runMcpSimulateTradeImpact(): Promise<void> {
-    this.mcpIncomeLoading.set(true);
+  async runMcpDeltaHedge(ratioPct: number): Promise<void> {
+    const safeRatio = Math.min(100, Math.max(0, Math.round(ratioPct)));
+    this.hedgeRatioPct.set(safeRatio);
+    this.updateLocalDeltaHedge(safeRatio);
+    const refRate = this.effectiveReferenceRateVes();
+    const cap = this.clampMoney(this.capitalUsdt());
+    if (refRate <= 0 || cap <= 0) return;
     try {
-      const res = await this.mcpService.simulateTradeImpact({
-        proposedTradeAmountUsdt: this.impactTradeSizeUsdt(),
-        currentExposureUsdt: this.impactCurrentExposureUsdt(),
-        maxDailyExposureLimitUsdt: this.impactExposureLimitUsdt(),
+      const res = await this.mcpService.calculateDeltaNeutralHedge({
+        vesBalance: Number((cap * refRate).toFixed(2)),
+        usdtReferencePrice: refRate,
+        targetHedgePct: safeRatio,
       });
       if (res.success && res.result) {
-        this.mcpTradeImpactResult.set(
-          res.result as NonNullable<ReturnType<typeof this.mcpTradeImpactResult>>,
+        const raw = res.result as Record<string, unknown>;
+        const shortPerp = Number(
+          raw['requiredShortHedgeUsdt'] ?? (cap * safeRatio) / 100,
         );
-        this.toast.info('Simulación de absorción y slippage completada.');
-      } else {
-        this.toast.error(res.error || 'Error al simular impacto');
+        const netDelta = Number((1 - safeRatio / 100).toFixed(2));
+        this.mcpDeltaHedgeResult.set({
+          hedgeRatioPct: safeRatio,
+          shortPerpUsdt: Number(shortPerp.toFixed(2)),
+          netDelta,
+          devaluationProtectionPct: safeRatio,
+          summary: String(
+            raw['recommendedInstrument'] ??
+              raw['humanInTheLoopNotice'] ??
+              `Cobertura ${safeRatio}% calculada`,
+          ),
+        });
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Fallo en simulateTradeImpact';
-      this.toast.error(msg);
-    } finally {
-      this.mcpIncomeLoading.set(false);
+    } catch {
+      // Local deterministic fallback already updated above
+    }
+  }
+
+  private updateLocalDeltaHedge(ratioPct: number): void {
+    const safeRatio = Math.min(100, Math.max(0, Math.round(ratioPct)));
+    const cap = this.clampMoney(this.capitalUsdt());
+    this.mcpDeltaHedgeResult.set({
+      hedgeRatioPct: safeRatio,
+      shortPerpUsdt: Number(((cap * safeRatio) / 100).toFixed(2)),
+      netDelta: Number((1 - safeRatio / 100).toFixed(2)),
+      devaluationProtectionPct: safeRatio,
+      summary: `Cobertura ${safeRatio}% sobre capital operativo`,
+    });
+  }
+
+  async runMcpCompoundRunway(): Promise<void> {
+    const refRate = this.effectiveReferenceRateVes();
+    if (refRate <= 0) return;
+    try {
+      const res = await this.mcpService.projectCompoundRunway({
+        initialCapitalUsdt: Math.max(10, this.clampMoney(this.capitalUsdt())),
+        netMarginPctPerCycle: Math.max(0.1, this.cycleResult()?.roiCyclePct ?? 1.2),
+        cyclesPerDay: Math.max(1, this.clampMoney(this.desiredCyclesPerDay())),
+        operationalDays: 30,
+        reinvestmentRatePct: this.compoundReinvestmentRate(),
+        dailyBankLimitVes: this.treasuryTelemetry().totalDailyLimitVes || undefined,
+        referenceRateVes: refRate,
+      });
+      if (res.success && res.result) {
+        const raw = res.result as Record<string, unknown>;
+        const wall = raw['bankingWallAlert'] as Record<string, unknown> | null | undefined;
+        const firstDay = wall?.['firstDayExceeded'];
+        const wallMsg = wall
+          ? String(
+              wall['recommendation'] ??
+                `Muro bancario estimado en día ${typeof firstDay === 'number' ? firstDay : '?'}.`,
+            )
+          : null;
+        this.mcpRunwayResult.set({
+          operationalDays: Number(raw['operationalDays'] ?? 30),
+          projectedFinalCapitalUsdt:
+            typeof raw['projectedFinalCapitalUsdt'] === 'number'
+              ? raw['projectedFinalCapitalUsdt']
+              : null,
+          totalNetProfitUsdt:
+            typeof raw['totalNetProfitUsdt'] === 'number' ? raw['totalNetProfitUsdt'] : null,
+          hasReachedBankingWall: Boolean(raw['hasReachedBankingWall'] || wall),
+          bankingWallMessage: wallMsg,
+        });
+      }
+    } catch {
+      // Non-blocking preview enrichment
     }
   }
 }

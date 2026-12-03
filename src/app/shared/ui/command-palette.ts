@@ -662,7 +662,7 @@ export class CommandPalette {
       },
       {
         id: 'nav-income',
-        label: 'Calculadora de Ingresos',
+        label: 'Calculadora P2P · Precios & Sizing',
         icon: 'income',
         hint: '/income',
         group: 'PLANIFICACIÓN',

@@ -27,7 +27,7 @@ export const routes: Routes = [
   },
   {
     path: 'income',
-    title: 'Income Calculator',
+    title: 'Calculadora P2P',
     loadComponent: () =>
       import('./features/income-calculator/income-calculator').then((m) => m.IncomeCalculator),
   },

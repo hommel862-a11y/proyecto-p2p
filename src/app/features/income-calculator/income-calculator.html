@@ -1,672 +1,639 @@
-<section class="panel">
-  <div class="smart-calc-header">
-    <div class="header-left">
-      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-        <h2>Calculadora & Planificador Estratégico P2P</h2>
-        <span class="badge badge-gold font-mono">Desk Suite 360°</span>
-      </div>
-      <p class="calc-subtitle">
-        Motor de rentabilidad por vuelta, ingeniería reversa de 3 vías, interés compuesto con cosecha y delegación de cajeros
-      </p>
-    </div>
-
-    <div class="calc-tab-group" role="tablist" aria-label="Modos de la Calculadora P2P">
-      <button
-        type="button"
-        [class.active]="activeMode() === 'cycle'"
-        (click)="activeMode.set('cycle')"
-      >
-        ⚡ Retorno & Velocidad
-      </button>
-      <button
-        type="button"
-        [class.active]="activeMode() === 'reverse'"
-        (click)="activeMode.set('reverse')"
-      >
-        🎯 Planificador Reverso 360°
-      </button>
-      <button
-        type="button"
-        [class.active]="activeMode() === 'compound'"
-        (click)="activeMode.set('compound')"
-      >
-        📈 Proyector Compuesto
-      </button>
-      <button
-        type="button"
-        [class.active]="activeMode() === 'team'"
-        (click)="activeMode.set('team')"
-      >
-        👥 Desk & Cajeros ($1k/día)
-      </button>
-      <button
-        type="button"
-        [class.active]="activeMode() === 'classic'"
-        (click)="activeMode.set('classic')"
-      >
-        📊 Benchmark APR vs P2P
-      </button>
-      <button
-        type="button"
-        [class.active]="activeMode() === 'mcp-portfolio'"
-        (click)="activeMode.set('mcp-portfolio')"
-      >
-        🏛️ Suite MCP
-      </button>
-    </div>
-  </div>
-
-  <!-- ═══════════════════════════════════════════════════════════════════
-       BENTO HUD: TELEMETRÍA EN VIVO (7 COLS) + TRACKER DE META DIARIA (5 COLS)
-       ═══════════════════════════════════════════════════════════════════ -->
-  <div class="quantum-bento-grid" style="margin-bottom: 18px; align-items: stretch;">
-    <div
-      class="calc-global-telemetry-bar"
-      [class.bento-span-7]="!!liveDailyGoalTracker()"
-      [class.bento-span-12]="!liveDailyGoalTracker()"
-      style="margin-bottom: 0;"
-    >
-      <div class="telemetry-left">
-        <div class="telemetry-chip">
-          <span class="chip-label">📡 Mercado P2P:</span>
-          <strong class="font-mono">{{ buyPrice() | num }} Bs</strong>
-          <span class="text-muted">→</span>
-          <strong class="font-mono" style="color: var(--gold-strong);">{{ sellPrice() | num }} Bs</strong>
-          @if (autoSyncLiveOrderbook()) {
+<section class="ic-hub">
+  <!-- 1. Spatial Liquid Glass Command Ribbon -->
+  <header class="ic-command-ribbon ai-liquid-glass">
+    <div class="ic-ribbon-brand">
+      <div class="ic-brand-emblem" aria-hidden="true">◆</div>
+      <div>
+        <h1 class="ic-brand-title">Calculadora P2P · Ingeniería de Precios & Sizing</h1>
+        <div class="ic-telemetry-pills">
+          <span
+            class="ic-pill"
+            [class.ic-pill-emerald]="isLivePricesSynced()"
+            [class.ic-pill-amber]="!isLivePricesSynced()"
+          >
+            <span class="ic-dot"></span>
+            {{ marketPriceSource() }}
+          </span>
+          <span class="ic-pill ic-pill-muted font-mono">
+            VIP {{ merchantLevel() }} · {{ makerFeePct() }}%
+          </span>
+          @if (sqs4hSnapshot(); as sqs) {
             <span
-              class="badge badge-success font-mono live-sync-pill"
-              style="cursor: pointer;"
-              (click)="toggleAutoSyncLiveOrderbook()"
-              title="Auto-sincronizado con libro L2 de Binance cada 30s. Clic para pausar."
+              class="ic-pill font-mono"
+              [class.ic-pill-emerald]="sqs.score >= 75"
+              [class.ic-pill-amber]="sqs.score >= 45 && sqs.score < 75"
+              [class.ic-pill-danger]="sqs.score < 45"
             >
-              🟢 L2 En Vivo
-            </span>
-          } @else {
-            <button
-              type="button"
-              class="badge badge-warning font-mono live-sync-pill"
-              style="cursor: pointer; border: none;"
-              (click)="toggleAutoSyncLiveOrderbook()"
-              title="Sincronización pausada por edición manual. Clic para reanudar precios en vivo."
-            >
-              🟡 Manual (Reconectar)
-            </button>
-          }
-          @if (binance.lastFetched(); as last) {
-            <span class="text-muted font-mono" style="font-size: 0.7rem;" title="Hora del último tick del libro de órdenes">
-              {{ last | date:'HH:mm:ss' }}
+              SQS 4h: {{ sqs.score }}/100
             </span>
           }
-        </div>
-
-        <div class="telemetry-chip">
-          <span class="chip-label">📦 FIFO Abierto:</span>
-          @if (treasuryTelemetry().openFifoUsdt > 0) {
-            <strong class="font-mono" style="color: #34d399;">
-              {{ treasuryTelemetry().openFifoUsdt | num }} USDT ({{ treasuryTelemetry().openFifoAvgVes | num }} Bs)
-            </strong>
-          } @else {
-            <span class="text-muted font-mono">Sin lotes abiertos</span>
-          }
-        </div>
-
-        <div class="telemetry-chip">
-          <span class="chip-label">🏦 Cupo Diario Tesorería:</span>
-          <strong class="font-mono">{{ treasuryTelemetry().totalDailyLimitVes | ves }}</strong>
-          <span class="text-muted" style="font-size: 0.7rem;">
-            ({{ treasuryTelemetry().hasRealAccounts ? treasuryTelemetry().activeAccountsCount + ' cuentas' : 'Referencial' }})
+          <span
+            class="ic-pill"
+            [class.ic-pill-emerald]="institutionalVerdict().tone === 'emerald'"
+            [class.ic-pill-amber]="institutionalVerdict().tone === 'amber'"
+            [class.ic-pill-danger]="institutionalVerdict().tone === 'danger'"
+          >
+            Riesgo: {{ institutionalVerdict().label }}
           </span>
         </div>
       </div>
-
-      <div class="telemetry-actions">
-        <!-- Selector Global de Nivel VIP Comerciante -->
-        <div class="vip-tier-selector" role="group" aria-label="Nivel VIP de comerciante Binance">
-          <span class="vip-label">Tarifa Maker VIP:</span>
-          @for (lvl of [
-            { id: 'STANDARD', label: 'Estándar 0.25%' },
-            { id: 'BRONZE', label: 'Bronce 0.20%' },
-            { id: 'SILVER', label: 'Plata 0.175%' },
-            { id: 'GOLD', label: 'Oro 0.125%' }
-          ]; track lvl.id) {
-            <button
-              type="button"
-              class="vip-pill font-mono"
-              [class.active]="merchantLevel() === lvl.id"
-              (click)="merchantLevel.set($any(lvl.id))"
-            >
-              {{ lvl.label }}
-            </button>
-          }
-        </div>
-
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm-action"
-          (click)="loadInventoryAndTreasuryCapital()"
-          title="Carga automáticamente tu inventario FIFO abierto o el saldo disponible en Tesorería"
-        >
-          📦 Cargar Capital Real
-        </button>
-
-        <button
-          type="button"
-          class="btn btn-primary btn-sm-action"
-          [disabled]="syncingLive()"
-          (click)="loadBinancePrices(true)"
-        >
-          {{ syncingLive() ? '⏳ Sincronizando Libro...' : '⚡ Sincronizar Binance en Vivo' }}
-        </button>
-      </div>
     </div>
 
-    @if (liveDailyGoalTracker(); as trk) {
-      <div class="daily-goal-tracker-strip bento-span-5" [class.goal-achieved]="trk.isAchieved" style="margin-bottom: 0;">
-        <div class="tracker-main">
-          <div class="tracker-title-row">
-            <span class="badge font-mono" [class.badge-gold]="trk.isPinned" [class.badge-secondary]="!trk.isPinned">
-              {{ trk.isPinned ? '📌 META DIARIA FIJADA' : '🎯 META EN SIMULACIÓN' }}
-            </span>
-            <strong class="font-mono" style="font-size: 0.9rem; color: #fff;">
-              Objetivo: +{{ trk.goalUsd | usdt }}/día
-            </strong>
-            <span class="text-muted font-mono" style="font-size: 0.75rem;">
-              ({{ trk.targetCycles }} vueltas @ {{ trk.targetSellVes | num }} Bs)
-            </span>
-          </div>
+    <div class="ic-ribbon-actions">
+      <div class="ic-segmented-sm" role="group" aria-label="Par de cotización">
+        <button
+          type="button"
+          class="ic-seg-btn font-mono"
+          [class.is-active]="activePair() === 'USDT'"
+          (click)="setPair('USDT')"
+        >
+          USDT / VES
+        </button>
+        <button
+          type="button"
+          class="ic-seg-btn font-mono"
+          [class.is-active]="activePair() === 'EUR'"
+          (click)="setPair('EUR')"
+        >
+          EUR / VES
+        </button>
+      </div>
 
-          <div class="tracker-metrics font-mono">
-            <span>
-              Hoy en Bitácora:
-              <strong [class.positive]="trk.todayPnlUsdt > 0" [class.negative]="trk.todayPnlUsdt < 0">
-                {{ trk.todayPnlUsdt > 0 ? '+' : '' }}{{ trk.todayPnlUsdt | usdt }}
-              </strong>
-              <small class="text-muted">({{ trk.todayPnlVes | ves }} · {{ trk.todayOpsCount }} órdenes)</small>
-            </span>
-            <span class="tracker-sep">|</span>
-            @if (trk.isAchieved) {
-              <strong class="positive">🏆 ¡Meta diaria superada hoy!</strong>
-            } @else {
-              <span>Faltan: <strong style="color: var(--gold-strong);">{{ trk.remainingUsd | usdt }}</strong></span>
-            }
-          </div>
-        </div>
+      <button
+        type="button"
+        class="ic-btn ic-btn-ghost font-mono"
+        (click)="toggleRolePreset()"
+        title="Alternar rol Maker / Taker"
+      >
+        {{ buyRole() }} → {{ sellRole() }}
+      </button>
 
-        <div class="tracker-progress-wrap">
-          <div class="tracker-progress-head font-mono">
-            <span>Avance Real Hoy</span>
-            <strong>{{ trk.progressPct }}%</strong>
-          </div>
-          <div class="tracker-progress-bar">
-            <div class="tracker-progress-fill" [style.width.%]="trk.progressPct"></div>
-          </div>
-        </div>
+      <button
+        type="button"
+        class="ic-btn ic-btn-ghost"
+        [disabled]="syncingLive()"
+        (click)="loadBinancePrices(true)"
+      >
+        {{ syncingLive() ? 'Sincronizando...' : 'Sync L2' }}
+      </button>
 
-        <div class="tracker-actions">
-          <button
-            type="button"
-            class="preset-mini-btn active"
-            (click)="pinActiveDailyGoal()"
-            title="Fija la meta actual del Planificador Reverso como objetivo oficial del día en toda la suite"
-          >
-            📌 {{ trk.isPinned ? 'Actualizar Meta Diaria' : 'Fijar Meta del Día' }}
-          </button>
-          @if (trk.isPinned) {
+      @if (activeMode() === 'mcp-portfolio' || activeMode() === 'compound') {
+        <button
+          type="button"
+          class="ic-btn ic-btn-primary"
+          [disabled]="mcpIncomeLoading()"
+          (click)="runFullMcpAudit()"
+        >
+          {{ mcpIncomeLoading() ? 'Auditando...' : 'Ejecutar Auditoría Completa' }}
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="ic-btn ic-btn-primary"
+          (click)="sendCycleToAdStudio('SELL')"
+        >
+          Enviar a Ad Composer
+        </button>
+      }
+    </div>
+  </header>
+
+  <!-- 2. Four Institutional Navigation Tabs -->
+  <nav class="ic-tab-bar ai-liquid-glass" role="tablist" aria-label="Vistas de Calculadora P2P">
+    <button
+      type="button"
+      role="tab"
+      class="ic-tab"
+      [class.is-active]="activeMode() === 'cycle'"
+      [attr.aria-selected]="activeMode() === 'cycle'"
+      (click)="activeMode.set('cycle')"
+    >
+      Motor de Ciclo & VWAP
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="ic-tab"
+      [class.is-active]="activeMode() === 'reverse' || activeMode() === 'classic'"
+      [attr.aria-selected]="activeMode() === 'reverse' || activeMode() === 'classic'"
+      (click)="activeMode.set('reverse')"
+    >
+      Planificador Reverso 360°
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="ic-tab"
+      [class.is-active]="activeMode() === 'team'"
+      [attr.aria-selected]="activeMode() === 'team'"
+      (click)="activeMode.set('team')"
+    >
+      Mesa & Cajeros (Desk)
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="ic-tab"
+      [class.is-active]="activeMode() === 'mcp-portfolio' || activeMode() === 'compound'"
+      [attr.aria-selected]="activeMode() === 'mcp-portfolio' || activeMode() === 'compound'"
+      (click)="activeMode.set('mcp-portfolio')"
+    >
+      Riesgo, Liquidez & Suite MCP
+    </button>
+  </nav>
+
+  <!-- 3. Four Hero Bento KPI Cards -->
+  <section class="ic-kpi-grid" aria-label="Indicadores principales del ciclo">
+    <article
+      class="ic-kpi-card ai-kpi-aura"
+      [class.tone-emerald]="(cycleResult()?.roiCyclePct ?? 0) > 0"
+      [class.tone-danger]="(cycleResult()?.roiCyclePct ?? 0) <= 0"
+    >
+      <span class="ic-kpi-label">SPREAD NETO REAL</span>
+      <strong
+        class="ic-kpi-value font-mono"
+        [class.ic-tone-emerald]="(cycleResult()?.roiCyclePct ?? 0) > 0"
+        [class.ic-tone-danger]="(cycleResult()?.roiCyclePct ?? 0) <= 0"
+      >
+        @if (cycleResult(); as c) {
+          {{ c.roiCyclePct >= 0 ? '+' : '' }}{{ c.roiCyclePct | number: '1.2-2' }}%
+        } @else {
+          —
+        }
+      </strong>
+      <span class="ic-kpi-sub font-mono">
+        @if (cycleResult(); as c) {
+          Bruto {{ c.spreadNominalPct | number: '1.2-2' }}% · Costos -{{ c.effectiveFeeDragPct | number: '1.2-2' }}%
+        } @else {
+          Sin datos de ciclo
+        }
+      </span>
+    </article>
+
+    <article class="ic-kpi-card ai-kpi-aura tone-violet">
+      <span class="ic-kpi-label">BREAK-EVEN EXACTO</span>
+      <strong class="ic-kpi-value ic-tone-cyan font-mono">
+        @if (cycleBreakEvenSellPrice() > 0) {
+          {{ cycleBreakEvenSellPrice() | number: '1.2-2' }} Bs
+        } @else {
+          —
+        }
+      </strong>
+      <span class="ic-kpi-sub font-mono">
+        @if (sellPrice() > 0 && cycleBreakEvenSellPrice() > 0) {
+          Venta: {{ sellPrice() | number: '1.2-2' }} Bs ({{ sellPrice() - cycleBreakEvenSellPrice() >= 0 ? '+' : '' }}{{ sellPrice() - cycleBreakEvenSellPrice() | number: '1.2-2' }} Bs)
+        } @else {
+          Cobertura exacta de costos
+        }
+      </span>
+    </article>
+
+    <article class="ic-kpi-card ai-kpi-aura tone-emerald">
+      <span class="ic-kpi-label">UTILIDAD NETA CICLO</span>
+      <strong
+        class="ic-kpi-value font-mono"
+        [class.ic-tone-emerald]="(cycleResult()?.netGainUsd ?? 0) > 0"
+        [class.ic-tone-danger]="(cycleResult()?.netGainUsd ?? 0) <= 0"
+      >
+        @if (cycleResult(); as c) {
+          {{ c.netGainUsd >= 0 ? '+' : '' }}{{ c.netGainUsd | usdt }}
+        } @else {
+          —
+        }
+      </strong>
+      <span class="ic-kpi-sub font-mono">
+        @if (cycleResult(); as c) {
+          Post-erosión VES ({{ holdHoursInVes() }}h): {{ (c.realNetGainUsdt ?? c.netGainUsd) | usdt }}
+        } @else {
+          Ajusta capital y precios
+        }
+      </span>
+    </article>
+
+    <article
+      class="ic-kpi-card ai-kpi-aura"
+      [class.tone-emerald]="institutionalVerdict().tone === 'emerald'"
+      [class.tone-gold]="institutionalVerdict().tone === 'amber'"
+      [class.tone-danger]="institutionalVerdict().tone === 'danger'"
+    >
+      <span class="ic-kpi-label">VEREDICTO INSTITUCIONAL</span>
+      <div class="ic-kpi-verdict-wrap">
+        <span
+          class="ic-verdict-badge font-mono"
+          [class.is-emerald]="institutionalVerdict().tone === 'emerald'"
+          [class.is-amber]="institutionalVerdict().tone === 'amber'"
+          [class.is-danger]="institutionalVerdict().tone === 'danger'"
+        >
+          {{ institutionalVerdict().label }}
+        </span>
+      </div>
+      <span class="ic-kpi-sub">{{ institutionalVerdict().detail }}</span>
+    </article>
+  </section>
+
+  <!-- 4. Active Tab Content -->
+  @if (activeMode() === 'cycle') {
+    <div class="ic-workbench-grid">
+      <!-- Left Card: Cycle Parameters & Live L2 VWAP Depth -->
+      <article class="ic-glass-card">
+        <header class="ic-card-head">
+          <div>
+            <h2 class="ic-card-title">Parámetros del Ciclo & Profundidad VWAP</h2>
+            <p class="ic-card-sub">
+              Precios orientados por rol ({{ buyRole() }}→{{ sellRole() }}) con absorción real del libro L2.
+            </p>
+          </div>
+          <div class="ic-head-actions">
             <button
               type="button"
-              class="preset-mini-btn"
-              (click)="clearActiveDailyGoal()"
-              title="Desfijar meta personalizada"
+              class="ic-btn ic-btn-xs"
+              (click)="toggleAutoSyncLiveOrderbook()"
             >
-              ✕
+              {{ autoSyncLiveOrderbook() ? 'Auto-L2: ON' : 'Manual' }}
+            </button>
+            <button
+              type="button"
+              class="ic-btn ic-btn-xs"
+              (click)="loadInventoryAndTreasuryCapital()"
+            >
+              Cargar FIFO
+            </button>
+          </div>
+        </header>
+
+        <div class="ic-form-grid">
+          <label class="ic-field">
+            <span class="ic-label">Capital del Ciclo</span>
+            <div class="ic-input-wrap">
+              <input
+                type="number"
+                min="1"
+                step="50"
+                class="ic-input font-mono"
+                [value]="capitalUsdt()"
+                (input)="capitalUsdt.set(clampMoney(+$any($event.target).value))"
+              />
+              <span class="ic-unit">{{ activePair() }}</span>
+            </div>
+          </label>
+
+          <label class="ic-field">
+            <span class="ic-label">Compra ({{ buyRole() }} VWAP)</span>
+            <div class="ic-input-wrap">
+              <input
+                type="number"
+                min="0"
+                step="0.1"
+                class="ic-input font-mono"
+                [value]="buyPrice()"
+                (input)="onBuyPriceManualChange(+$any($event.target).value)"
+              />
+              <span class="ic-unit">Bs</span>
+            </div>
+          </label>
+
+          <label class="ic-field">
+            <span class="ic-label">Venta ({{ sellRole() }} VWAP)</span>
+            <div class="ic-input-wrap">
+              <input
+                type="number"
+                min="0"
+                step="0.1"
+                class="ic-input font-mono"
+                [value]="sellPrice()"
+                (input)="onSellPriceManualChange(+$any($event.target).value)"
+              />
+              <span class="ic-unit">Bs</span>
+            </div>
+          </label>
+
+          <label class="ic-field">
+            <span class="ic-label">Banco & Riel VES</span>
+            <select
+              class="ic-select"
+              [value]="sourceBank()"
+              (change)="sourceBank.set($any($event.target).value); targetBank.set($any($event.target).value)"
+            >
+              @for (code of bankCodes; track code) {
+                <option [value]="code">
+                  {{ bankFeeMap[code].name }} ({{ isInterbank() ? '0.30%' : '0%' }})
+                </option>
+              }
+            </select>
+          </label>
+        </div>
+
+        <!-- Quick Target Net Margin Chips -->
+        <div class="ic-chip-row">
+          <span class="ic-chip-label">Margen objetivo:</span>
+          @for (pct of [0.8, 1.2, 1.8, 2.5]; track pct) {
+            <button
+              type="button"
+              class="ic-chip font-mono"
+              (click)="applyQuickNetMarginTarget(pct)"
+            >
+              +{{ pct }}%
             </button>
           }
         </div>
-      </div>
-    }
-  </div>
 
-  <!-- ═══════════════════════════════════════════════════
-       MODO A: Retorno por Vuelta & Velocidad (Cycle Profit & Velocity)
-       ═══════════════════════════════════════════════════ -->
-  @if (activeMode() === 'cycle') {
-    <div class="calc-grid-layout">
-      <!-- Columna Izquierda: Parámetros del Ciclo -->
-      <div class="calc-column">
-        <app-ui-card variant="terminal">
-          <app-ui-panel-header icon="⚡" title="Paso 1 · Capital & Precios del Ciclo">
-            <span uiHeaderActions class="badge badge-accent font-mono">
-              Piso Break-Even: {{ cycleBreakEvenSellPrice() | num }} Bs
+        <!-- Cost Friction Toggles (IGTF 3%, TRC20 Fee, Interbank Sender-Only, Hold Hours VES) -->
+        <div class="ic-toggle-grid">
+          <label class="ic-pill-toggle">
+            <input
+              type="checkbox"
+              [checked]="isInterbank()"
+              (change)="isInterbank.set($any($event.target).checked)"
+            />
+            <span>Pago Móvil Interbancario (0.30% emisor)</span>
+          </label>
+
+          <label class="ic-pill-toggle">
+            <input
+              type="checkbox"
+              [checked]="igtfEnabled()"
+              (change)="igtfEnabled.set($any($event.target).checked)"
+            />
+            <span>IGTF 3% ({{ igtfEnabled() ? 'ON' : 'OFF' }})</span>
+          </label>
+
+          <label class="ic-pill-toggle">
+            <input
+              type="checkbox"
+              [checked]="networkFeeEnabled()"
+              (change)="networkFeeEnabled.set($any($event.target).checked)"
+            />
+            <span>Red TRC20 ({{ networkFeeUsdt() | usdt }})</span>
+          </label>
+
+          <label class="ic-inline-number">
+            <span>Hold VES (h):</span>
+            <input
+              type="number"
+              min="0"
+              max="72"
+              step="0.5"
+              class="ic-input ic-input-xs font-mono"
+              [value]="holdHoursInVes()"
+              (input)="holdHoursInVes.set(clampMoney(+$any($event.target).value))"
+            />
+          </label>
+
+          <label class="ic-inline-number">
+            <span>Deval./día (%):</span>
+            <input
+              type="number"
+              min="0"
+              max="15"
+              step="0.1"
+              class="ic-input ic-input-xs font-mono"
+              [value]="devaluationSlippagePct()"
+              (input)="devaluationSlippagePct.set(clampMoney(+$any($event.target).value))"
+            />
+          </label>
+
+          <label class="ic-inline-number">
+            <span>Fijo (Bs):</span>
+            <input
+              type="number"
+              min="0"
+              step="10"
+              class="ic-input ic-input-xs font-mono"
+              [value]="extraFixedFeeVes()"
+              (input)="extraFixedFeeVes.set(clampMoney(+$any($event.target).value))"
+            />
+          </label>
+        </div>
+
+        <!-- L2 VWAP Depth Micro-Table -->
+        <div class="ic-depth-box">
+          <div class="ic-depth-head">
+            <span class="ic-sub-title">Profundidad L2 VWAP ({{ capitalUsdt() | usdt }})</span>
+            <span class="ic-pill ic-pill-muted font-mono">
+              @if (measuredVwapSlippagePct() !== null) {
+                Slippage L2: {{ measuredVwapSlippagePct() | number: '1.2-3' }}%
+              } @else {
+                Libro L2 sin ofertas cargadas
+              }
             </span>
-          </app-ui-panel-header>
-
-          <div class="terminal-input-grid">
-            <div class="terminal-field full-width">
-              <label class="terminal-label" for="calc-capital-usdt">
-                <span>Capital a Operar por Vuelta</span>
-                <span class="terminal-subtext">Inventario rotado en cada ciclo</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-capital-usdt"
-                  type="number"
-                  inputmode="decimal"
-                  min="0"
-                  step="10"
-                  class="terminal-input font-mono font-bold"
-                  [value]="capitalUsdt()"
-                  (input)="capitalUsdt.set(clampMoney(+$any($event.target).value))"
-                  placeholder="1000.00"
-                />
-                <span class="input-suffix">USDT</span>
-              </div>
-              <div class="mobile-volume-chips">
-                <button type="button" class="btn-vol-chip" (click)="capitalUsdt.set(250)">250</button>
-                <button type="button" class="btn-vol-chip" (click)="capitalUsdt.set(500)">500</button>
-                <button type="button" class="btn-vol-chip" (click)="capitalUsdt.set(1000)">1k</button>
-                <button type="button" class="btn-vol-chip" (click)="capitalUsdt.set(2500)">2.5k</button>
-                <button type="button" class="btn-vol-chip" (click)="capitalUsdt.set(5000)">5k</button>
-                <button type="button" class="btn-vol-chip chip-add" (click)="capitalUsdt.set(capitalUsdt() + 500)">+500</button>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <div class="field-label-row">
-                <label class="terminal-label" for="calc-buy-price">
-                  <span>Precio de Compra (Entrada)</span>
-                  <span class="terminal-subtext">VES pagados por 1 USDT</span>
-                </label>
-                @if (binance.marketDepth(); as depth) {
-                  @if (depth.bestBuyPrice > 0) {
-                    <button
-                      type="button"
-                      class="chip-l2-ref"
-                      [class.chip-active]="buyPrice() === depth.bestBuyPrice"
-                      (click)="applyLiveBuyPrice()"
-                      title="Fijar mejor compra del libro L2 de Binance"
-                    >
-                      ⚡ L2: {{ depth.bestBuyPrice | num }} Bs
-                    </button>
-                  }
-                }
-              </div>
-              <div class="input-control-wrap">
-                <span class="input-prefix">VES</span>
-                <input
-                  id="calc-buy-price"
-                  type="number"
-                  inputmode="decimal"
-                  min="0"
-                  step="0.01"
-                  class="terminal-input font-mono font-bold"
-                  [value]="buyPrice()"
-                  (input)="onBuyPriceManualChange(+$any($event.target).value)"
-                  placeholder="0.00"
-                />
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <div class="field-label-row">
-                <label class="terminal-label" for="calc-sell-price">
-                  <span>Precio de Venta (Salida)</span>
-                  <span class="terminal-subtext">VES recibidos por 1 USDT</span>
-                </label>
-                @if (binance.marketDepth(); as depth) {
-                  @if (depth.bestSellPrice > 0) {
-                    <button
-                      type="button"
-                      class="chip-l2-ref"
-                      [class.chip-active]="sellPrice() === depth.bestSellPrice"
-                      (click)="applyLiveSellPrice()"
-                      title="Fijar mejor venta del libro L2 de Binance"
-                    >
-                      ⚡ L2: {{ depth.bestSellPrice | num }} Bs
-                    </button>
-                  }
-                }
-              </div>
-              <div class="input-control-wrap">
-                <span class="input-prefix">VES</span>
-                <input
-                  id="calc-sell-price"
-                  type="number"
-                  inputmode="decimal"
-                  min="0"
-                  step="0.01"
-                  class="terminal-input highlight-sell font-mono font-bold"
-                  [value]="sellPrice()"
-                  (input)="onSellPriceManualChange(+$any($event.target).value)"
-                  placeholder="0.00"
-                />
-              </div>
-            </div>
           </div>
 
-          <!-- Asistente Rápido de Fijación de Venta por Margen Neto -->
-          <div class="quick-margin-strip">
-            <span class="strip-label">🎯 Fijar Venta para Margen Limpio:</span>
-            <div class="strip-pills">
-              <button type="button" class="preset-mini-btn" (click)="applyQuickNetMarginTarget(0.6)">+0.6% Mínimo</button>
-              <button type="button" class="preset-mini-btn" (click)="applyQuickNetMarginTarget(1.0)">+1.0% Estándar</button>
-              <button type="button" class="preset-mini-btn" (click)="applyQuickNetMarginTarget(1.5)">+1.5% Zona Oro</button>
-              <button type="button" class="preset-mini-btn" (click)="applyQuickNetMarginTarget(2.2)">+2.2% Expansivo</button>
-              <button type="button" class="preset-mini-btn" (click)="swapBuyAndSellPrices()" title="Intercambiar precio de compra y venta">⇄ Invertir</button>
-            </div>
-          </div>
-        </app-ui-card>
-
-        <app-ui-card variant="terminal">
-          <app-ui-panel-header icon="🏛️" title="Paso 2 · Roles Operativos & Rieles Bancarios">
-            <span uiHeaderActions class="badge font-mono" style="color: var(--gold); border-color: var(--gold-border);">
-              Maker VIP: {{ makerFeePct() }}% | {{ isInterbank() ? '0.30% Interbancario' : '0.00% Mismo Banco' }}
-            </span>
-          </app-ui-panel-header>
-
-          <!-- Píldoras de combinación rápida de Roles -->
-          <div class="quick-margin-strip" style="margin-top: 0; margin-bottom: 10px;">
-            <span class="strip-label">⚡ Combinación Rápida:</span>
-            <div class="strip-pills">
-              <button
-                type="button"
-                class="preset-mini-btn"
-                [class.active]="buyRole() === 'TAKER' && sellRole() === 'MAKER'"
-                (click)="applyRolePreset('TAKER', 'MAKER')"
-              >
-                Taker 0% → Maker ({{ makerFeePct() }}%)
-              </button>
-              <button
-                type="button"
-                class="preset-mini-btn"
-                [class.active]="buyRole() === 'MAKER' && sellRole() === 'MAKER'"
-                (click)="applyRolePreset('MAKER', 'MAKER')"
-              >
-                Doble Maker ({{ makerFeePct() * 2 | num }}%)
-              </button>
-              <button
-                type="button"
-                class="preset-mini-btn"
-                [class.active]="buyRole() === 'MAKER' && sellRole() === 'TAKER'"
-                (click)="applyRolePreset('MAKER', 'TAKER')"
-              >
-                Maker ({{ makerFeePct() }}%) → Taker 0%
-              </button>
-              <button
-                type="button"
-                class="preset-mini-btn"
-                [class.active]="buyRole() === 'TAKER' && sellRole() === 'TAKER'"
-                (click)="applyRolePreset('TAKER', 'TAKER')"
-              >
-                Doble Taker (0%)
-              </button>
-            </div>
-          </div>
-
-          <div class="terminal-input-grid grid-2">
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-buy-role">
-                <span>Rol en Compra (Entrada)</span>
-              </label>
-              <div class="input-control-wrap">
-                <select id="calc-buy-role" class="terminal-select" [value]="buyRole()" (change)="buyRole.set($any($event.target).value)">
-                  <option value="MAKER">Maker (Anuncio propio — {{ makerFeePct() }}%)</option>
-                  <option value="TAKER">Taker (Orden directa — 0.00%)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-sell-role">
-                <span>Rol en Venta (Salida)</span>
-              </label>
-              <div class="input-control-wrap">
-                <select id="calc-sell-role" class="terminal-select" [value]="sellRole()" (change)="sellRole.set($any($event.target).value)">
-                  <option value="MAKER">Maker (Anuncio propio — {{ makerFeePct() }}%)</option>
-                  <option value="TAKER">Taker (Orden directa — 0.00%)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-source-bank">
-                <span>Banco Emisor (Compra)</span>
-                <span class="terminal-subtext">De donde salen los Bs</span>
-              </label>
-              <div class="input-control-wrap">
-                <select id="calc-source-bank" class="terminal-select" [value]="sourceBank()" (change)="sourceBank.set($any($event.target).value)">
-                  <option value="BANESCO">Banesco Banco Universal</option>
-                  <option value="MERCANTIL">Mercantil Banco</option>
-                  <option value="BDV">Banco de Venezuela (BDV)</option>
-                  <option value="BANCAMIGA">Bancamiga</option>
-                  <option value="PROVINCIAL">BBVA Provincial</option>
-                  <option value="BNC">Banco Nacional de Crédito (BNC)</option>
-                  <option value="BANCARIBE">Bancaribe</option>
-                  <option value="BANPLUS">Banplus</option>
-                  <option value="OTRO">Otro Banco</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-target-bank">
-                <span>Banco Receptor (Venta)</span>
-                <span class="terminal-subtext">Donde recibes los Bs</span>
-              </label>
-              <div class="input-control-wrap">
-                <select id="calc-target-bank" class="terminal-select" [value]="targetBank()" (change)="targetBank.set($any($event.target).value)">
-                  <option value="BANESCO">Banesco Banco Universal</option>
-                  <option value="MERCANTIL">Mercantil Banco</option>
-                  <option value="BDV">Banco de Venezuela (BDV)</option>
-                  <option value="BANCAMIGA">Bancamiga</option>
-                  <option value="PROVINCIAL">BBVA Provincial</option>
-                  <option value="BNC">Banco Nacional de Crédito (BNC)</option>
-                  <option value="BANCARIBE">Bancaribe</option>
-                  <option value="BANPLUS">Banplus</option>
-                  <option value="OTRO">Otro Banco</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-interbank">
-                <span>Compensación / Peaje Bancario</span>
-              </label>
-              <div class="input-control-wrap">
-                <select id="calc-interbank" class="terminal-select" [value]="isInterbank() ? 'true' : 'false'" (change)="isInterbank.set($any($event.target).value === 'true')">
-                  <option value="false">Mismo Banco / Intrabancario (0% comisión)</option>
-                  <option value="true">Interbancario / Pago Móvil (0.30% por punta)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-extra-ves">
-                <span>Cargo Fijo Extra (Bs)</span>
-                <span class="terminal-subtext">Comisión operativa opcional</span>
-              </label>
-              <div class="input-control-wrap">
-                <span class="input-prefix">Bs</span>
-                <input
-                  id="calc-extra-ves"
-                  type="number"
-                  min="0"
-                  step="1"
-                  class="terminal-input font-mono"
-                  [value]="extraFixedFeeVes()"
-                  (input)="extraFixedFeeVes.set(clampMoney(+$any($event.target).value))"
-                  placeholder="0.00"
-                />
-              </div>
-            </div>
-          </div>
-        </app-ui-card>
-      </div>
-
-      <!-- Columna Derecha: Cascada Forense, Regla de Oro & Matriz de Velocidad -->
-      <div class="calc-column">
-        @if (cycleResult(); as c) {
-          <div class="calc-result-card">
-            <div class="roi-hero-tile">
-              <div>
-                <span class="roi-label">Retorno Neto Efectivo por Vuelta</span>
-                <div class="roi-value" [class.negative]="c.roiCyclePct <= 0">
-                  {{ c.roiCyclePct > 0 ? '+' : '' }}{{ c.roiCyclePct | number:'1.2-2' }}%
-                </div>
-                <div class="font-mono" style="font-size: 0.74rem; color: var(--muted); margin-top: 2px;">
-                  Piso Equilibrio (PnL = $0): <strong style="color: #38bdf8;">{{ cycleBreakEvenSellPrice() | num }} Bs</strong>
-                </div>
-              </div>
-              <div style="text-align: right;">
-                <span class="roi-label">Ganancia Limpia Bimonetaria</span>
-                <div class="roi-sub" style="font-size: 1.15rem;">
-                  {{ c.netGainUsd > 0 ? '+' : '' }}{{ c.netGainUsd | usdt }}
-                </div>
-                <div class="font-mono" style="font-size: 0.82rem; color: var(--text);">
-                  {{ c.netGainVes > 0 ? '+' : '' }}{{ c.netGainVes | ves }}
-                </div>
-              </div>
-            </div>
-
-            <!-- Semáforo de la Regla de Oro (≥ 0.50% Neto) -->
-            @if (cycleGoldenVerdict(); as gv) {
-              <div
-                class="golden-rule-banner"
-                [class.verdict-gold]="gv.alertLevel === 'GOLDEN_ZONE'"
-                [class.verdict-healthy]="gv.alertLevel === 'HEALTHY'"
-                [class.verdict-caution]="gv.alertLevel === 'MARGINAL_CAUTION'"
-                [class.verdict-danger]="gv.alertLevel === 'BELOW_THRESHOLD_PAUSE'"
-              >
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                  <strong>{{ gv.headline }}</strong>
-                  <span class="badge font-mono" style="font-size: 0.7rem;">Spread Nominal: {{ c.spreadNominalPct | number:'1.2-2' }}%</span>
-                </div>
-                <p style="margin: 4px 0 0; font-size: 0.76rem; color: var(--text);">{{ gv.message }}</p>
-              </div>
-            }
-
-            <span class="section-eyebrow" style="margin-bottom: 8px;">Cascada Forense de Deducciones</span>
-            <div class="cascade-list">
-              <div class="cascade-item">
-                <span class="item-label">1. Capital desplegado en compra ({{ buyPrice() | num }} Bs)</span>
-                <span class="item-val">{{ c.capitalVesInvested | ves }} ({{ c.capitalUsdt | usdt }})</span>
-              </div>
-              <div class="cascade-item fee-item">
-                <span class="item-label">2. Comisión Binance ({{ buyRole() }} / {{ sellRole() }} · Nivel {{ merchantLevel() }})</span>
-                <span class="item-val fee">-{{ c.binanceFeeUsdt | usdt }} (Neto vendido: {{ c.netCryptoUsdt | num }} USDT)</span>
-              </div>
-              <div class="cascade-item fee-item">
-                <span class="item-label">3. Peajes Bancarios ({{ sourceBank() }} → {{ targetBank() }})</span>
-                <span class="item-val fee">-{{ c.bankFeesVes | ves }}</span>
-              </div>
-              <div class="cascade-item gain-item">
-                <span class="item-label">4. Fricción total absorbida del spread</span>
-                <span class="item-val gain">Drag total: -{{ c.effectiveFeeDragPct | number:'1.2-2' }}%</span>
-              </div>
-            </div>
-
-            <!-- Simulador de Estrés Devaluatorio Intradía / Overnight (Riesgo Bolívares) -->
-            @if (devaluationStressMetrics(); as stress) {
-              <div
-                class="deval-stress-box"
-                [class.deval-safe]="stress.status === 'SAFE'"
-                [class.deval-eroded]="stress.status === 'ERODED'"
-                [class.deval-loss]="stress.status === 'LOSS'"
-              >
-                <div class="deval-head">
-                  <div>
-                    <strong style="font-size: 0.8rem; color: #fff;">
-                      🛡️ Simulador de Estrés Devaluatorio (Exposición en Bolívares)
-                    </strong>
-                    <div class="text-muted" style="font-size: 0.7rem;">
-                      Tolerancia máxima del ciclo antes de entrar en pérdida: <strong class="font-mono" style="color: #38bdf8;">+{{ stress.maxDevalTolerancePct }}%</strong> de subida en recompra
-                    </div>
-                  </div>
-                  <div class="deval-pills">
-                    @for (dv of [
-                      { pct: 0, label: '0% Estable' },
-                      { pct: 0.25, label: '+0.25% Micro' },
-                      { pct: 0.5, label: '+0.50% Mod.' },
-                      { pct: 1.0, label: '+1.0% Fuerte' },
-                      { pct: 2.0, label: '+2.0% Choque' }
-                    ]; track dv.pct) {
-                      <button
-                        type="button"
-                        class="preset-mini-btn font-mono"
-                        [class.active]="devaluationSlippagePct() === dv.pct"
-                        (click)="devaluationSlippagePct.set(dv.pct)"
-                      >
-                        {{ dv.label }}
-                      </button>
+          @if (activeBuyVwap(); as bv) {
+            @if (bv.tiers.length > 0) {
+              <div class="ic-table-wrap">
+                <table class="ic-table ic-table-compact">
+                  <thead>
+                    <tr>
+                      <th>Nivel</th>
+                      <th>Precio Compra</th>
+                      <th>Absorción</th>
+                      <th>Acumulado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (t of bv.tiers.slice(0, 4); track t.level) {
+                      <tr>
+                        <td class="font-mono">Nivel {{ t.level }}</td>
+                        <td class="font-mono">{{ t.price | number: '1.2-2' }} Bs</td>
+                        <td>
+                          <div class="ic-bar-track ic-bar-thin">
+                            <div
+                              class="ic-bar-fill ic-fill-emerald"
+                              [style.width.%]="t.sharePct"
+                            ></div>
+                          </div>
+                        </td>
+                        <td class="font-mono">{{ t.cumulativeUsdt | usdt }}</td>
+                      </tr>
                     }
-                  </div>
-                </div>
-
-                @if (stress.devalPct > 0) {
-                  <div class="deval-metrics-row font-mono">
-                    <div>
-                      <span class="text-muted">Nueva Recompra:</span>
-                      <strong>{{ stress.nextRepurchaseRateVes | num }} Bs</strong>
-                    </div>
-                    <div>
-                      <span class="text-muted">Erosión Cambiaria:</span>
-                      <strong class="negative">-{{ stress.erodedUsdt | usdt }}</strong>
-                    </div>
-                    <div>
-                      <span class="text-muted">ROI Real en USDT:</span>
-                      <strong [class.positive]="stress.realRoiAfterDevalPct > 0" [class.negative]="stress.realRoiAfterDevalPct <= 0">
-                        {{ stress.realRoiAfterDevalPct > 0 ? '+' : '' }}{{ stress.realRoiAfterDevalPct }}% ({{ stress.realNetGainUsdt > 0 ? '+' : '' }}{{ stress.realNetGainUsdt | usdt }})
-                      </strong>
-                    </div>
-                    <button
-                      type="button"
-                      class="preset-mini-btn active"
-                      (click)="applyDevalProtectedSellPrice()"
-                    >
-                      🛡️ Blindar Venta a {{ stress.devalProtectedSellPriceVes | num }} Bs
-                    </button>
-                  </div>
-                }
+                  </tbody>
+                </table>
               </div>
             }
+          } @else {
+            <p class="ic-empty-note">
+              Pulsa <strong>Sync L2</strong> para medir la absorción real del libro de Binance P2P.
+            </p>
+          }
+        </div>
 
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
-              <span class="section-eyebrow" style="margin: 0;">Matriz de Velocidad (Lineal vs Compuesto Intradía + Cupo Bancario)</span>
-              <span class="text-muted" style="font-size: 0.7rem;">Haz clic en una fila para enviarla al Planificador Reverso</span>
+        <div class="ic-action-row">
+          <button
+            type="button"
+            class="ic-btn ic-btn-ghost"
+            (click)="launchCycleInOperationLog('buy')"
+          >
+            Ejecutar Compra en Bitácora
+          </button>
+          <button
+            type="button"
+            class="ic-btn ic-btn-ghost"
+            (click)="launchCycleInOperationLog('sell')"
+          >
+            Ejecutar Venta en Bitácora
+          </button>
+          @if (bcvPurchasingPowerBridge(); as bcv) {
+            <span class="ic-pill ic-pill-cyan font-mono">
+              BCV {{ bcv.bcvRate }} Bs · Brecha {{ bcv.gapPct }}%
+            </span>
+          }
+        </div>
+      </article>
+
+      <!-- Right Column: Stepped Cost Waterfall + VES Stress & Anti-SUDEBAN -->
+      <div class="ic-right-stack">
+        <!-- Stepped Cost Waterfall Card -->
+        <article class="ic-glass-card">
+          <header class="ic-card-head">
+            <div>
+              <h2 class="ic-card-title">Cascada de Costos Reales por Ciclo</h2>
+              <p class="ic-card-sub">
+                Desglose multiplicativo exacto desde precio de compra hasta margen limpio.
+              </p>
             </div>
-            <div style="overflow-x: auto;">
-              <table class="velocity-table" aria-label="Proyección de rendimiento por velocidad operativa">
+            @if (goldenSpreadCheck(); as gs) {
+              <span
+                class="ic-pill"
+                [class.ic-pill-emerald]="gs.isViable"
+                [class.ic-pill-danger]="!gs.isViable"
+              >
+                {{ gs.isViable ? 'REGLA DE ORO OK' : 'BAJO PISO 0.50%' }}
+              </span>
+            }
+          </header>
+
+          @if (costWaterfallStages().length > 0) {
+            <div class="ic-waterfall" role="img" aria-label="Cascada de costos del ciclo">
+              @for (st of costWaterfallStages(); track st.key) {
+                <div class="ic-wf-col">
+                  <span
+                    class="ic-wf-val font-mono"
+                    [class.ic-tone-emerald]="st.tone === 'profit'"
+                    [class.ic-tone-cyan]="st.tone === 'breakeven'"
+                    [class.ic-tone-danger]="st.tone === 'cost' || st.tone === 'loss'"
+                  >
+                    {{ st.valueLabel }}
+                  </span>
+                  <div class="ic-wf-track">
+                    <div
+                      class="ic-wf-bar"
+                      [class.wf-base]="st.tone === 'base'"
+                      [class.wf-cost]="st.tone === 'cost'"
+                      [class.wf-breakeven]="st.tone === 'breakeven'"
+                      [class.wf-profit]="st.tone === 'profit'"
+                      [class.wf-loss]="st.tone === 'loss'"
+                      [style.height.%]="st.heightPct"
+                      [style.margin-bottom.%]="st.offsetPct"
+                    ></div>
+                  </div>
+                  <span class="ic-wf-label">{{ st.label }}</span>
+                  <span class="ic-wf-sub font-mono">{{ st.sublabel }}</span>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="ic-empty-note">Ingresa compra y venta válidas para renderizar la cascada de costos.</p>
+          }
+        </article>
+
+        <!-- VES Hold Devaluation Stress & Anti-SUDEBAN Split -->
+        <article class="ic-glass-card">
+          <header class="ic-card-head">
+            <h2 class="ic-card-title">Estrés Cambiario VES & Partición Anti-SUDEBAN</h2>
+            @if (antiSudebanSplitPlan(); as sp) {
+              <span class="ic-pill ic-pill-muted font-mono">{{ sp.regime }}</span>
+            }
+          </header>
+
+          <div class="ic-split-widgets">
+            <!-- Left Mini Widget: VES Erosion Stress -->
+            <div class="ic-mini-panel">
+              <span class="ic-sub-title">
+                Erosión por Hold VES ({{ holdHoursInVes() }}h)
+              </span>
+              @if (devaluationCurve().length > 0) {
+                <div class="ic-deval-bars">
+                  @for (pt of devaluationCurve(); track pt.devalPct) {
+                    <div class="ic-deval-row">
+                      <span class="font-mono ic-deval-tag">{{ pt.label }}</span>
+                      <div class="ic-bar-track">
+                        <div
+                          class="ic-bar-fill"
+                          [class.ic-fill-emerald]="pt.realNetUsdt > 0 && pt.devalPct <= 0.5"
+                          [class.ic-fill-amber]="pt.realNetUsdt > 0 && pt.devalPct > 0.5"
+                          [class.ic-fill-danger]="pt.realNetUsdt <= 0"
+                          [style.width.%]="pt.barPct"
+                        ></div>
+                      </div>
+                      <strong class="font-mono ic-deval-val">{{ pt.realNetUsdt | usdt }}</strong>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <p class="ic-empty-note">Sin simulación activa.</p>
+              }
+            </div>
+
+            <!-- Right Mini Widget: Anti-SUDEBAN Ticket Partition -->
+            <div class="ic-mini-panel">
+              @if (antiSudebanSplitPlan(); as sp) {
+                <span class="ic-sub-title">
+                  Plan Anti-SUDEBAN: {{ sp.estimatedOrdersPerCycle }} tickets × {{ sp.avgTicketUsdt | usdt }}
+                </span>
+                <div class="ic-ticket-list">
+                  @for (tk of sp.tickets; track tk.index) {
+                    <div class="ic-ticket-row">
+                      <span class="font-mono">Ticket {{ tk.index }} · {{ tk.amountUsdt | usdt }}</span>
+                      <span
+                        class="ic-pill ic-pill-xs"
+                        [class.ic-pill-emerald]="tk.status === 'Seguro'"
+                        [class.ic-pill-amber]="tk.status !== 'Seguro'"
+                      >
+                        {{ tk.status }}
+                      </span>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <p class="ic-empty-note">Define capital y precio para particionar tickets.</p>
+              }
+            </div>
+          </div>
+        </article>
+
+        <!-- Velocity Turnover Strip -->
+        @if (velocityProjections().length > 0) {
+          <article class="ic-glass-card">
+            <header class="ic-card-head">
+              <h2 class="ic-card-title">Velocidad de Rotación Diaria</h2>
+              <span class="ic-pill ic-pill-muted font-mono">1× → 10×</span>
+            </header>
+            <div class="ic-table-wrap">
+              <table class="ic-table ic-table-compact">
                 <thead>
                   <tr>
-                    <th scope="col">Rotación</th>
-                    <th scope="col">Día (Lineal)</th>
-                    <th scope="col">Día (Compuesto)</th>
-                    <th scope="col">Mensual (30d)</th>
-                    <th scope="col">Volumen Banco</th>
-                    <th scope="col">Uso de Cupo</th>
+                    <th>Ritmo</th>
+                    <th>Diario Lineal</th>
+                    <th>Compuesto</th>
+                    <th>Mensual (30d)</th>
+                    <th>Cupo Banco</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (p of velocityProjections(); track p.cyclesPerDay) {
-                    <tr class="velocity-clickable-row" (click)="bridgeCycleToReverse(p.cyclesPerDay)" title="Haz clic para abrir este ritmo en el Planificador Reverso">
-                      <th scope="row" style="font-weight: normal; text-align: left;">
-                        <span class="speed-tag">{{ p.cyclesPerDay }}x</span>
-                        <span class="text-muted" style="font-size: 0.7rem; margin-left: 4px;">{{ p.label }}</span>
-                      </th>
-                      <td class="positive font-mono">+{{ p.linearDailyUsd | usdt }}</td>
-                      <td class="font-mono" style="color: var(--gold-strong); font-weight: 700;">
-                        +{{ p.compoundDailyUsd | usdt }}
-                        <small style="display: block; font-size: 0.65rem; color: var(--muted);">+{{ p.compoundRoiDayPct | number:'1.2-2' }}%</small>
-                      </td>
-                      <td class="positive font-mono" style="font-weight: 700;">+{{ p.monthlyGainUsd | usdt }}</td>
-                      <td class="font-mono" style="color: var(--muted); font-size: 0.75rem;">{{ p.dailyBankVolumeVes | ves }}</td>
+                  @for (v of velocityProjections(); track v.cyclesPerDay) {
+                    <tr>
+                      <td class="font-mono"><strong>{{ v.label }}</strong></td>
+                      <td class="font-mono ic-tone-emerald">{{ v.linearDailyUsd | usdt }}</td>
+                      <td class="font-mono ic-tone-cyan">{{ v.compoundDailyUsd | usdt }}</td>
+                      <td class="font-mono">{{ v.monthlyGainUsd | usdt }}</td>
                       <td>
                         <span
-                          class="quota-pill font-mono"
-                          [class.quota-safe]="p.quotaStatus === 'SAFE'"
-                          [class.quota-warn]="p.quotaStatus === 'WARNING'"
-                          [class.quota-exceeded]="p.quotaStatus === 'EXCEEDED'"
+                          class="ic-pill ic-pill-xs font-mono"
+                          [class.ic-pill-emerald]="v.quotaStatus === 'SAFE'"
+                          [class.ic-pill-amber]="v.quotaStatus === 'WARNING'"
+                          [class.ic-pill-danger]="v.quotaStatus === 'EXCEEDED'"
                         >
-                          {{ p.bankQuotaUsagePct }}%
+                          {{ v.bankQuotaUsagePct }}%
                         </span>
                       </td>
                     </tr>
@@ -674,1439 +641,135 @@
                 </tbody>
               </table>
             </div>
-
-            <!-- Simulador de Poder de Compra BCV vs P2P & Fraccionador Anti-SUDEBAN -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 12px;">
-              @if (bcvPurchasingPowerBridge(); as bcv) {
-                <div style="background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 10px 12px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                    <strong style="font-size: 0.76rem; color: #38bdf8;">🏛️ Poder de Compra BCV vs P2P</strong>
-                    <span class="badge font-mono" style="font-size: 0.66rem; background: rgba(56,189,248,0.15); color: #7dd3fc;">
-                      Brecha: +{{ bcv.gapPct }}%
-                    </span>
-                  </div>
-                  <div class="font-mono" style="font-size: 0.72rem; color: #cbd5e1; line-height: 1.45;">
-                    <div>• Tasa BCV: <strong>{{ bcv.bcvRate | num }} Bs</strong> | Venta P2P: <strong>{{ bcv.p2pSellRate | num }} Bs</strong></div>
-                    <div>• Ganancia limpia equivale a: <strong class="positive">${{ bcv.bcvEquivalentProfitUsd | num }} USD BCV</strong></div>
-                    <div>• Poder de pago formal total: <strong style="color: var(--gold);">${{ bcv.bcvTotalPurchasingPowerUsd | num }} USD BCV</strong> (+${{ bcv.purchasingPowerBonusUsd | num }} extra)</div>
-                  </div>
-                </div>
-              }
-
-              @if (antiSudebanSplitPlan(); as split) {
-                <div style="background: rgba(216, 180, 92, 0.06); border: 1px solid rgba(216, 180, 92, 0.25); border-radius: 8px; padding: 10px 12px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                    <strong style="font-size: 0.76rem; color: var(--gold);">🛡️ Fraccionador Anti-SUDEBAN</strong>
-                    <span class="badge font-mono" style="font-size: 0.66rem; background: rgba(216,180,92,0.15); color: var(--gold);">
-                      ~{{ split.estimatedOrdersPerCycle }} órdenes/vuelta
-                    </span>
-                  </div>
-                  <div class="font-mono" style="font-size: 0.72rem; color: #cbd5e1; line-height: 1.45;">
-                    <div>• Límites anuncio sugeridos: <strong>{{ split.minTicketVes | num }} - {{ split.maxTicketVes | num }} Bs</strong></div>
-                    <div>• Ticket por orden: <strong>${{ split.minTicketUsdt }} a ${{ split.maxTicketUsdt }} USDT</strong> (anti-pitufeo)</div>
-                    @if (split.bankAllocations.length > 0) {
-                      <div style="color: #94a3b8; margin-top: 2px;">
-                        • Ruteo:
-                        @for (ba of split.bankAllocations; track ba.bankName + ba.alias) {
-                          <span style="margin-right: 6px; color: #e2e8f0;">{{ ba.bankName }}: {{ ba.assignedVes | num }} Bs</span>
-                        }
-                      </div>
-                    }
-                  </div>
-                </div>
-              }
-            </div>
-
-            <!-- Puentes de Acción 1-Clic hacia el Estudio de Anuncios, Bitácora y Módulos -->
-            <div class="calc-bridge-actions" style="display: flex; flex-wrap: wrap; gap: 8px;">
-              <button type="button" class="btn btn-primary" (click)="sendCycleToAdStudio('SELL')">
-                📣 Armar Anuncio Venta en Estudio P2P ({{ sellPrice() | num }} Bs)
-              </button>
-              <button type="button" class="btn btn-secondary" (click)="sendCycleToAdStudio('BUY')">
-                📣 Armar Anuncio Compra ({{ buyPrice() | num }} Bs)
-              </button>
-              <button type="button" class="btn btn-secondary" (click)="launchCycleInOperationLog('sell')">
-                ⏱️ Lanzar Ciclo en Bitácora
-              </button>
-              <button type="button" class="btn btn-secondary" (click)="bridgeCycleToReverse()">
-                🎯 Planificador Reverso 360°
-              </button>
-              <button type="button" class="btn btn-secondary" (click)="bridgeCycleToCompound()">
-                📈 Proyectar Interés Compuesto
-              </button>
-            </div>
-          </div>
-        } @else {
-          <p class="error" role="alert">Ingresa un capital y precios de compra/venta válidos.</p>
+          </article>
         }
       </div>
     </div>
   }
 
-  <!-- ═══════════════════════════════════════════════════
-       MODO B: Planificador Reverso 360° (3-Way Reverse Goal Solver)
-       ═══════════════════════════════════════════════════ -->
-  @if (activeMode() === 'reverse') {
-    <div class="calc-grid-layout">
-      <!-- Columna Izquierda: Meta, Ritmo y Fricción -->
-      <div class="calc-column">
-        <app-ui-card variant="terminal">
-          <app-ui-panel-header icon="🎯" title="Paso 1 · Meta Diaria, Capital & Jornada">
-            <span uiHeaderActions class="badge badge-gold font-mono">Ingeniería Reversa 3 Vías</span>
-          </app-ui-panel-header>
-
-          <div class="terminal-input-grid grid-2">
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-target-goal-usd">
-                <span>Meta Diaria Deseada</span>
-                <span class="terminal-subtext">Ganancia limpia libre de comisiones</span>
-              </label>
-              <div class="input-control-wrap">
-                <span class="input-prefix">$</span>
-                <input
-                  id="calc-target-goal-usd"
-                  type="number"
-                  min="1"
-                  step="5"
-                  class="terminal-input highlight-gold font-mono font-bold"
-                  [value]="targetGoalUsd()"
-                  (input)="targetGoalUsd.set(clampMoney(+$any($event.target).value))"
-                  placeholder="35.00"
-                />
-                <span class="input-suffix">USD/día</span>
-              </div>
-              <div class="mobile-volume-chips">
-                @for (goalPreset of [15, 25, 35, 50, 100, 250]; track goalPreset) {
-                  <button
-                    type="button"
-                    class="btn-vol-chip"
-                    [class.active]="targetGoalUsd() === goalPreset"
-                    (click)="targetGoalUsd.set(goalPreset)"
-                  >
-                    ${{ goalPreset }}
-                  </button>
-                }
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-avail-capital">
-                <span>Capital Disponible Actual</span>
-                <span class="terminal-subtext">Tu inventario líquido en USDT</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-avail-capital"
-                  type="number"
-                  min="10"
-                  step="50"
-                  class="terminal-input font-mono font-bold"
-                  [value]="availableCapitalGoal()"
-                  (input)="availableCapitalGoal.set(clampMoney(+$any($event.target).value))"
-                  placeholder="1000"
-                />
-                <span class="input-suffix">USDT</span>
-              </div>
-              <div class="mobile-volume-chips">
-                @for (capPreset of [300, 500, 1000, 2000, 5000]; track capPreset) {
-                  <button
-                    type="button"
-                    class="btn-vol-chip"
-                    (click)="availableCapitalGoal.set(capPreset)"
-                  >
-                    {{ capPreset }}
-                  </button>
-                }
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-desired-cycles">
-                <span>Ritmo Cómodo Deseado</span>
-                <span class="terminal-subtext">Vueltas por día que prefieres dar</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-desired-cycles"
-                  type="number"
-                  min="1"
-                  max="15"
-                  step="1"
-                  class="terminal-input font-mono font-bold"
-                  [value]="desiredCyclesPerDay()"
-                  (input)="desiredCyclesPerDay.set(clampMoney(+$any($event.target).value))"
-                />
-                <span class="input-suffix">vueltas/día</span>
-              </div>
-              <div class="mobile-volume-chips">
-                @for (cyc of [1, 2, 3, 4, 5, 6]; track cyc) {
-                  <button
-                    type="button"
-                    class="btn-vol-chip"
-                    [class.active]="desiredCyclesPerDay() === cyc"
-                    (click)="desiredCyclesPerDay.set(cyc)"
-                  >
-                    {{ cyc }}x
-                  </button>
-                }
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-shift-hours">
-                <span>Jornada Operativa Diaria</span>
-                <span class="terminal-subtext">Horas activas frente al monitor</span>
-              </label>
-              <div class="input-control-wrap">
-                <select
-                  id="calc-shift-hours"
-                  class="terminal-select"
-                  [value]="operationalShiftHours()"
-                  (change)="operationalShiftHours.set(+$any($event.target).value)"
-                >
-                  <option [value]="4">4 horas (Media jornada)</option>
-                  <option [value]="6">6 horas (Jornada enfocada)</option>
-                  <option [value]="8">8 horas (Jornada estándar)</option>
-                  <option [value]="10">10 horas (Desk extendido)</option>
-                  <option [value]="12">12 horas (Turno completo)</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </app-ui-card>
-
-        <app-ui-card variant="terminal">
-          <app-ui-panel-header icon="⚙️" title="Paso 2 · Tasas de Mercado & Fricción del Plan Reverso">
-            <div uiHeaderActions style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-              @if (autoSyncLiveOrderbook()) {
-                <span class="badge badge-success font-mono" style="font-size: 0.72rem;">🟢 L2 En Vivo</span>
-              } @else {
-                <button
-                  type="button"
-                  class="badge badge-warning font-mono"
-                  style="font-size: 0.72rem; cursor: pointer; border: none;"
-                  (click)="toggleAutoSyncLiveOrderbook()"
-                  title="Clic para volver a sincronizar automáticamente con el libro L2"
-                >
-                  🟡 Manual (Reconectar)
-                </button>
-              }
-              <span class="badge badge-accent font-mono">
-                VIP {{ merchantLevel() }} ({{ makerFeePct() }}%)
-              </span>
-            </div>
-          </app-ui-panel-header>
-
-          <div class="terminal-input-grid grid-2">
-            <div class="terminal-field">
-              <div class="field-label-row">
-                <label class="terminal-label" for="calc-rev-buy-price">
-                  <span>Precio de Compra Base</span>
-                  <span class="terminal-subtext">VES por USDT</span>
-                </label>
-                @if (binance.marketDepth(); as depth) {
-                  @if (depth.bestBuyPrice > 0) {
-                    <button
-                      type="button"
-                      class="chip-l2-ref"
-                      [class.chip-active]="buyPrice() === depth.bestBuyPrice"
-                      (click)="applyLiveBuyPrice()"
-                      title="Fijar mejor compra del libro L2 de Binance"
-                    >
-                      ⚡ L2: {{ depth.bestBuyPrice | num }} Bs
-                    </button>
-                  }
-                }
-              </div>
-              <div class="input-control-wrap">
-                <span class="input-prefix">VES</span>
-                <input
-                  id="calc-rev-buy-price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  class="terminal-input font-mono font-bold"
-                  [value]="buyPrice()"
-                  (input)="onBuyPriceManualChange(+$any($event.target).value)"
-                  placeholder="0.00"
-                />
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <div class="field-label-row">
-                <label class="terminal-label" for="calc-rev-sell-price">
-                  <span>Precio de Venta Actual</span>
-                  <span class="terminal-subtext">VES por USDT</span>
-                </label>
-                @if (binance.marketDepth(); as depth) {
-                  @if (depth.bestSellPrice > 0) {
-                    <button
-                      type="button"
-                      class="chip-l2-ref"
-                      [class.chip-active]="sellPrice() === depth.bestSellPrice"
-                      (click)="applyLiveSellPrice()"
-                      title="Fijar mejor venta del libro L2 de Binance"
-                    >
-                      ⚡ L2: {{ depth.bestSellPrice | num }} Bs
-                    </button>
-                  }
-                }
-              </div>
-              <div class="input-control-wrap">
-                <span class="input-prefix">VES</span>
-                <input
-                  id="calc-rev-sell-price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  class="terminal-input highlight-sell font-mono font-bold"
-                  [value]="sellPrice()"
-                  (input)="onSellPriceManualChange(+$any($event.target).value)"
-                  placeholder="0.00"
-                />
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-rev-roles">
-                <span>Estrategia de Roles P2P</span>
-              </label>
-              <div class="input-control-wrap">
-                <select
-                  id="calc-rev-roles"
-                  class="terminal-select"
-                  [value]="buyRole() + '_' + sellRole()"
-                  (change)="applyRolePreset($any($event.target).value.split('_')[0], $any($event.target).value.split('_')[1])"
-                >
-                  <option value="TAKER_MAKER">Compra Taker (0%) → Venta Maker ({{ makerFeePct() }}%)</option>
-                  <option value="MAKER_MAKER">Doble Maker ({{ makerFeePct() }}% + {{ makerFeePct() }}%)</option>
-                  <option value="MAKER_TAKER">Compra Maker ({{ makerFeePct() }}%) → Venta Taker (0%)</option>
-                  <option value="TAKER_TAKER">Doble Taker (0% + 0%)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-rev-interbank">
-                <span>Peaje Bancario</span>
-              </label>
-              <div class="input-control-wrap">
-                <select
-                  id="calc-rev-interbank"
-                  class="terminal-select"
-                  [value]="isInterbank() ? 'true' : 'false'"
-                  (change)="isInterbank.set($any($event.target).value === 'true')"
-                >
-                  <option value="false">Mismo Banco (0% comisión)</option>
-                  <option value="true">Interbancario / Pago Móvil (0.30%)</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </app-ui-card>
-      </div>
-
-      <!-- Columna Derecha: Matriz de 3 Caminos para Alcanzar la Meta Diaria -->
-      <div class="calc-column">
-        @if (reverseGoalResult(); as goal) {
-          @if (reverseSolverMatrix(); as solver) {
-            <div class="calc-result-card">
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;">
-                <span class="section-eyebrow" style="color: var(--gold-strong); margin: 0;">
-                  🧭 Matriz de Ingeniería Reversa · 3 Caminos para Ganar +{{ targetGoalUsd() | usdt }}/Día
-                </span>
-                <button
-                  type="button"
-                  class="preset-mini-btn active"
-                  (click)="pinActiveDailyGoal()"
-                >
-                  📌 Fijar como Meta Diaria Activa del Desk
-                </button>
-              </div>
-
-              <!-- 3 Tarjetas de Resolución Simultánea -->
-              <div class="reverse-three-paths-grid">
-                <!-- Camino 1: Por Velocidad -->
-                <div class="reverse-path-card" [class.path-feasible]="goal.isFeasible" [class.path-infeasible]="!goal.isFeasible">
-                  <div class="path-header">
-                    <span class="path-badge">CAMINO 1 · POR VELOCIDAD</span>
-                    <span class="path-sub">Con tus {{ availableCapitalGoal() | usdt }} y spread actual ({{ goal.roiCyclePct }}%)</span>
-                  </div>
-                  <div class="path-main-val font-mono">
-                    @if (goal.netGainPerCycleUsd > 0) {
-                      {{ solver.exactCycles }} <small>vueltas exactas ({{ goal.requiredCycles }} enteras)</small>
-                    } @else {
-                      <span class="negative">Spread en pérdida</span>
-                    }
-                  </div>
-                  <div class="path-details font-mono">
-                    <div>• Ganancia/vuelta: <strong>+{{ goal.netGainPerCycleUsd | usdt }}</strong></div>
-                    @if (solver.minutesPerCycle > 0) {
-                      <div>• Cadencia: <strong>1 vuelta cada {{ solver.minutesPerCycle }} min</strong> ({{ solver.usdtVolumePerHour | num }} USDT/h)</div>
-                    }
-                  </div>
-                </div>
-
-                <!-- Camino 2: Por Capital Requerido -->
-                <div class="reverse-path-card">
-                  <div class="path-header">
-                    <span class="path-badge">CAMINO 2 · POR CAPITAL</span>
-                    <span class="path-sub">Operando exactamente a {{ desiredCyclesPerDay() }} vueltas/día con spread actual</span>
-                  </div>
-                  <div class="path-main-val font-mono" style="color: #38bdf8;">
-                    @if (solver.requiredCapitalForDesiredCyclesUsdt < 9999999) {
-                      {{ solver.requiredCapitalForDesiredCyclesUsdt | usdt }}
-                    } @else {
-                      <span class="negative">Sube el precio de venta</span>
-                    }
-                  </div>
-                  <div class="path-details font-mono">
-                    @if (solver.capitalGapUsdt === 0) {
-                      <div class="positive">✅ Tu capital actual ({{ availableCapitalGoal() | usdt }}) ya es suficiente</div>
-                    } @else if (solver.capitalGapUsdt < 9999999) {
-                      <div>• Brecha de capital: <strong style="color: var(--gold);">+{{ solver.capitalGapUsdt | usdt }} adicionales</strong></div>
-                      <button type="button" class="path-action-btn" (click)="applyRequiredCapitalToGoal()">
-                        ⚡ Simular con {{ solver.requiredCapitalForDesiredCyclesUsdt | num }} USDT
-                      </button>
-                    }
-                  </div>
-                </div>
-
-                <!-- Camino 3: Por Precio de Venta / Spread -->
-                <div class="reverse-path-card path-highlight">
-                  <div class="path-header">
-                    <span class="path-badge">CAMINO 3 · POR PRECIO DE ANUNCIO</span>
-                    <span class="path-sub">Con tus {{ availableCapitalGoal() | usdt }} dando {{ desiredCyclesPerDay() }} vueltas/día</span>
-                  </div>
-                  <div class="path-main-val font-mono" style="color: var(--gold-strong);">
-                    {{ solver.requiredSellPriceVes | num }} <small>Bs/USDT</small>
-                  </div>
-                  <div class="path-details font-mono">
-                    <div>• Margen limpio requerido: <strong class="positive">+{{ solver.requiredNetRoiPerCyclePct }}% neto/vuelta</strong></div>
-                    <div>• Spread nominal bruto: <strong>{{ solver.requiredNominalSpreadPct }}%</strong> (Compra: {{ buyPrice() | num }} Bs)</div>
-                    @if (binance.marketDepth(); as depth) {
-                      @if (depth.bestSellPrice > 0) {
-                        <div class="text-muted" style="font-size: 0.72rem; margin-top: 2px;">
-                          • Mejor Venta Libro L2: <strong class="font-mono" style="color: var(--text);">{{ depth.bestSellPrice | num }} Bs</strong>
-                          <span [style.color]="solver.requiredSellPriceVes > depth.bestSellPrice ? '#f59e0b' : '#34d399'">
-                            ({{ solver.requiredSellPriceVes > depth.bestSellPrice ? '+' : '' }}{{ (solver.requiredSellPriceVes - depth.bestSellPrice) | num }} Bs)
-                          </span>
-                        </div>
-                      }
-                    }
-                    @if (devaluationStressMetrics(); as stress) {
-                      @if (stress.devalPct > 0) {
-                        <div style="color: #fbbf24;">• Blindado (+{{ stress.devalPct }}% deval): <strong>{{ stress.devalProtectedSellPriceVes | num }} Bs</strong></div>
-                      }
-                    }
-                    <button type="button" class="path-action-btn btn-gold" (click)="applyRequiredSellPriceToCycle()">
-                      🎯 Fijar Venta en {{ solver.requiredSellPriceVes | num }} Bs
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Diagnóstico de Capacidad Bancaria y Cupos SUDEBAN -->
-              <div class="reverse-bank-audit-box">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                  <div>
-                    <strong style="font-size: 0.82rem; color: var(--text);">
-                      🏦 Diagnóstico de Flujo Bancario Diario (Compra + Venta)
-                    </strong>
-                    <div class="text-muted" style="font-size: 0.74rem;">
-                      Volumen total a movilizar: <strong class="font-mono" style="color: var(--text);">{{ solver.exactDailyBankVolVes | ves }}/día</strong>
-                    </div>
-                  </div>
-                  <div style="display: flex; gap: 8px; align-items: center;">
-                    <span
-                      class="quota-pill font-mono"
-                      [class.quota-safe]="solver.bankUsagePct <= 75"
-                      [class.quota-warn]="solver.bankUsagePct > 75 && solver.bankUsagePct <= 100"
-                      [class.quota-exceeded]="solver.bankUsagePct > 100"
-                    >
-                      Uso de Cupo: {{ solver.bankUsagePct }}%
-                    </span>
-                    <span class="badge badge-secondary font-mono" style="font-size: 0.72rem;">
-                      Cuentas sugeridas: {{ solver.bankAccountsNeeded }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              @if (goal.warning) {
-                <div class="toast warning" style="position: static; margin-top: 10px; width: 100%; box-sizing: border-box;">
-                  ⚠️ {{ goal.warning }}
-                </div>
-              } @else {
-                <div class="toast info" style="position: static; margin-top: 10px; width: 100%; box-sizing: border-box; background: rgba(16, 185, 129, 0.14); border-color: #10b981; color: #34d399;">
-                  ✅ Meta de +{{ goal.dailyTargetUsd | usdt }}/día 100% viable con tu estructura actual.
-                </div>
-              }
-
-              <!-- Tabla Interactiva de Sensibilidad Reversa (1 a 8 vueltas) -->
-              <div style="margin-top: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                  <span class="section-eyebrow" style="margin: 0;">Escalera de Sensibilidad Reversa (Haz clic para adoptar escenario)</span>
-                  <span class="text-muted" style="font-size: 0.7rem;">Meta fija: +{{ targetGoalUsd() | usdt }}/día</span>
-                </div>
-                <div style="overflow-x: auto;">
-                  <table class="velocity-table" aria-label="Tabla de sensibilidad del planificador reverso">
-                    <thead>
-                      <tr>
-                        <th scope="col">Ritmo</th>
-                        <th scope="col">Capital Necesario</th>
-                        <th scope="col">Precio Venta (Con ${{ availableCapitalGoal() }})</th>
-                        <th scope="col">ROI Neto/Vuelta</th>
-                        <th scope="col">Cadencia</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (sc of reverseCycleScenarios(); track sc.cycles) {
-                        <tr
-                          class="velocity-clickable-row"
-                          [class.row-selected]="desiredCyclesPerDay() === sc.cycles"
-                          (click)="applyReverseScenarioToCycle(sc)"
-                        >
-                          <th scope="row" style="text-align: left;">
-                            <span class="speed-tag">{{ sc.cycles }}x</span>
-                            <span class="text-muted" style="font-size: 0.7rem; margin-left: 4px;">{{ sc.label }}</span>
-                          </th>
-                          <td class="font-mono">
-                            @if (sc.requiredCapitalUsdt > 0) {
-                              <strong>{{ sc.requiredCapitalUsdt | usdt }}</strong>
-                              @if (sc.isFeasibleWithCurrentCapital) {
-                                <span class="positive" style="font-size: 0.68rem; display: block;">✓ Cubierto</span>
-                              } @else {
-                                <span style="color: var(--gold); font-size: 0.68rem; display: block;">Faltan +{{ sc.capitalGapUsdt | num }}</span>
-                              }
-                            } @else {
-                              <span class="text-muted">—</span>
-                            }
-                          </td>
-                          <td class="font-mono" style="color: var(--gold-strong); font-weight: 700;">
-                            {{ sc.requiredSellPriceVes | num }} Bs
-                          </td>
-                          <td class="positive font-mono">+{{ sc.requiredNetRoiPct }}%</td>
-                          <td class="font-mono text-muted" style="font-size: 0.74rem;">1 c/{{ sc.minutesPerCycle }}m</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <!-- Puentes de Ejecución 1-Clic desde Planificador Reverso -->
-              <div class="calc-bridge-actions" style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px;">
-                <button
-                  type="button"
-                  class="btn btn-primary"
-                  (click)="sendCycleToAdStudio('SELL', solver.requiredSellPriceVes)"
-                >
-                  📣 Publicar Anuncio a Precio Meta en Estudio P2P ({{ solver.requiredSellPriceVes | num }} Bs)
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-secondary"
-                  (click)="launchCycleInOperationLog('sell', solver.requiredSellPriceVes)"
-                >
-                  ⏱️ Lanzar Vuelta Meta en Bitácora con Cronómetro
-                </button>
-              </div>
-            </div>
-          }
-        }
-      </div>
-    </div>
+  @if (activeMode() === 'reverse' || activeMode() === 'classic') {
+    @defer (on immediate) {
+      <app-reverse-planner-tab
+        [targetGoalUsd]="targetGoalUsd()"
+        [availableCapitalGoal]="availableCapitalGoal()"
+        [desiredCyclesPerDay]="desiredCyclesPerDay()"
+        [operationalShiftHours]="operationalShiftHours()"
+        [hasActiveGoal]="activeDailyGoal() !== null"
+        [solver]="reverseSolverMatrix()"
+        [reverseGoal]="reverseGoalResult()"
+        [scenarios]="reverseCycleScenarios()"
+        [forceClassicOpen]="activeMode() === 'classic'"
+        [classicTargetUsd]="targetUsd()"
+        [classicAprPct]="aprPct()"
+        [classicDaysPerYear]="daysPerYear()"
+        [classicCapitalUsd]="capital()"
+        [classicCapitalBs]="capitalBs()"
+        [classicBands]="bands"
+        [classicTable]="table()"
+        (targetGoalChange)="targetGoalUsd.set(clampMoney($event))"
+        (availableCapitalChange)="availableCapitalGoal.set(clampMoney($event))"
+        (desiredCyclesChange)="desiredCyclesPerDay.set(clampAtLeast($event, 1))"
+        (shiftHoursChange)="operationalShiftHours.set(clampAtLeast($event, 1))"
+        (commitGoal)="commitDailyGoalToDashboard()"
+        (clearGoal)="clearActiveDailyGoal()"
+        (applyPrice)="applyRequiredSellPriceToCycle()"
+        (applyCapital)="applyRequiredCapitalToGoal()"
+        (applyScenario)="applyReverseScenarioToCycle($event)"
+        (sendToAdStudio)="sendCycleToAdStudio($event)"
+        (classicTargetChange)="targetUsd.set(clampMoney($event))"
+        (classicAprChange)="aprPct.set(clampMoney($event))"
+        (classicDaysChange)="daysPerYear.set(clampAtLeast($event, 1))"
+      />
+    } @placeholder {
+      <div class="ic-defer-skeleton">Cargando Planificador Reverso 360°...</div>
+    }
   }
 
-  <!-- ═══════════════════════════════════════════════════
-       MODO C: Proyector de Crecimiento Compuesto ($10k Multi-Ciclo)
-       ═══════════════════════════════════════════════════ -->
-  @if (activeMode() === 'compound') {
-    <div class="sync-bar">
-      <div class="sync-info">
-        📈 Podés importar el capital y el margen neto limpio directamente desde el Modo A (Retorno por Vuelta).
-      </div>
-      <button type="button" class="btn btn-secondary" (click)="bridgeCycleToCompound()">
-        ⚡ Traer Capital y Margen del Ciclo Actual
-      </button>
-    </div>
-
-    <div class="calc-grid-layout">
-      <!-- Columna Izquierda: Parámetros del Simulador -->
-      <div class="calc-column">
-        <app-ui-card variant="terminal">
-          <app-ui-panel-header icon="📈" title="Capital Inicial & Margen por Ciclo">
-            <span uiHeaderActions class="badge badge-accent font-mono">Interés Compuesto P2P</span>
-          </app-ui-panel-header>
-
-          <div class="terminal-input-grid grid-2">
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-comp-init-capital">
-                <span>Capital Inicial</span>
-                <span class="terminal-subtext">Portafolio base</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-comp-init-capital"
-                  type="number"
-                  min="100"
-                  step="500"
-                  class="terminal-input font-mono font-bold"
-                  [value]="compoundInitialCapital()"
-                  (input)="compoundInitialCapital.set(clampMoney(+$any($event.target).value))"
-                  placeholder="5000"
-                />
-                <span class="input-suffix">USDT</span>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-comp-net-margin">
-                <span>Spread Neto / Vuelta</span>
-                <span class="terminal-subtext">Margen limpio por ciclo</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-comp-net-margin"
-                  type="number"
-                  min="0.1"
-                  step="0.05"
-                  class="terminal-input highlight-gold font-mono font-bold"
-                  [value]="compoundNetMarginPct()"
-                  (input)="compoundNetMarginPct.set(clampMoney(+$any($event.target).value))"
-                  placeholder="0.95"
-                />
-                <span class="input-suffix">%</span>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-comp-cycles-day">
-                <span>Ciclos / Vueltas por Día</span>
-                <span class="terminal-subtext">Velocidad de rotación</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-comp-cycles-day"
-                  type="number"
-                  min="0.5"
-                  max="10"
-                  step="0.5"
-                  class="terminal-input font-mono"
-                  [value]="compoundCyclesPerDay()"
-                  (input)="compoundCyclesPerDay.set(clampMoney(+$any($event.target).value))"
-                  placeholder="2.0"
-                />
-                <span class="input-suffix">vueltas</span>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-comp-horizon">
-                <span>Horizonte Temporal</span>
-                <span class="terminal-subtext">Duración simulación</span>
-              </label>
-              <div class="input-control-wrap">
-                <select id="calc-comp-horizon" class="terminal-select" [value]="compoundOperationalDays()" (change)="compoundOperationalDays.set(+$any($event.target).value)">
-                  <option [value]="30">30 días (1 mes)</option>
-                  <option [value]="60">60 días (2 meses)</option>
-                  <option [value]="90">90 días (1 trimestre profesional)</option>
-                  <option [value]="180">180 días (Semestre institucional)</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </app-ui-card>
-
-        <app-ui-card variant="terminal">
-          <app-ui-panel-header icon="🛡️" title="Política de Cosecha & Retiros a Frío (Harvest)">
-            <span uiHeaderActions class="badge font-mono" style="color: var(--gold); border-color: var(--gold-border);">
-              {{ compoundReinvestmentRate() }}% Reinversión / {{ 100 - compoundReinvestmentRate() }}% Cosecha
-            </span>
-          </app-ui-panel-header>
-
-          <div class="terminal-input-grid grid-2">
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-comp-reinvest">
-                <span>Distribución de Beneficios Diarios</span>
-              </label>
-              <div class="input-control-wrap">
-                <select id="calc-comp-reinvest" class="terminal-select" [value]="compoundReinvestmentRate()" (change)="compoundReinvestmentRate.set(+$any($event.target).value)">
-                  <option [value]="100">100% Reinversión (Interés Compuesto Puro)</option>
-                  <option [value]="70">70% Capitalización / 30% Cosecha a Frío</option>
-                  <option [value]="50">50% Cosecha a Frío / 50% Capitalización (Institucional)</option>
-                  <option [value]="30">30% Capitalización / 70% Cosecha a Frío</option>
-                  <option [value]="0">0% Reinversión (Retiro Diario 100%)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-comp-rate">
-                <span>Tasa Referencial (VES/USDT)</span>
-                <span class="terminal-subtext">Para cálculo de muro bancario</span>
-              </label>
-              <div class="input-control-wrap">
-                <span class="input-prefix">Bs</span>
-                <input
-                  id="calc-comp-rate"
-                  type="number"
-                  min="1"
-                  step="0.5"
-                  class="terminal-input font-mono"
-                  [value]="compoundReferenceRate()"
-                  (input)="compoundReferenceRate.set(clampMoney(+$any($event.target).value))"
-                  placeholder="800.00"
-                />
-              </div>
-            </div>
-          </div>
-
-          <p class="note" style="margin-top: 8px; font-size: 0.78rem;">
-            💡 <strong>Regla de Tesorería:</strong> Reinvertir el 50% y cosechar el 50% a una billetera fría evita que el crecimiento exponencial reviente el cupo diario de tus cuentas bancarias ({{ treasuryTelemetry().totalDailyLimitVes | ves }}/día).
-          </p>
-        </app-ui-card>
-      </div>
-
-      <!-- Columna Derecha: Resumen de Capital, Muro Bancario & Cronograma -->
-      <div class="calc-column">
-        @if (compoundResult(); as comp) {
-          <div class="calc-result-card">
-            <div class="roi-hero-tile">
-              <div>
-                <span class="roi-label">Valor Total del Portafolio (Día {{ compoundOperationalDays() }})</span>
-                <div class="roi-value" [class.negative]="comp.totalReturnPct <= 0">
-                  {{ comp.totalPortfolioValueUsdt | usdt }}
-                </div>
-              </div>
-              <div style="text-align: right;">
-                <span class="roi-label">Ganancia Neta Acumulada</span>
-                <div class="roi-sub" style="color: var(--accent); font-weight: 700; font-size: 1.1rem;">
-                  +{{ comp.totalNetProfitUsdt | usdt }} (+{{ comp.totalReturnPct | number:'1.1-1' }}%)
-                </div>
-              </div>
-            </div>
-
-            <div class="stat-grid" style="margin: 14px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-              <div class="stat-tile out" style="padding: 10px 12px; background: rgba(255,255,255,0.03); border-radius: 8px; border-left: 3px solid #38bdf8;">
-                <span class="stat-label" style="display: block; font-size: 0.72rem; color: var(--muted);">Capital Operativo en Trabajo</span>
-                <span class="stat-value font-mono" style="font-size: 1.15rem; font-weight: 800;">{{ comp.finalWorkingCapitalUsdt | usdt }}</span>
-              </div>
-              <div class="stat-tile out" style="padding: 10px 12px; background: rgba(255,255,255,0.03); border-radius: 8px; border-left: 3px solid var(--gold); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <div>
-                  <span class="stat-label" style="display: block; font-size: 0.72rem; color: var(--muted);">Total Cosechado en Frío (Resguardado)</span>
-                  <span class="stat-value font-mono" style="font-size: 1.15rem; font-weight: 800; color: var(--gold-strong);">{{ comp.totalHarvestedUsdt | usdt }}</span>
-                </div>
-                <button
-                  type="button"
-                  class="preset-mini-btn active"
-                  (click)="harvestTodayToColdVault()"
-                  title="Transfiere la cosecha diaria de Binance USDT a Bóveda Fría / Caja Fuerte en Finanzas 360°"
-                >
-                  ❄️ Cosechar Hoy a Bóveda Fría
-                </button>
-              </div>
-            </div>
-
-            <!-- Banking Wall Alert -->
-            @if (comp.bankingWallAlert; as wall) {
-              <div class="warning-box" style="background: rgba(239, 68, 68, 0.12); border: 1px solid #ef4444; padding: 12px; border-radius: 8px; margin-bottom: 14px;">
-                <div style="font-weight: 700; color: #f87171; margin-bottom: 4px;">
-                  ⚠️ Muro de Capacidad Bancaria Detectado en el Día {{ wall.firstDayExceeded }}
-                </div>
-                <div style="font-size: 0.8rem; color: var(--text);">
-                  Al llegar a <strong>{{ wall.capitalAtWallUsdt | usdt }}</strong> de capital activo, moverás <strong>{{ wall.dailyVolumeAtWallVes | ves }}/día</strong>, superando tu cupo bancario actual ({{ wall.dailyBankLimitVes | ves }}).
-                </div>
-                <div style="font-size: 0.75rem; color: var(--muted); margin-top: 4px;">
-                  {{ wall.recommendation }}
-                </div>
-              </div>
-            } @else {
-              <div class="note" style="border-left: 3px solid var(--accent); padding-left: 8px; margin: 0 0 14px;">
-                ✅ El volumen diario proyectado se mantiene dentro del cupo de tesorería ({{ treasuryTelemetry().totalDailyLimitVes | ves }}/día) durante todo el horizonte.
-              </div>
-            }
-
-            <!-- Tabla de Cronograma por Hitos -->
-            <span class="section-eyebrow" style="margin-bottom: 8px;">Cronograma de Evolución, Cosecha y Volumen Bancario</span>
-            <div style="overflow-x: auto;">
-              <table class="velocity-table" aria-label="Cronograma de crecimiento compuesto por hitos">
-                <thead>
-                  <tr>
-                    <th scope="col">Día</th>
-                    <th scope="col">Capital Activo</th>
-                    <th scope="col">Ganancia Día</th>
-                    <th scope="col">Cosecha Acum.</th>
-                    <th scope="col">Valor Total</th>
-                    <th scope="col">Volumen VES/Día</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (pt of compoundScheduleRows(); track pt.day) {
-                    <tr [class.row-wall]="pt.exceedsBankLimit">
-                      <th scope="row" style="text-align: left;">
-                        <span class="speed-tag">Día {{ pt.day }}</span>
-                      </th>
-                      <td class="font-mono">{{ pt.endingCapitalUsdt | usdt }}</td>
-                      <td class="positive font-mono">+{{ pt.dailyGrossGainUsdt | usdt }}</td>
-                      <td class="font-mono" style="color: var(--gold);">{{ pt.cumulativeHarvestedUsdt | usdt }}</td>
-                      <td class="font-mono" style="font-weight: 700; color: #34d399;">{{ pt.totalPortfolioValueUsdt | usdt }}</td>
-                      <td class="font-mono" style="font-size: 0.74rem;" [style.color]="pt.exceedsBankLimit ? '#f87171' : 'var(--muted)'">
-                        {{ pt.dailyVolumeVes | ves }}
-                        @if (pt.exceedsBankLimit) {
-                          <span title="Excede cupo bancario">⚠️</span>
-                        }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </div>
-        }
-      </div>
-    </div>
-  }
-
-  <!-- ═══════════════════════════════════════════════════
-       MODO D: Escalado & Delegación de Operadores ($1,000/día)
-       ═══════════════════════════════════════════════════ -->
   @if (activeMode() === 'team') {
-    <div class="calc-grid-layout">
-      <!-- Columna Izquierda: Parámetros del Desk & Roster Editable de Cajeros -->
-      <div class="calc-column">
-        <app-ui-card variant="terminal">
-          <app-ui-panel-header icon="👥" title="Parámetros Globales del Desk">
-            <span uiHeaderActions class="badge badge-accent font-mono">Escalado Multi-Cajero</span>
-          </app-ui-panel-header>
+    @defer (on immediate) {
+      <app-team-desk-tab
+        [teamDeskCapital]="teamDeskCapital()"
+        [teamExpectedSpreadPct]="teamExpectedSpreadPct()"
+        [teamReferenceRate]="teamReferenceRate() || effectiveReferenceRateVes()"
+        [leaderDailyCycles]="leaderDailyCycles()"
+        [operators]="teamOperators()"
+        [teamPlan]="teamPlan()"
+        [operatorAudits]="operatorAudits()"
+        [settlements]="operatorSettlements()"
+        (deskCapitalChange)="teamDeskCapital.set(clampMoney($event))"
+        (expectedSpreadChange)="teamExpectedSpreadPct.set(clampMoney($event))"
+        (referenceRateChange)="teamReferenceRate.set(clampMoney($event))"
+        (leaderCyclesChange)="leaderDailyCycles.set(clampMoney($event))"
+        (addOperator)="addTeamOperator()"
+        (removeOperator)="removeTeamOperator($event)"
+        (updateOperatorField)="updateTeamOperatorField($event)"
+        (settleOperator)="settleOperatorCommission($event)"
+      />
+    } @placeholder {
+      <div class="ic-defer-skeleton">Cargando Mesa & Cajeros...</div>
+    }
+  }
 
-          <div class="terminal-input-grid grid-2">
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-team-capital">
-                <span>Capital Total del Desk</span>
-                <span class="terminal-subtext">Pool total administrado</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-team-capital"
-                  type="number"
-                  min="0"
-                  step="500"
-                  class="terminal-input font-mono font-bold"
-                  [value]="teamDeskCapital()"
-                  (input)="teamDeskCapital.set(clampMoney(+$any($event.target).value))"
-                  placeholder="10000"
-                />
-                <span class="input-suffix">USDT</span>
-              </div>
-            </div>
+  @if (activeMode() === 'mcp-portfolio' || activeMode() === 'compound') {
+    @defer (on immediate) {
+      <app-mcp-risk-suite-tab
+        [loading]="mcpIncomeLoading()"
+        [tradeImpact]="mcpTradeImpactResult()"
+        [orderbookPressure]="mcpOrderbookPressure()"
+        [measuredVwapSlippagePct]="measuredVwapSlippagePct()"
+        [impactTradeSizeUsdt]="impactTradeSizeUsdt()"
+        [impactCurrentExposureUsdt]="impactCurrentExposureUsdt()"
+        [impactExposureLimitUsdt]="impactExposureLimitUsdt()"
+        [rebalance]="mcpRebalanceResult()"
+        [rebalanceCapitalUsdt]="rebalanceCapitalUsdt()"
+        [rebalanceRiskMode]="rebalanceRiskMode()"
+        [hedgeRatioPct]="hedgeRatioPct()"
+        [deltaHedge]="mcpDeltaHedgeResult()"
+        [compoundBridge]="compoundBridgePreview()"
+        (impactTradeSizeChange)="onImpactTradeSizeChange($event)"
+        (impactCurrentExposureChange)="onImpactCurrentExposureChange($event)"
+        (impactExposureLimitChange)="onImpactExposureLimitChange($event)"
+        (runImpact)="runMcpSimulateTradeImpact()"
+        (rebalanceCapitalChange)="rebalanceCapitalUsdt.set(clampMoney($event))"
+        (rebalanceRiskModeChange)="rebalanceRiskMode.set($event)"
+        (runRebalance)="runMcpRebalance()"
+        (hedgeRatioChange)="runMcpDeltaHedge($event)"
+        (openGrowthProjector)="openGrowthProjectorWithCycle()"
+      />
+    } @placeholder {
+      <div class="ic-defer-skeleton">Cargando Suite MCP de Riesgo y Liquidez...</div>
+    }
+  }
 
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-team-spread">
-                <span>Spread Neto Esperado / Vuelta</span>
-                <span class="terminal-subtext">Promedio limpio por ciclo</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-team-spread"
-                  type="number"
-                  min="0.1"
-                  step="0.05"
-                  class="terminal-input highlight-gold font-mono font-bold"
-                  [value]="teamExpectedSpreadPct()"
-                  (input)="teamExpectedSpreadPct.set(clampMoney(+$any($event.target).value))"
-                  placeholder="0.90"
-                />
-                <span class="input-suffix">%</span>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-team-leader-cycles">
-                <span>Vueltas/Día del Dueño (Capital Retenido)</span>
-                <span class="terminal-subtext">Rotación sobre capital no delegado</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-team-leader-cycles"
-                  type="number"
-                  min="0"
-                  max="10"
-                  step="0.5"
-                  class="terminal-input font-mono"
-                  [value]="leaderDailyCycles()"
-                  (input)="leaderDailyCycles.set(clampMoney(+$any($event.target).value))"
-                />
-                <span class="input-suffix">vueltas</span>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-team-rate">
-                <span>Tasa Referencial (VES/USDT)</span>
-                <span class="terminal-subtext">Para cupos en Bs</span>
-              </label>
-              <div class="input-control-wrap">
-                <span class="input-prefix">Bs</span>
-                <input
-                  id="calc-team-rate"
-                  type="number"
-                  min="1"
-                  step="0.5"
-                  class="terminal-input font-mono"
-                  [value]="teamReferenceRate()"
-                  (input)="teamReferenceRate.set(clampMoney(+$any($event.target).value))"
-                  placeholder="800.00"
-                />
-              </div>
-            </div>
-          </div>
-        </app-ui-card>
-
-        <app-ui-card variant="terminal">
-          <app-ui-panel-header icon="💼" title="Roster Interactivo de Cajeros & Operadores">
-            <button
-              uiHeaderActions
-              type="button"
-              class="preset-mini-btn active"
-              (click)="addTeamOperator()"
-            >
-              + Añadir Cajero
-            </button>
-          </app-ui-panel-header>
-
-          <div class="operator-roster-list">
-            @for (op of teamOperators(); track op.id) {
-              <div class="operator-edit-card" [class.op-inactive]="!op.active">
-                <div class="op-card-top">
-                  <input
-                    type="text"
-                    class="op-name-input"
-                    [value]="op.name"
-                    (input)="updateTeamOperator(op.id, 'name', $any($event.target).value)"
-                    aria-label="Nombre del operador"
-                  />
-                  <div style="display: flex; gap: 6px; align-items: center;">
-                    <button
-                      type="button"
-                      class="preset-mini-btn"
-                      [class.active]="op.active"
-                      (click)="updateTeamOperator(op.id, 'active', !op.active)"
-                    >
-                      {{ op.active ? '🟢 Activo' : '⏸ Pausado' }}
-                    </button>
-                    @if (teamOperators().length > 1) {
-                      <button
-                        type="button"
-                        class="op-del-btn"
-                        (click)="removeTeamOperator(op.id)"
-                        title="Eliminar operador"
-                      >
-                        ✕
-                      </button>
-                    }
-                  </div>
-                </div>
-
-                <div class="op-card-grid">
-                  <div class="op-mini-field">
-                    <label>Capital Asignado (USDT)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="100"
-                      class="terminal-input font-mono"
-                      [value]="op.assignedCapitalUsdt"
-                      (input)="updateTeamOperator(op.id, 'assignedCapitalUsdt', +$any($event.target).value)"
-                    />
-                  </div>
-                  <div class="op-mini-field">
-                    <label>Comisión Cajero (%)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="90"
-                      step="5"
-                      class="terminal-input font-mono"
-                      [value]="op.commissionSplitPct"
-                      (input)="updateTeamOperator(op.id, 'commissionSplitPct', +$any($event.target).value)"
-                    />
-                  </div>
-                  <div class="op-mini-field">
-                    <label>Meta Vueltas/Día</label>
-                    <input
-                      type="number"
-                      min="0.5"
-                      max="10"
-                      step="0.5"
-                      class="terminal-input font-mono"
-                      [value]="op.targetDailyCycles"
-                      (input)="updateTeamOperator(op.id, 'targetDailyCycles', +$any($event.target).value)"
-                    />
-                  </div>
-                </div>
-              </div>
-            }
-          </div>
-        </app-ui-card>
+  <!-- 5. Bottom Full-Width Reactive SQLite Daily Goal Strip -->
+  <footer class="ic-goal-strip ai-liquid-glass" aria-label="Meta diaria reactiva SQLite">
+    <div class="ic-goal-top">
+      <div class="ic-goal-title-wrap">
+        <strong>Planificador Reverso 360° · Meta Diaria Reactiva</strong>
+        <span class="font-mono ic-tone-emerald">
+          {{ liveDailyGoalTracker().earnedUsd | usdt }} / {{ liveDailyGoalTracker().targetUsd | usdt }}
+          ({{ liveDailyGoalTracker().pct }}%)
+        </span>
       </div>
-
-      <!-- Columna Derecha: Métricas del Desk & Split -->
-      <div class="calc-column">
-        @if (teamPlan(); as plan) {
-          <div class="calc-result-card">
-            <span class="section-eyebrow" style="color: var(--gold-strong);">Métricas Consolidadas del Desk & Split de Ganancias</span>
-            <div class="primary-metric">
-              <span class="metric-label">Ganancia Neta Diaria Total del Desk</span>
-              <span class="metric-value font-mono" style="color: var(--gold-strong);">
-                +{{ plan.totalDailyEstimatedProfitUsdt | usdt }}/día
-              </span>
-              <span class="metric-hint">Proyección mensual neta para el dueño: <strong>+{{ plan.monthlyProjectedDeskProfitUsdt | usdt }}/mes</strong></span>
-            </div>
-
-            <div class="cascade-flow">
-              <div class="cascade-step">
-                <span class="step-name">Ganancia Limpia Diaria del Dueño (Retenido + Split)</span>
-                <span class="step-value font-mono positive">+{{ plan.totalDailyOwnerProfitUsdt | usdt }}/día</span>
-              </div>
-              <div class="cascade-step">
-                <span class="step-name">Comisiones Pagadas a Cajeros</span>
-                <span class="step-value font-mono" style="color: var(--gold);">+{{ plan.totalDailyOperatorsProfitUsdt | usdt }}/día</span>
-              </div>
-              <div class="cascade-step">
-                <span class="step-name">Capital Operado Directamente por el Dueño</span>
-                <span class="step-value font-mono">{{ plan.deskOwnerRetainedCapitalUsdt | usdt }} ({{ leaderDailyCycles() }} vueltas/día)</span>
-              </div>
-            </div>
-
-            <div class="data-section">
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
-                <span class="section-eyebrow" style="margin: 0;">Desglose Operativo por Cajero & Liquidación a Finanzas 360°</span>
-                <button
-                  type="button"
-                  class="preset-mini-btn active"
-                  (click)="settleAllOperatorsCommissions()"
-                  title="Imputa el pago de comisiones de todos los cajeros activos directamente a Gaveta 2 (Nómina Pyme) en Finanzas 360°"
-                >
-                  💸 Liquidar Todas Hoy ({{ plan.totalDailyOperatorsProfitUsdt | usdt }})
-                </button>
-              </div>
-              <div style="overflow-x: auto;">
-                <table class="velocity-table" aria-label="Desglose de capital y rentabilidad por operador">
-                  <thead>
-                    <tr>
-                      <th scope="col">Operador</th>
-                      <th scope="col">Capital</th>
-                      <th scope="col">Bruto Día</th>
-                      <th scope="col">Pago Cajero</th>
-                      <th scope="col">Neto Dueño</th>
-                      <th scope="col">Liquidar</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (alloc of plan.operatorsAllocations; track alloc.operator.id) {
-                      <tr>
-                        <th scope="row" style="font-weight: 600; text-align: left;">{{ alloc.operator.name }}</th>
-                        <td class="font-mono">{{ alloc.allocatedCapitalUsdt | usdt }}</td>
-                        <td class="font-mono positive">+{{ alloc.targetDailyProfitUsdt | usdt }}</td>
-                        <td class="font-mono" style="color: var(--gold);">{{ alloc.operatorDailyTakeUsdt | usdt }} ({{ alloc.operator.commissionSplitPct }}%)</td>
-                        <td class="font-mono positive" style="font-weight: 700;">+{{ alloc.ownerDailyTakeUsdt | usdt }}</td>
-                        <td>
-                          <button
-                            type="button"
-                            class="preset-mini-btn"
-                            (click)="settleOperatorCommission(alloc)"
-                            title="Liquidar comisión a Gaveta 2 (Operación/Nómina Pyme)"
-                          >
-                            💸 Liquidar
-                          </button>
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- Historial de Liquidaciones de Comisiones (Sincronizado con Finanzas 360°) -->
-            @if (operatorSettlements().length > 0) {
-              <div class="data-section" style="margin-top: 16px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                  <span class="section-eyebrow" style="margin: 0; color: #34d399;">
-                    🧾 Historial de Comisiones Liquidadas (Gaveta 2 · Nómina Pyme)
-                  </span>
-                  <span class="text-muted font-mono" style="font-size: 0.7rem;">
-                    {{ operatorSettlements().length }} liquidación(es)
-                  </span>
-                </div>
-                <div style="overflow-x: auto;">
-                  <table class="velocity-table" aria-label="Historial de liquidaciones de comisiones a cajeros">
-                    <thead>
-                      <tr>
-                        <th scope="col">Fecha / Hora</th>
-                        <th scope="col">Cajero</th>
-                        <th scope="col">Split / Vueltas</th>
-                        <th scope="col">Pagado (USD / Bs)</th>
-                        <th scope="col">Acción</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (rec of operatorSettlements().slice(0, 8); track rec.id) {
-                        <tr>
-                          <th scope="row" class="font-mono text-muted" style="font-size: 0.72rem; text-align: left;">
-                            {{ rec.settledAt | date:'dd/MM HH:mm' }}
-                          </th>
-                          <td style="text-align: left; font-weight: 600;">{{ rec.operatorName }}</td>
-                          <td class="font-mono text-muted" style="font-size: 0.74rem;">
-                            {{ rec.commissionSplitPct }}% · {{ rec.cycles }}x
-                          </td>
-                          <td class="font-mono" style="color: var(--gold-strong); font-weight: 700;">
-                            {{ rec.amountUsd | usdt }}
-                            <small style="display: block; font-size: 0.66rem; color: var(--muted);">{{ rec.amountVes | ves }}</small>
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              class="preset-mini-btn"
-                              (click)="revertOperatorSettlement(rec.id)"
-                              title="Revertir este asiento contable en Finanzas 360°"
-                            >
-                              ↩ Revertir
-                            </button>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            }
-
-            <!-- 10-Day Operator Performance Audit Diagnostic -->
-            <div class="data-section" style="margin-top: 18px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <span class="section-eyebrow" style="margin: 0;">Auditoría en Vivo contra Bitácora (Ventana 10 Días)</span>
-                <span class="badge badge-accent" style="font-size: 0.72rem;">Regla de Oro: ≥ 0.50%</span>
-              </div>
-              <div style="display: flex; flex-direction: column; gap: 8px;">
-                @for (audit of operatorAudits(); track audit.operatorId) {
-                  <div style="background: rgba(10, 15, 26, 0.45); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                      <span style="font-weight: 700; font-size: 0.84rem; color: var(--text);">{{ audit.operatorName }}</span>
-                      <span
-                        class="badge"
-                        [class.badge-accent]="audit.status === 'OPTIMAL' || audit.status === 'ACCEPTABLE'"
-                        [style.background]="audit.status === 'UNDERPERFORMING' ? '#ef4444' : ''"
-                        [style.color]="audit.status === 'UNDERPERFORMING' ? '#fff' : ''"
-                        style="font-size: 0.68rem;"
-                      >
-                        {{ audit.status }}
-                      </span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 0.78rem; font-family: var(--font-mono);">
-                      <span class="text-muted">Spread Medio Real: <strong>{{ audit.averageNetSpreadPct }}%</strong></span>
-                      <span>Ciclos: {{ audit.completedCycles }} ({{ audit.totalVolumeUsdt | usdt }})</span>
-                    </div>
-                  </div>
-                }
-              </div>
-            </div>
-          </div>
+      <div class="ic-goal-pills font-mono">
+        <span class="ic-pill ic-pill-muted">
+          Faltan: {{ liveDailyGoalTracker().remainingUsd | usdt }}
+        </span>
+        <span class="ic-pill ic-pill-muted">
+          {{ liveDailyGoalTracker().remainingCycles }} ciclos de {{ capitalUsdt() | usdt }}
+        </span>
+        @if (reverseSolverMatrix(); as rs) {
+          <span class="ic-pill ic-pill-cyan">
+            Precio Objetivo: {{ rs.requiredSellPriceVes | number: '1.2-2' }} Bs
+          </span>
         }
       </div>
     </div>
-  }
-
-  <!-- ═══════════════════════════════════════════════════
-       MODO E: Benchmark de Capital Anual (Rentas Pasivas DeFi vs P2P Activo)
-       ═══════════════════════════════════════════════════ -->
-  @if (activeMode() === 'classic') {
-    <div class="calc-grid-layout">
-      <div class="calc-column">
-        <app-ui-card variant="terminal">
-          <app-ui-panel-header icon="📊" title="Parámetros de Comparación: Renta Pasiva vs Arbitraje P2P">
-            <span uiHeaderActions class="badge font-mono">{{ daysPerYear() }} Días Base</span>
-          </app-ui-panel-header>
-
-          <div class="terminal-input-grid grid-2">
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-classic-target">
-                <span>Meta de Ingreso Diario</span>
-                <span class="terminal-subtext">Flujo de caja diario deseado</span>
-              </label>
-              <div class="input-control-wrap">
-                <span class="input-prefix">$</span>
-                <input
-                  id="calc-classic-target"
-                  type="number"
-                  min="1"
-                  step="5"
-                  class="terminal-input highlight-gold font-mono font-bold"
-                  [value]="targetUsd()"
-                  (input)="targetUsd.set(clampMoney(+$any($event.target).value))"
-                  placeholder="35.00"
-                />
-                <span class="input-suffix">USD/día</span>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-classic-apr">
-                <span>Tasa Anual Pasiva (APR Referencia)</span>
-                <span class="terminal-subtext">Ej: Binance Earn / Bonos (8% - 20%)</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-classic-apr"
-                  type="number"
-                  min="1"
-                  step="1"
-                  class="terminal-input font-mono"
-                  [value]="aprPct()"
-                  (input)="aprPct.set(clampMoney(+$any($event.target).value))"
-                  placeholder="15.00"
-                />
-                <span class="input-suffix">% APR</span>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-classic-days">
-                <span>Días Operativos / Año</span>
-              </label>
-              <div class="input-control-wrap">
-                <input
-                  id="calc-classic-days"
-                  type="number"
-                  min="1"
-                  step="5"
-                  class="terminal-input font-mono"
-                  [value]="daysPerYear()"
-                  (input)="daysPerYear.set(clampMoney(+$any($event.target).value))"
-                  placeholder="365"
-                />
-                <span class="input-suffix">días</span>
-              </div>
-            </div>
-
-            <div class="terminal-field">
-              <label class="terminal-label" for="calc-classic-rate">
-                <span>Tasa Referencial (VES/USDT)</span>
-              </label>
-              <div class="input-control-wrap">
-                <span class="input-prefix">Bs</span>
-                <input
-                  id="calc-classic-rate"
-                  type="number"
-                  min="1"
-                  step="0.5"
-                  class="terminal-input font-mono"
-                  [value]="rate()"
-                  (input)="rate.set(clampMoney(+$any($event.target).value))"
-                  placeholder="800.00"
-                />
-              </div>
-            </div>
-          </div>
-        </app-ui-card>
-      </div>
-
-      <div class="calc-column">
-        @if (result()) {
-          <div class="calc-result-card">
-            <span class="section-eyebrow" style="color: var(--gold-strong);">
-              Eficiencia de Capital · Staking Pasivo ({{ aprPct() }}% APR) vs Rotación P2P Activa
-            </span>
-
-            <div class="reverse-three-paths-grid" style="grid-template-columns: 1fr 1fr; margin-top: 10px;">
-              <div class="reverse-path-card">
-                <div class="path-header">
-                  <span class="path-badge">🏦 CAPITAL EN RENTA PASIVA ({{ aprPct() }}% APR)</span>
-                  <span class="path-sub">Para ganar +{{ targetUsd() | usdt }}/día ({{ annual() | usdt }}/año)</span>
-                </div>
-                <div class="path-main-val font-mono">
-                  {{ capital() | usdt }}
-                </div>
-                <div class="path-details font-mono">
-                  Equivalente a {{ capitalBs() | ves }} inmovilizados
-                </div>
-              </div>
-
-              <div class="reverse-path-card path-highlight">
-                <div class="path-header">
-                  <span class="path-badge">⚡ CAPITAL EN COMERCIO P2P (2 VUELTAS/DÍA)</span>
-                  <span class="path-sub">Con tu rendimiento activo (~{{ activeP2pComparison().effectiveDailyRoiPct }}%/día)</span>
-                </div>
-                <div class="path-main-val font-mono" style="color: #34d399;">
-                  {{ activeP2pComparison().p2pCapitalNeeded | usdt }}
-                </div>
-                <div class="path-details font-mono">
-                  Requiere <strong>{{ activeP2pComparison().capitalSavedMultiplier }}x menos capital</strong> que el staking pasivo
-                </div>
-              </div>
-            </div>
-
-            <div style="margin-top: 14px;">
-              <span class="section-eyebrow">Matriz de Capital Necesario según APR Anualizado</span>
-              <div style="overflow-x: auto; margin-top: 6px;">
-                <table class="velocity-table" aria-label="Tabla comparativa de disciplina y metas de capital">
-                  <thead>
-                    <tr>
-                      <th scope="col">Meta Diaria</th>
-                      @for (band of bands; track band) {
-                        <th scope="col">{{ band }}% APR</th>
-                      }
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (row of table(); track row.target) {
-                      <tr>
-                        <th scope="row" style="text-align: left;" class="font-mono positive">+{{ row.target | usdt }}/día</th>
-                        @for (cell of row.cells; track $index) {
-                          <td class="font-mono">{{ cell | usdt }}</td>
-                        }
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        }
-      </div>
+    <div class="ic-bar-track">
+      <div
+        class="ic-bar-fill ic-fill-emerald"
+        [style.width.%]="liveDailyGoalTracker().pct"
+      ></div>
     </div>
-  }
-
-  <!-- ═══════════════════════════════════════════════════
-       MODO F: Suite Institucional MCP (Runway, Rebalance, Impact)
-       ═══════════════════════════════════════════════════ -->
-  @if (activeMode() === 'mcp-portfolio') {
-    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 1rem;">
-      <!-- Tool 1: project_compound_runway -->
-      <app-ui-card>
-        <app-ui-panel-header icon="🚀" title="Pista de Crecimiento Compuesto (Runway)">
-          <span uiHeaderActions class="badge badge-accent font-mono">MCP: project_compound_runway</span>
-        </app-ui-panel-header>
-
-        <p class="text-muted" style="font-size: 0.8rem; margin: 0 0 12px;">
-          Calcula la aceleración geométrica de tu capital proyectando reinversión, cosechas y el muro de cupos bancarios.
-        </p>
-
-        <button type="button" class="btn btn-primary" (click)="runMcpCompoundRunway()" [disabled]="mcpIncomeLoading()" style="width: 100%; margin-bottom: 12px;">
-          {{ mcpIncomeLoading() ? 'Calculando...' : '📈 Simular Pista Compuesta Institucional' }}
-        </button>
-
-        @if (mcpRunwayResult(); as rw) {
-          <div style="padding: 12px; background: rgba(0,0,0,0.3); border-radius: var(--radius); border-left: 3px solid var(--accent); font-size: 0.82rem;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-              <span class="text-muted">Horizonte Operativo:</span>
-              <strong class="font-mono">{{ rw.operationalDays || compoundOperationalDays() }} días</strong>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-              <span class="text-muted">Capital Proyectado:</span>
-              <strong class="font-mono" style="color: var(--accent);">{{ (rw.finalCapitalUsdt || rw.projectedCapitalUsdt || 0) | usdt }}</strong>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-              <span class="text-muted">Cosecha Total Extraída:</span>
-              <strong class="font-mono" style="color: var(--gold-strong);">{{ (rw.harvestedProfitUsdt || rw.totalHarvestedUsdt || 0) | usdt }}</strong>
-            </div>
-            @if (rw.bankingCapacityWallDay) {
-              <div style="margin-top: 8px; padding: 6px 8px; background: rgba(239, 68, 68, 0.15); border-radius: 4px; color: #f87171; font-size: 0.74rem;">
-                ⚠️ <strong>Muro Bancario Alcanzado:</strong> Día {{ rw.bankingCapacityWallDay }}. Requiere aperturar nuevas cuentas o incorporar operadores.
-              </div>
-            }
-          </div>
-        }
-      </app-ui-card>
-
-      <!-- Tool 2: rebalance_capital_allocation -->
-      <app-ui-card>
-        <app-ui-panel-header icon="⚖️" title="Rebalanceo de Capital Multi-Bancario">
-          <span uiHeaderActions class="badge badge-accent font-mono">MCP: rebalance_capital</span>
-        </app-ui-panel-header>
-
-        <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-          <div class="terminal-field">
-            <label class="terminal-label" for="reb-capital">Capital Total (USDT)</label>
-            <input id="reb-capital" type="number" class="terminal-input font-mono" [value]="rebalanceCapitalUsdt()" (input)="rebalanceCapitalUsdt.set(+$any($event.target).value)" />
-          </div>
-          <div class="terminal-field">
-            <label class="terminal-label" for="reb-mode">Perfil de Riesgo</label>
-            <select id="reb-mode" class="terminal-select" [value]="rebalanceRiskMode()" (change)="rebalanceRiskMode.set($any($event.target).value)">
-              <option value="CONSERVATIVE">Conservador</option>
-              <option value="BALANCED">Equilibrado</option>
-              <option value="AGGRESSIVE">Agresivo</option>
-            </select>
-          </div>
-        </div>
-
-        <button type="button" class="btn btn-secondary" (click)="runMcpRebalance()" [disabled]="mcpIncomeLoading()" style="width: 100%; margin-bottom: 12px;">
-          {{ mcpIncomeLoading() ? 'Rebalanceando...' : '🔄 Optimizar Distribución de Capital' }}
-        </button>
-
-        @if (mcpRebalanceResult(); as reb) {
-          <div style="padding: 12px; background: rgba(0,0,0,0.3); border-radius: var(--radius); border-left: 3px solid var(--gold); font-size: 0.82rem;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-              <span class="text-muted">Horario de Optimización:</span>
-              <span class="badge badge-accent" style="font-size: 0.68rem;">{{ reb.timeWindow || 'HORA PICO BANCARIA' }}</span>
-            </div>
-            @if (reb.allocations) {
-              <div style="margin-top: 8px;">
-                <span class="text-muted" style="display: block; margin-bottom: 4px;">Distribución Sugerida:</span>
-                @for (a of reb.allocations; track a.bankCode || a.name) {
-                  <div style="display: flex; justify-content: space-between; font-size: 0.76rem; padding: 2px 0;">
-                    <span>{{ a.bankCode || a.name }}:</span>
-                    <strong class="font-mono">{{ (a.assignedUsdt || 0) | usdt }} ({{ a.allocationPct }}%)</strong>
-                  </div>
-                }
-              </div>
-            }
-          </div>
-        }
-      </app-ui-card>
-
-      <!-- Tool 3: simulate_trade_impact -->
-      <app-ui-card>
-        <app-ui-panel-header icon="🌊" title="Impacto en Libro & Simulación de Slippage">
-          <span uiHeaderActions class="badge badge-accent font-mono">MCP: simulate_impact</span>
-        </app-ui-panel-header>
-
-        <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-          <div class="terminal-field">
-            <label class="terminal-label" for="imp-size">Monto Orden (USDT)</label>
-            <input id="imp-size" type="number" class="terminal-input font-mono" [value]="impactTradeSizeUsdt()" (input)="impactTradeSizeUsdt.set(+$any($event.target).value)" />
-          </div>
-          <div class="terminal-field">
-            <label class="terminal-label" for="imp-limit">Límite Diario (USDT)</label>
-            <input id="imp-limit" type="number" class="terminal-input font-mono" [value]="impactExposureLimitUsdt()" (input)="impactExposureLimitUsdt.set(+$any($event.target).value)" />
-          </div>
-        </div>
-
-        <button type="button" class="btn btn-secondary" (click)="runMcpSimulateTradeImpact()" [disabled]="mcpIncomeLoading()" style="width: 100%; margin-bottom: 12px;">
-          {{ mcpIncomeLoading() ? 'Simulando...' : '📊 Simular Absorción de Mercado' }}
-        </button>
-
-        @if (mcpTradeImpactResult(); as imp) {
-          <div style="padding: 12px; background: rgba(0,0,0,0.3); border-radius: var(--radius); border-left: 3px solid #38bdf8; font-size: 0.82rem;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-              <span class="text-muted">Factibilidad:</span>
-              <span class="badge" [class.badge-accent]="imp.allowed !== false" [class.badge-danger]="imp.allowed === false" style="font-size: 0.7rem;">
-                {{ imp.allowed !== false ? 'VIABLE' : 'EXCEDE LÍMITE' }}
-              </span>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span class="text-muted">Slippage Estimado:</span>
-              <strong class="font-mono">{{ imp.estimatedSlippagePct ?? 0.08 }}%</strong>
-            </div>
-            <div style="display: flex; justify-content: space-between;">
-              <span class="text-muted">Nueva Exposición Neta:</span>
-              <strong class="font-mono">{{ imp.resultingExposureUsdt || (impactTradeSizeUsdt() + impactCurrentExposureUsdt()) | usdt }}</strong>
-            </div>
-          </div>
-        }
-      </app-ui-card>
-    </div>
-  }
+  </footer>
 </section>
