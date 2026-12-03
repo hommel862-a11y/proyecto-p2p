@@ -16,6 +16,7 @@ import { ToastService } from '../../core/toast.service';
 import { Finance360Service } from '../../core/finance-360.service';
 import { InboundGatewayService } from '../../core/services/inbound-gateway.service';
 import { P2PRadarService } from '../../core/p2p-radar.service';
+import { CotizaveService } from '../../core/cotizave.service';
 import { HotkeysService } from '../../core/hotkeys.service';
 import { todayVetIso } from '../../core/models/finance-360.models';
 import { CrmCommandHeaderComponent } from './components/crm-command-header/crm-command-header.component';
@@ -184,6 +185,7 @@ export class ComplianceCockpitComponent implements OnDestroy {
   private readonly finance360 = inject(Finance360Service);
   readonly inboundGateway = inject(InboundGatewayService);
   private readonly radarService = inject(P2PRadarService, { optional: true });
+  private readonly cotizaveService = inject(CotizaveService, { optional: true });
   private readonly hotkeys = inject(HotkeysService, { optional: true });
 
   private gatewaySubscription: Subscription | null = null;
@@ -191,9 +193,15 @@ export class ComplianceCockpitComponent implements OnDestroy {
   private connectedSubscription: Subscription | null = null;
   private radarDealSubscription: Subscription | null = null;
   private unregisterScopedPalette: (() => void) | null = null;
+  private clockTickTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     this.hydrateArmPersistenceState();
+    this.syncLiveMarketRate();
+    this.clockTickTimer = setInterval(() => {
+      this.clockTick.set(Date.now());
+      this.syncLiveMarketRate();
+    }, 30_000);
     if (this.radarService?.crmDealDispatched$) {
       this.radarDealSubscription = this.radarService.crmDealDispatched$.subscribe(() => {
         this.deals.set(
@@ -231,7 +239,43 @@ export class ComplianceCockpitComponent implements OnDestroy {
     }
   }
 
+  private syncLiveMarketRate(): void {
+    let liveRate = 0;
+    if (this.cotizaveService && this.cotizaveService.ratesProvenance() !== 'none') {
+      const rates = this.cotizaveService.ratesByMarket();
+      for (const k of ['binance', 'parallel', 'oficial']) {
+        const entry = rates[k];
+        if (!entry) continue;
+        const val =
+          entry.mid && entry.mid > 0
+            ? entry.mid
+            : entry.ask && entry.bid
+              ? (entry.ask + entry.bid) / 2
+              : entry.ask || entry.bid || 0;
+        if (val > 0) {
+          liveRate = Math.round(val * 100) / 100;
+          break;
+        }
+      }
+    }
+    if (liveRate <= 0) {
+      const hud = this.radarService?.lastHudPayload();
+      const radarRate = hud?.bestRoute?.buyPrice || hud?.bestRoute?.sellPrice || 0;
+      if (radarRate > 0) liveRate = Math.round(radarRate * 100) / 100;
+    }
+    if (liveRate > 0) {
+      this.liveReplacementRate.set(liveRate);
+      if (this.studioExchangeRate() === 82.0 || this.studioExchangeRate() <= 0) {
+        this.studioExchangeRate.set(liveRate);
+      }
+    }
+  }
+
   ngOnDestroy(): void {
+    if (this.clockTickTimer) {
+      clearInterval(this.clockTickTimer);
+      this.clockTickTimer = null;
+    }
     this.gatewaySubscription?.unsubscribe();
     this.armEventSubscription?.unsubscribe();
     this.connectedSubscription?.unsubscribe();
@@ -265,7 +309,7 @@ export class ComplianceCockpitComponent implements OnDestroy {
 
     if (this.inboundGateway.status() === 'CONNECTED') {
       this.toast.info(
-        `Inbound Gateway activo en ${this.inboundGateway.getGatewayUrl()}. Podés editar o verificar la conexión.`,
+        `Inbound Gateway activo en ${this.inboundGateway.getGatewayUrl()}. Puedes editar o verificar la conexión.`,
         'Gateway Conectado'
       );
     }
@@ -280,7 +324,7 @@ export class ComplianceCockpitComponent implements OnDestroy {
     this.waQrBusy.set(false);
     if (!res) {
       this.toast.warn(
-        'No se pudo iniciar el puente WhatsApp QR. Verificá que el Gateway esté activo.',
+        'No se pudo iniciar el puente WhatsApp QR. Verifica que el Gateway esté activo.',
         'WhatsApp QR',
       );
       return;
@@ -292,7 +336,7 @@ export class ComplianceCockpitComponent implements OnDestroy {
       );
     } else if (res.status === 'QR_READY') {
       this.toast.info(
-        'Escaneá el código QR desde WhatsApp Business → Dispositivos vinculados.',
+        'Escanea el código QR desde WhatsApp Business → Dispositivos vinculados.',
         'QR Listo',
       );
     }
@@ -327,7 +371,7 @@ export class ComplianceCockpitComponent implements OnDestroy {
     } else {
       this.gatewayTestResult.set({
         ok: false,
-        message: `No se pudo conectar (${result.error || 'Host inalcanzable'}). Asegurate de que el daemon esté activo ('npm run inbound:start').`,
+        message: `No se pudo conectar (${result.error || 'Host inalcanzable'}). Asegúrate de que el daemon esté activo ('npm run inbound:start').`,
       });
     }
   }
@@ -1400,12 +1444,33 @@ export class ComplianceCockpitComponent implements OnDestroy {
   onOverviewAskStrategist(prompt: string): void {
     const kpi = this.kpis();
     const summary = this.pipelineConversionSummary();
-    const diagnostic =
-      `Diagnóstico "${prompt}": ${summary.totalDeals} tratos activos (${summary.conversionRatePct}% cierre), ` +
+    const localSummary =
+      `[Resumen Local] "${prompt}": ${summary.totalDeals} tratos activos (${summary.conversionRatePct}% cierre), ` +
       `$${this.formatDecimal(kpi.inTransitVolumeUsdt)} en tránsito, ${summary.expiredCount} tasas vencidas ` +
       `y ${this.armApprovalQueueForSilo().length} ítems en cola HITL.`;
-    this.aiStrategistInsight.set(diagnostic);
-    this.toast.info(diagnostic, 'AI Strategist');
+
+    const copilotBridge =
+      typeof window !== 'undefined' ? window.electron?.copilot?.sendMessage : undefined;
+    if (copilotBridge) {
+      this.aiStrategistInsight.set('Consultando Copiloto Estratega IA…');
+      void copilotBridge({
+        prompt: `Contexto CRM (${this.activeArmSilo()}): ${localSummary}. Pregunta del operador: ${prompt}`,
+      })
+        .then((res) => {
+          const reply = res?.reply?.trim();
+          const finalMsg = reply ? reply : localSummary;
+          this.aiStrategistInsight.set(finalMsg);
+          this.toast.info(finalMsg, 'AI Strategist');
+        })
+        .catch(() => {
+          this.aiStrategistInsight.set(localSummary);
+          this.toast.info(localSummary, 'Resumen Local CRM');
+        });
+      return;
+    }
+
+    this.aiStrategistInsight.set(localSummary);
+    this.toast.info(localSummary, 'Resumen Local CRM');
   }
 
   onOverviewRecommendationAction(rec: CrmHealthRecommendation): void {

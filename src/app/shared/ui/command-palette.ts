@@ -771,6 +771,14 @@ export class CommandPalette {
         action: () => void this.router.navigate(['/stats']),
       },
       {
+        id: 'nav-compliance-cockpit',
+        label: 'CRM & Contrapartes (KYC / ARM)',
+        icon: '🛡️',
+        hint: '/compliance-cockpit',
+        group: 'PLANIFICACIÓN',
+        action: () => void this.router.navigate(['/compliance-cockpit']),
+      },
+      {
         id: 'nav-copilot',
         label: 'Copiloto IA Cuántico',
         icon: '🧠',

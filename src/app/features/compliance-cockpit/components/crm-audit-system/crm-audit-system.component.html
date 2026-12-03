@@ -41,7 +41,9 @@
               <span class="crm-tabular">Monto: <strong>{{ preview.amount | number: '1.2-2' }}</strong></span>
             }
             @if (preview.confidence !== undefined) {
-              <span class="crm-tabular">Conf: {{ (preview.confidence * 100).toFixed(0) }}%</span>
+              <span class="crm-tabular">
+                Conf: {{ (preview.confidence <= 1 ? preview.confidence * 100 : preview.confidence).toFixed(0) }}%
+              </span>
             }
           </div>
         }

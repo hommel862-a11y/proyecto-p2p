@@ -94,7 +94,7 @@
     --kpi-glow: color-mix(in srgb, var(--crm-gold) 24%, transparent);
   }
   &.tone-violet {
-    --kpi-glow: rgba(168, 85, 247, 0.24);
+    --kpi-glow: color-mix(in srgb, var(--accent) 24%, transparent);
   }
 }
 

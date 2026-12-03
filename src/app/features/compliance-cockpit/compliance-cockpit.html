@@ -71,7 +71,8 @@
       }
 
       @case ('PIPELINE') {
-        <app-crm-pipeline
+        @defer (on immediate) {
+          <app-crm-pipeline
           [activeSilo]="activeArmSilo()"
           [pipelineMode]="pipelineViewMode()"
           [deals]="workspaceState().deals"
@@ -122,9 +123,13 @@
           (closerTranscriptChange)="closerNoteTranscript.set($event)"
           (sandboxPersonaChange)="selectedSandboxPersona.set($event)"
         />
+        } @placeholder {
+          <div class="crm-defer-skeleton">Cargando módulo Pipeline…</div>
+        }
       }
 
       @case ('INBOX_STUDIO') {
+        @defer (on immediate) {
         <app-crm-inbox-studio
           [activeSilo]="activeArmSilo()"
           [subTab]="omnichannelSubTab()"
@@ -168,9 +173,13 @@
           (deleteSavedDoc)="deleteStudioDocument($event)"
           (updateConfig)="onInboxConfigUpdate($event)"
         />
+        } @placeholder {
+          <div class="crm-defer-skeleton">Cargando Inbox &amp; Studio…</div>
+        }
       }
 
       @case ('CONTACTS_RAILS') {
+        @defer (on immediate) {
         <app-crm-contacts-rails
           [activeSilo]="activeArmSilo()"
           [subMode]="contactsRailsSubMode()"
@@ -201,9 +210,13 @@
           (reconcileBank)="onReconcileBank($event)"
           (deleteBank)="deleteBank($event)"
         />
+        } @placeholder {
+          <div class="crm-defer-skeleton">Cargando Contrapartes &amp; Rails…</div>
+        }
       }
 
       @case ('AUDIT_SYSTEM') {
+        @defer (on immediate) {
         <app-crm-audit-system
           [activeSilo]="activeArmSilo()"
           [activities]="workspaceState().activities"
@@ -232,6 +245,9 @@
           (importJsonFile)="importDataJsonFile($event)"
           (importCsvFile)="importCatalogCsvFile($event)"
         />
+        } @placeholder {
+          <div class="crm-defer-skeleton">Cargando Auditoría &amp; Sistema…</div>
+        }
       }
     }
   </section>
@@ -900,36 +916,20 @@
             </button>
           </div>
 
-          <hr style="border: 0; border-top: 1px solid var(--line, rgba(255,255,255,0.1)); margin: 12px 0;" />
+          <hr class="crm-modal-divider" />
 
-          <div
-            class="m-field"
-            style="
-              padding: 12px;
-              border-radius: 12px;
-              border: 1px solid var(--line, rgba(255,255,255,0.12));
-              background: var(--surface-subtle, rgba(255,255,255,0.03));
-            "
-          >
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
-              <span class="m-label" style="margin: 0;">
+          <div class="m-field crm-qr-box">
+            <div class="crm-qr-head">
+              <span class="m-label crm-qr-title">
                 WhatsApp Business por Código QR (Sin SMS / Coexistencia Celular)
               </span>
-              <span
-                style="
-                  font-size: 11px;
-                  font-weight: 700;
-                  padding: 2px 8px;
-                  border-radius: 999px;
-                  border: 1px solid var(--line, rgba(255,255,255,0.18));
-                "
-              >
+              <span class="crm-qr-status-pill">
                 @switch (waQrStatus()?.status) {
                   @case ('CONNECTED') {
                     CONECTADO {{ waQrStatus()?.connectedPhone || '' }}
                   }
                   @case ('QR_READY') {
-                    ESCANEÁ EL QR
+                    ESCANEA EL QR
                   }
                   @case ('CONNECTING') {
                     CONECTANDO...
@@ -945,20 +945,20 @@
             </div>
 
             @if (waQrStatus()?.status === 'QR_READY' && waQrStatus()?.qrDataUrl) {
-              <div style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0;">
+              <div class="crm-qr-preview">
                 <img
                   [src]="waQrStatus()!.qrDataUrl!"
                   alt="Código QR para vincular WhatsApp Business"
-                  style="width: 220px; height: 220px; border-radius: 12px; background: #ffffff; padding: 6px;"
+                  class="crm-qr-img"
                 />
-                <small style="opacity: 0.85; text-align: center;">
-                  Abrí <strong>WhatsApp Business → ⋮ → Dispositivos vinculados → Vincular un dispositivo</strong> y escaneá este QR.
+                <small class="crm-qr-note">
+                  Abre <strong>WhatsApp Business → ⋮ → Dispositivos vinculados → Vincular un dispositivo</strong> y escanea este QR.
                 </small>
               </div>
             }
 
             @if (waQrStatus()?.status === 'CONNECTED') {
-              <p style="margin: 4px 0 8px; font-size: 12px; opacity: 0.9;">
+              <p class="crm-qr-connected-copy">
                 Sesión activa con <strong>{{ waQrStatus()?.connectedPhone || metaWhatsappPhoneInput() || 'WhatsApp Business' }}</strong>
                 @if (waQrStatus()?.connectedName) {
                   ({{ waQrStatus()?.connectedName }})
@@ -968,12 +968,12 @@
             }
 
             @if (waQrStatus()?.lastError) {
-              <p style="margin: 4px 0 8px; font-size: 11px; color: var(--danger, #f87171);">
+              <p class="crm-qr-error">
                 {{ waQrStatus()?.lastError }}
               </p>
             }
 
-            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px;">
+            <div class="crm-qr-actions">
               @if (waQrStatus()?.status !== 'CONNECTED') {
                 <button
                   type="button"
@@ -996,13 +996,13 @@
             </div>
           </div>
 
-          <hr style="border: 0; border-top: 1px solid var(--line, rgba(255,255,255,0.1)); margin: 12px 0;" />
+          <hr class="crm-modal-divider" />
 
           <div class="m-field">
             <label class="m-label" for="meta-wa-phone-input">
               WhatsApp Business (Número y Phone Number ID de Meta)
             </label>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="crm-meta-two-col">
               <input
                 id="meta-wa-phone-input"
                 type="text"
@@ -1026,7 +1026,7 @@
             <label class="m-label" for="meta-ig-id-input">
               Instagram Business Account ID &amp; Facebook Page ID
             </label>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="crm-meta-two-col">
               <input
                 id="meta-ig-id-input"
                 type="text"
@@ -1050,7 +1050,7 @@
             <label class="m-label" for="meta-access-token-input">
               Meta Permanent Access Token &amp; App Secret (Graph API v21.0)
             </label>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="crm-meta-two-col">
               <input
                 id="meta-access-token-input"
                 type="password"
