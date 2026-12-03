@@ -57,6 +57,12 @@ describe('RiskRules', () => {
     triggerKillswitch: MockFn;
     detectUsdtDepeg: MockFn;
     evaluateAccountSaturation: MockFn;
+    testTool: MockFn;
+    syncOfac: MockFn;
+    loadOfacStatus: MockFn;
+    loadEvidenceVault: MockFn;
+    ofacStatus: ReturnType<typeof signal>;
+    evidenceVault: ReturnType<typeof signal>;
   };
   let spotMarket: { fetchBookTicker: MockFn };
   let router: { navigate: MockFn };
@@ -148,6 +154,12 @@ describe('RiskRules', () => {
           reason: 'Operativa normal',
         },
       }),
+      testTool: vi.fn().mockResolvedValue({ success: true, result: {}, executionTimeMs: 5 }),
+      syncOfac: vi.fn().mockResolvedValue({ ok: true, totalAddresses: 1200 }),
+      loadOfacStatus: vi.fn().mockResolvedValue(undefined),
+      loadEvidenceVault: vi.fn().mockResolvedValue(undefined),
+      ofacStatus: signal({ synced: true, totalAddresses: 1200, lastSyncedAt: '2026-12-01T00:00:00Z' }),
+      evidenceVault: signal([]),
     };
     spotMarket = { fetchBookTicker: vi.fn() };
     router = { navigate: vi.fn() };
@@ -449,6 +461,189 @@ describe('RiskRules', () => {
   it('navigates to receipts scanner on request', () => {
     component.goToReceiptScanner();
     expect(router.navigate).toHaveBeenCalledWith(['/receipts']);
+  });
+
+  it('syncs killswitch trigger and reset with Electron Main IPC enforcing CONFIRMAR-RESET', async () => {
+    const triggerMock = vi.fn().mockResolvedValue(true);
+    const resetMock = vi.fn().mockResolvedValue({ ok: true, isTriggered: false });
+    vi.stubGlobal('window', {
+      electron: {
+        killswitch: {
+          getStatus: vi.fn().mockResolvedValue({ isTriggered: false }),
+          trigger: triggerMock,
+          reset: resetMock,
+        },
+      },
+    });
+
+    component.killswitchReason.set('Brecha anómala');
+    component.killswitchChallenge.set('CONFIRMAR-FREEZE');
+    await component.activateKillswitch();
+
+    expect(triggerMock).toHaveBeenCalledWith({ reason: 'Brecha anómala', source: 'RiskRulesUI' });
+    expect(component.killswitchActive()).toBe(true);
+
+    // Wrong phrase refuses disarm
+    component.killswitchResetChallenge.set('RESET');
+    await component.resetKillswitch();
+    expect(resetMock).not.toHaveBeenCalled();
+    expect(component.killswitchActive()).toBe(true);
+
+    // Exact phrase disarms Electron Main + UI
+    component.killswitchResetChallenge.set('CONFIRMAR-RESET');
+    await component.resetKillswitch();
+    expect(resetMock).toHaveBeenCalledWith({
+      confirmPhrase: 'CONFIRMAR-RESET',
+      source: 'RiskRulesUI',
+    });
+    expect(component.killswitchActive()).toBe(false);
+    expect(component.draft().apiStatus).toBe('ok');
+  });
+
+  it('maps real MCP contract keys for evaluateTradeRisk, calculateDeltaNeutralHedge and ZK mesh', async () => {
+    mcp.evaluateTradeRisk.mockResolvedValueOnce({
+      success: true,
+      result: { decision: 'DENY', violations: ['spread below minimum'], riskScore: 82 },
+    });
+    await component.evaluatePreflightRisk();
+    expect(component.mcpPreflightResult()?.decision).toBe('DENY');
+    expect(component.mcpPreflightResult()?.violations).toEqual(['spread below minimum']);
+
+    mcp.calculateDeltaNeutralHedge.mockResolvedValueOnce({
+      success: true,
+      result: { requiredShortHedgeUsdt: 412.5, recommendedInstrument: 'USDT-M Perpetual' },
+    });
+    await component.calculateDeltaHedge();
+    expect(component.mcpHedgeResult()?.requiredShortHedgeUsdt).toBe(412.5);
+
+    mcp.consultZkMarketMesh.mockResolvedValueOnce({
+      success: true,
+      result: { blindHash: '0xdead', isFlagged: true, verdict: 'MATCH_FRAUD_RING', confidenceScore: 0.94 },
+    });
+    component.zkCounterpartyQuery.set('V-20111222');
+    await component.queryZkMarketMesh();
+    expect(component.mcpZkResult()?.isFlagged).toBe(true);
+    expect(component.mcpZkResult()?.verdict).toBe('MATCH_FRAUD_RING');
+  });
+
+  it('handles OFAC screening fail-closed on UNVERIFIED and alerts on SANCTIONED_OFAC_MATCH', async () => {
+    mcp.testTool.mockResolvedValueOnce({
+      success: true,
+      executionTimeMs: 3,
+      result: { verdict: 'UNVERIFIED', sanctionedMatch: null, riskLevel: null },
+    });
+    component.amlWalletQuery.set('TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE');
+    await component.screenWalletOfac();
+    expect(component.amlScreeningResult()?.clean).toBe(false);
+    expect(component.amlScreeningResult()?.riskLevel).toBe('UNVERIFIED');
+
+    mcp.testTool.mockResolvedValueOnce({
+      success: true,
+      executionTimeMs: 2,
+      result: {
+        verdict: 'SANCTIONED_OFAC_MATCH',
+        sanctionedMatch: true,
+        riskLevel: 'CRITICAL',
+        ofacMatch: { entityName: 'Lazarus Group' },
+      },
+    });
+    await component.screenWalletOfac();
+    expect(component.amlScreeningResult()?.ofacMatch).toBe(true);
+    expect(component.amlScreeningResult()?.entityName).toBe('Lazarus Group');
+  });
+
+  it('sends exact Zod schema parameters for EVM verification and counterparty blacklist lookup', async () => {
+    component.onChainNetwork.set('BSC');
+    component.onChainTxHash.set('0x' + 'a'.repeat(64));
+    mcp.testTool.mockResolvedValueOnce({
+      success: true,
+      result: { verified: true, status: 'CONFIRMED_ON_CHAIN', decodedAmount: 250.5 },
+    });
+    await component.verifyOnChainTransaction();
+    expect(mcp.testTool).toHaveBeenCalledWith(
+      'verify_evm_stablecoin_tx',
+      { chain: 'bsc', token: 'USDT', txHash: '0x' + 'a'.repeat(64) },
+      'RiskCenter',
+    );
+    expect(component.onChainResult()?.verified).toBe(true);
+    expect(component.onChainResult()?.amountUsdt).toBe(250.5);
+
+    component.blacklistQuery.set('V-28999888');
+    mcp.testTool.mockResolvedValueOnce({
+      success: true,
+      result: { isFlagged: true, verdict: 'MATCH', totalMatchesFound: 2, matchedRecords: [{ id: 1 }, { id: 2 }] },
+    });
+    await component.checkBlacklistCounterparty();
+    expect(mcp.testTool).toHaveBeenCalledWith(
+      'check_counterparty_blacklist',
+      { cedula: 'V-28999888' },
+      'RiskCenter',
+    );
+    expect(component.blacklistResult()?.flagged).toBe(true);
+    expect(component.blacklistResult()?.matchesCount).toBe(2);
+
+    // Fail-closed UNVERIFIED blacklist never renders clean
+    mcp.testTool.mockResolvedValueOnce({
+      success: true,
+      result: { isFlagged: null, verdict: 'UNVERIFIED', totalMatchesFound: 0 },
+    });
+    await component.checkBlacklistCounterparty();
+    expect(component.blacklistResult()?.flagged).toBe(false);
+    expect(component.blacklistResult()?.unverified).toBe(true);
+  });
+
+  it('passes real { offers, config } shape to Electron runMonteCarlo and fails closed on AML tool errors', async () => {
+    const mcMock = vi.fn().mockResolvedValue({
+      meanSlippagePct: 0.09,
+      p95SlippagePct: 0.19,
+      p99SlippagePct: 0.28,
+      fillRatePct: 97.4,
+      var95Usdt: 2.85,
+      isSafeForExecution: true,
+      recommendation: 'Seguro para ejecución.',
+    });
+    vi.stubGlobal('window', {
+      electron: { copilot: { runMonteCarlo: mcMock } },
+    });
+    binance.marketDepth.mockReturnValue({
+      bestBuyPrice: 100,
+      bestSellPrice: 98.5,
+      spreadPct: 1.5,
+      buyOffers: [{ advNo: '1', price: 100, merchantName: 'M1', finishRatePct: 99, orderCount: 500, minVes: 1000, maxVes: 500000, payMethods: ['Banesco'] }],
+      sellOffers: [],
+    });
+
+    component.monteCarloCapitalUsdt.set(1500);
+    await component.runMonteCarloAudit();
+    expect(mcMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        offers: expect.arrayContaining([expect.objectContaining({ advNo: '1' })]),
+        config: expect.objectContaining({ ticketAmountUsdt: 1500, iterations: 500, side: 'BUY' }),
+      }),
+    );
+    expect(component.monteCarloResult()?.source).toBe('ELECTRON_MONTE_CARLO');
+    expect(component.monteCarloResult()?.var95Usdt).toBe(2.85);
+
+    // TRC20 decodedAmountUsdt parity + OFAC error fail-closed
+    component.onChainNetwork.set('TRC20');
+    component.onChainTxHash.set('b'.repeat(64));
+    mcp.testTool.mockResolvedValueOnce({
+      success: true,
+      result: { verified: true, status: 'CONFIRMED_ON_CHAIN', decodedAmountUsdt: 310.25 },
+    });
+    await component.verifyOnChainTransaction();
+    expect(component.onChainResult()?.amountUsdt).toBe(310.25);
+
+    mcp.testTool.mockResolvedValueOnce({
+      success: false,
+      error: 'Dirección de billetera inválida',
+      executionTimeMs: 1,
+    });
+    component.amlWalletQuery.set('short');
+    await component.screenWalletOfac();
+    expect(component.amlScreeningResult()?.clean).toBe(false);
+    expect(component.amlScreeningResult()?.riskLevel).toBe('ERROR');
+    expect(toast.error).toHaveBeenCalledWith('Dirección de billetera inválida');
   });
 });
 

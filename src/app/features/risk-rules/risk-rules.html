@@ -1,937 +1,1239 @@
-<div class="risk-cockpit-panel">
-  <!-- ═══════════════════════════════════════════════════════════════════════
-       Cockpit Header & Tab Navigation
-       ═══════════════════════════════════════════════════════════════════════ -->
-  <header class="cockpit-header">
-    <div class="header-titles">
-      <h2>
-        <span>🛡️</span>
-        <span>Sentinel Risk & BCV Cockpit</span>
-      </h2>
-      <span class="cockpit-version-tag">INSTITUTIONAL v3.0</span>
+<section class="risk-cockpit" aria-label="Centro de Riesgo y Auditoría">
+  <!-- LAYER 1: FLOATING SPATIAL LIQUID GLASS COMMAND RIBBON -->
+  <header class="risk-command-bar ai-liquid-glass">
+    <div class="cmd-brand">
+      <span
+        class="status-beacon"
+        [class.beacon-ok]="!killswitchActive() && verdict().decision === 'ALLOW'"
+        [class.beacon-warn]="!killswitchActive() && verdict().decision === 'DENY'"
+        [class.beacon-danger]="killswitchActive() || verdict().decision === 'PAUSE'"
+      ></span>
+      <div>
+        <h1 class="cmd-title">Centro de Riesgo &amp; Auditoría</h1>
+        <span class="cmd-subtitle">
+          {{
+            killswitchActive()
+              ? 'KILLSWITCH MAESTRO ACTIVO · PARADA GLOBAL'
+              : verdict().decision === 'ALLOW'
+                ? 'SISTEMA OPERABLE · RISK GATEKEEPER ACTIVO'
+                : 'ALERTA DE GOBERNANZA · ' + reasonLabel(verdict().reason)
+          }}
+        </span>
+      </div>
     </div>
-    <p class="header-desc">
-      Control unificado de barreras de riesgo, monitoreo macroeconómico BCV en tiempo real, perfiles automatizados y orquestación defensiva P2P.
-    </p>
+
+    <nav class="ai-capsule risk-tabs" role="tablist" aria-label="Secciones de riesgo y auditoría">
+      <button
+        type="button"
+        role="tab"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'LIVE_SHIELD' || activeTab() === 'BARRIERS'"
+        (click)="selectTab('LIVE_SHIELD')"
+      >
+        Escudo &amp; 6 Barreras
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'SUDEBAN'"
+        (click)="selectTab('SUDEBAN')"
+      >
+        Radar SUDEBAN
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'AML_OFAC'"
+        (click)="selectTab('AML_OFAC')"
+      >
+        AML &amp; OFAC
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'MCP_TOOLS'"
+        (click)="selectTab('MCP_TOOLS')"
+      >
+        Quant &amp; VaR
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="ai-pill-tab"
+        [class.active]="activeTab() === 'TELEGRAM'"
+        (click)="selectTab('TELEGRAM')"
+      >
+        Killswitch &amp; Evidencia
+      </button>
+    </nav>
+
+    <div class="cmd-actions">
+      <button
+        type="button"
+        class="risk-btn ghost"
+        [disabled]="fullAuditRunning()"
+        (click)="runFullRiskAudit()"
+      >
+        {{ fullAuditRunning() ? 'Auditando…' : '↻ Auditar Todo' }}
+      </button>
+      <button
+        type="button"
+        class="risk-btn danger-pill"
+        [class.armed]="killswitchActive()"
+        (click)="selectTab('TELEGRAM')"
+      >
+        {{ killswitchActive() ? 'KILLSWITCH [ARMADO]' : 'KILLSWITCH MAESTRO' }}
+      </button>
+    </div>
   </header>
 
-  <nav class="cockpit-tabs-bar" aria-label="Navegación del Cockpit de Riesgo">
-    <button
-      type="button"
-      class="cockpit-tab-btn"
-      [class.active]="activeTab() === 'LIVE_SHIELD'"
-      (click)="selectTab('LIVE_SHIELD')"
-    >
-      <span class="tab-icon">🛡️</span>
-      <span>Escudo en Vivo & Macro</span>
-    </button>
-
-    <button
-      type="button"
-      class="cockpit-tab-btn"
-      [class.active]="activeTab() === 'BARRIERS'"
-      (click)="selectTab('BARRIERS')"
-    >
-      <span class="tab-icon">⚙️</span>
-      <span>Barreras & Perfiles</span>
-    </button>
-
-    <button
-      type="button"
-      class="cockpit-tab-btn"
-      [class.active]="activeTab() === 'TELEGRAM'"
-      (click)="selectTab('TELEGRAM')"
-    >
-      <span class="tab-icon">🤖</span>
-      <span>Telegram Sentinel 24/7</span>
-    </button>
-
-    <button
-      type="button"
-      class="cockpit-tab-btn"
-      [class.active]="activeTab() === 'MCP_TOOLS'"
-      (click)="selectTab('MCP_TOOLS')"
-    >
-      <span class="tab-icon">⚡</span>
-      <span>Herramientas Cuantitativas</span>
-    </button>
-  </nav>
-
-  <!-- ═══════════════════════════════════════════════════════════════════════
-       TAB 1: LIVE SHIELD & MACRO INDICATORS
-       ═══════════════════════════════════════════════════════════════════════ -->
-  @if (activeTab() === 'LIVE_SHIELD') {
-    <!-- Macro BCV & P2P Live Banner -->
-    <section class="macro-bcv-banner" aria-label="Indicadores Macroeconómicos BCV">
-      <div class="bcv-left">
-        <span class="bcv-flag" aria-hidden="true">🇻🇪</span>
-        <div class="bcv-info">
-          <span class="bcv-title">Tipo de Cambio Oficial BCV</span>
-          <span class="bcv-rate-text font-mono">
-            <strong>{{ liveBcvRate() | number:'1.2-2' }}</strong> VES/USD • P2P: <strong>{{ liveP2pRate() | number:'1.2-2' }}</strong> VES/USDT
+  <!-- LAYER 2: 4 HERO BENTO KPI CARDS (SPATIAL LIQUID GLASS) -->
+  <section class="hero-kpi-grid" aria-label="Indicadores institucionales de riesgo">
+    <!-- KPI 1: Risk Score & Monte Carlo VaR -->
+    <article class="ai-kpi-aura tone-gold">
+      <div class="kpi-head">
+        <span class="kpi-label">Risk Score &amp; VaR 95%</span>
+        <span class="kpi-badge ai-tabular">{{ decisionLabel(verdict().decision) }}</span>
+      </div>
+      <div class="kpi-body">
+        <div>
+          <strong class="kpi-primary ai-tabular">{{ compositeRiskScore() }} / 100</strong>
+          <span class="kpi-secondary ai-tabular">
+            @if (monteCarloResult(); as mc) {
+              VaR 95%: -${{ mc.var95Usdt | number: '1.2-2' }} · Fill {{ mc.fillRatePct | number: '1.1-1' }}%
+            } @else {
+              Capital base: ${{ totalTreasuryCapitalUsdt() | number: '1.0-0' }} USDT
+            }
           </span>
         </div>
+        <svg class="kpi-spark" viewBox="0 0 112 32" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0,26 L22,22 L44,24 L66,15 L88,18 L112,8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="spark-gold" />
+        </svg>
       </div>
+    </article>
 
-      <div class="bcv-center-brecha">
-        <span class="brecha-label">Brecha Cambiaria:</span>
-        <span class="brecha-pill" [class.high]="liveBrechaPct() > 15">
-          +{{ liveBrechaPct() }}%
-        </span>
+    <!-- KPI 2: SUDEBAN Radial Ring -->
+    <article class="ai-kpi-aura tone-emerald">
+      <div class="kpi-head">
+        <span class="kpi-label">Presión SUDEBAN (VES)</span>
+        <span class="kpi-badge ai-tabular">{{ accounts().length }} cuentas</span>
       </div>
-
-      <div class="bcv-right-window">
-        <span
-          class="window-status-pill"
-          [class.active]="liveBcvIntervention().inWindow"
-        >
-          {{ liveBcvIntervention().inWindow ? '⚠️ VENTANA BCV ACTIVA' : '🟢 FUERA DE VENTANA BCV' }}
-        </span>
+      <div class="kpi-body">
+        <div>
+          <strong class="kpi-primary ai-tabular">{{ sudebanPressurePct() }}%</strong>
+          <span class="kpi-secondary ai-tabular">
+            @if (rotationRecommendation(); as rot) {
+              Rotar hacia {{ rot.bankName }}
+            } @else {
+              {{ velocityAlerts().length }} alerta(s) de velocidad
+            }
+          </span>
+        </div>
+        <svg class="radial-ring" viewBox="0 0 44 44" aria-hidden="true">
+          <circle cx="22" cy="22" r="18" class="ring-track" />
+          <circle
+            cx="22"
+            cy="22"
+            r="18"
+            class="ring-fill"
+            [class.ring-danger]="sudebanPressurePct() >= 85"
+            [attr.stroke-dasharray]="113.097"
+            [attr.stroke-dashoffset]="sudebanRingDashoffset()"
+          />
+          <text x="22" y="25" text-anchor="middle" class="ring-text ai-tabular">
+            {{ sudebanPressurePct() }}%
+          </text>
+        </svg>
       </div>
-    </section>
+    </article>
 
-    <!-- Top Risk & Treasury Cards -->
-    <section class="live-shield-grid">
-      <!-- Card 1: Motor Verdict Traffic Light -->
-      <div
-        class="stat-card-surface"
-        [class.verdict-allow]="verdict().decision === 'ALLOW'"
-        [class.verdict-deny]="verdict().decision === 'DENY'"
-        [class.verdict-pause]="verdict().decision === 'PAUSE'"
-      >
-        <div class="stat-card-header">
-          <span class="card-title">Veredicto del Motor</span>
-          <span
-            class="badge"
-            [class.badge-accent]="verdict().decision === 'ALLOW'"
-            [class.badge-warning]="verdict().decision === 'PAUSE'"
-            [class.badge-danger]="verdict().decision === 'DENY'"
+    <!-- KPI 3: BCV Regime & USDT Parity -->
+    <article class="ai-kpi-aura tone-cyan">
+      <div class="kpi-head">
+        <span class="kpi-label">Régimen BCV &amp; Depeg</span>
+        <span class="kpi-badge ai-tabular">{{ liveBcvIntervention().intensity }}</span>
+      </div>
+      <div class="kpi-body">
+        <div>
+          <strong class="kpi-primary ai-tabular">${{ depegSpotPrice() | number: '1.4-4' }}</strong>
+          <span class="kpi-secondary ai-tabular">
+            BCV {{ liveBcvRate() !== null ? (liveBcvRate()! | number: '1.2-2') : 'SIN FEED' }} ·
+            Brecha {{ liveBrechaPct() !== null ? (liveBrechaPct()! | number: '1.2-2') + '%' : 'N/D' }}
+          </span>
+        </div>
+        <svg class="kpi-spark" viewBox="0 0 112 32" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0,18 L24,16 L48,19 L72,14 L92,15 L112,13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="spark-cyan" />
+        </svg>
+      </div>
+    </article>
+
+    <!-- KPI 4: OFAC SDN & SHA-256 Audit Integrity -->
+    <article class="ai-kpi-aura tone-indigo">
+      <div class="kpi-head">
+        <span class="kpi-label">OFAC SDN &amp; Auditoría</span>
+        <span class="kpi-badge ai-tabular">SHA-256</span>
+      </div>
+      <div class="kpi-body">
+        <div>
+          <strong class="kpi-primary ai-tabular">
+            {{ (mcpService.ofacStatus()?.totalAddresses ?? 0) | number }} dirs
+          </strong>
+          <span class="kpi-secondary ai-tabular">
+            Vault: {{ mcpService.evidenceFiles().length }} dossiers ·
+            {{ auditSummary()?.auditEntries ?? mcpService.totalCallsServed() }} trazas
+          </span>
+        </div>
+        <span class="shield-emblem" aria-hidden="true">🛡️</span>
+      </div>
+    </article>
+  </section>
+
+  <!-- TAB 1: ESCUDO EN VIVO & 6 BARRERAS INSTITUCIONALES -->
+  @if (activeTab() === 'LIVE_SHIELD' || activeTab() === 'BARRIERS') {
+    <div class="workspace-two-col">
+      <!-- Left: 6 Institutional Capital Barriers -->
+      <section class="ai-content-card panel-pad">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">6 Barreras Institucionales de Capital</h2>
+            <p class="panel-desc">
+              Límites persistentes evaluados en vivo contra el libro Binance P2P y tu tesorería real.
+            </p>
+          </div>
+          <div class="profile-pills" role="group" aria-label="Perfiles preestablecidos de riesgo">
+            <button
+              type="button"
+              class="risk-btn mini"
+              [class.active-pill]="activeProfileId() === 'DEFENSIVE_BCV'"
+              (click)="applyRiskProfile('DEFENSIVE_BCV')"
+            >
+              Defensivo BCV
+            </button>
+            <button
+              type="button"
+              class="risk-btn mini"
+              [class.active-pill]="activeProfileId() === 'BALANCED'"
+              (click)="applyRiskProfile('BALANCED')"
+            >
+              Balanceado
+            </button>
+            <button
+              type="button"
+              class="risk-btn mini"
+              [class.active-pill]="activeProfileId() === 'AGGRESSIVE_SCALPER'"
+              (click)="applyRiskProfile('AGGRESSIVE_SCALPER')"
+            >
+              Scalper Pro
+            </button>
+          </div>
+        </div>
+
+        <div class="barriers-grid">
+          <div class="barrier-card">
+            <div class="barrier-head">
+              <label for="min-spread-pct">Spread Neto Mín. (%)</label>
+              <span class="status-pill" [class.pill-pass]="barrierChecks()[0].pass" [class.pill-fail]="!barrierChecks()[0].pass">
+                {{ barrierChecks()[0].pass ? 'PASS' : 'ALERTA' }}
+              </span>
+            </div>
+            <div class="barrier-input-row">
+              <input
+                id="min-spread-pct"
+                type="number"
+                step="0.05"
+                min="0.1"
+                class="risk-input ai-tabular"
+                [ngModel]="draft().minSpreadPct ?? 1.2"
+                (ngModelChange)="patch({ minSpreadPct: clampMoney($event) })"
+              />
+              <span class="unit-tag">%</span>
+              <input
+                type="number"
+                step="1"
+                min="0"
+                class="risk-input ai-tabular"
+                [ngModel]="draft().minSpread"
+                (ngModelChange)="patch({ minSpread: clampMoney($event) })"
+                aria-label="Spread mínimo en VES"
+              />
+              <span class="unit-tag">VES</span>
+            </div>
+            <span class="barrier-meta">{{ barrierChecks()[0].liveDetail }}</span>
+          </div>
+
+          <div class="barrier-card">
+            <div class="barrier-head">
+              <label for="daily-loss-cap">Tope Pérdida Diaria (%)</label>
+              <span class="status-pill" [class.pill-pass]="barrierChecks()[1].pass" [class.pill-fail]="!barrierChecks()[1].pass">
+                {{ barrierChecks()[1].pass ? 'PASS' : 'VETO' }}
+              </span>
+            </div>
+            <div class="barrier-input-row">
+              <input
+                id="daily-loss-cap"
+                type="number"
+                step="0.25"
+                min="0.5"
+                max="20"
+                class="risk-input ai-tabular"
+                [ngModel]="draft().dailyLossCapPct"
+                (ngModelChange)="patch({ dailyLossCapPct: clampMoney($event) })"
+              />
+              <span class="unit-tag ai-tabular">≈ ${{ dailyLossCapUsdt() }}</span>
+            </div>
+            <span class="barrier-meta">{{ barrierChecks()[1].liveDetail }}</span>
+          </div>
+
+          <div class="barrier-card">
+            <div class="barrier-head">
+              <label for="risk-per-trade">Riesgo Máx. por Trade (%)</label>
+              <span class="status-pill" [class.pill-pass]="barrierChecks()[2].pass" [class.pill-fail]="!barrierChecks()[2].pass">
+                {{ barrierChecks()[2].pass ? 'PASS' : 'PAUSA' }}
+              </span>
+            </div>
+            <div class="barrier-input-row">
+              <input
+                id="risk-per-trade"
+                type="number"
+                step="0.25"
+                min="0.25"
+                max="10"
+                class="risk-input ai-tabular"
+                [ngModel]="draft().maxRiskPerTradePct"
+                (ngModelChange)="patch({ maxRiskPerTradePct: clampMoney($event) })"
+              />
+              <span class="unit-tag ai-tabular">≈ ${{ maxRiskPerTradeUsdt() }}</span>
+            </div>
+            <span class="barrier-meta">{{ barrierChecks()[2].liveDetail }}</span>
+          </div>
+
+          <div class="barrier-card">
+            <div class="barrier-head">
+              <label for="max-concurrent">Máx. Órdenes Simultáneas</label>
+              <span class="status-pill pill-pass">PASS</span>
+            </div>
+            <div class="barrier-input-row">
+              <input
+                id="max-concurrent"
+                type="number"
+                min="1"
+                max="20"
+                class="risk-input ai-tabular"
+                [ngModel]="draft().maxConcurrentOps"
+                (ngModelChange)="patch({ maxConcurrentOps: clampCount($event) })"
+              />
+              <span class="unit-tag">órdenes</span>
+            </div>
+            <span class="barrier-meta">{{ barrierChecks()[3].liveDetail }}</span>
+          </div>
+
+          <div class="barrier-card">
+            <div class="barrier-head">
+              <label for="max-errors">Racha Errores API / Estado</label>
+              <span class="status-pill" [class.pill-pass]="barrierChecks()[4].pass" [class.pill-fail]="!barrierChecks()[4].pass">
+                {{ barrierChecks()[4].pass ? 'PASS' : 'DOWN' }}
+              </span>
+            </div>
+            <div class="barrier-input-row">
+              <input
+                id="max-errors"
+                type="number"
+                min="1"
+                max="15"
+                class="risk-input ai-tabular"
+                [ngModel]="draft().maxConsecutiveErrors"
+                (ngModelChange)="patch({ maxConsecutiveErrors: clampCount($event) })"
+              />
+              <select
+                class="risk-input"
+                aria-label="Estado del Gateway API"
+                [ngModel]="draft().apiStatus"
+                (ngModelChange)="patch({ apiStatus: $event })"
+              >
+                <option value="ok">API OK</option>
+                <option value="degraded">DEGRADADA</option>
+                <option value="down">CAÍDA (PAUSA)</option>
+              </select>
+            </div>
+            <span class="barrier-meta">{{ barrierChecks()[4].liveDetail }}</span>
+          </div>
+
+          <div class="barrier-card">
+            <div class="barrier-head">
+              <span>Escudo Anti-Pitufeo SUDEBAN</span>
+              <span class="status-pill" [class.pill-pass]="barrierChecks()[5].pass" [class.pill-fail]="!barrierChecks()[5].pass">
+                {{ barrierChecks()[5].pass ? 'PASS' : 'ALERTA' }}
+              </span>
+            </div>
+            <div class="barrier-input-row">
+              <select
+                class="risk-input"
+                aria-label="Par base de spread"
+                [ngModel]="pair()"
+                (ngModelChange)="setPair($event)"
+              >
+                <option value="USDT">Par USDT/VES</option>
+                <option value="EUR">Par EUR/VES</option>
+              </select>
+              <button type="button" class="risk-btn mini" (click)="selectTab('SUDEBAN')">
+                Ver Radar →
+              </button>
+            </div>
+            <span class="barrier-meta">{{ barrierChecks()[5].liveDetail }}</span>
+          </div>
+        </div>
+
+        <div class="panel-footer-actions">
+          <button type="button" class="risk-btn primary" (click)="save()">
+            Guardar Barreras de Riesgo
+          </button>
+          <button type="button" class="risk-btn ghost" (click)="reset()">
+            Restablecer Fábrica
+          </button>
+        </div>
+      </section>
+
+      <!-- Right: Live Gatekeeper Shield & Bank Velocity Summary -->
+      <aside class="side-stack">
+        <section class="ai-content-card panel-pad">
+          <h2 class="panel-title">Escudo en Vivo · Risk Gatekeeper</h2>
+          <div
+            class="verdict-banner"
+            [class.v-allow]="verdict().decision === 'ALLOW'"
+            [class.v-deny]="verdict().decision === 'DENY'"
+            [class.v-pause]="verdict().decision === 'PAUSE'"
           >
-            {{ verdict().decision }}
-          </span>
-        </div>
-        <div class="stat-hero-number font-mono">
-          {{ decisionLabel(verdict().decision) }}
-        </div>
-        <div class="stat-card-footer-info">
-          <span>Motivo: <strong>{{ reasonLabel(verdict().reason) }}</strong></span>
-          <span class="text-muted">Cálculo en tiempo real</span>
-        </div>
-      </div>
+            <strong>{{ decisionLabel(verdict().decision) }}</strong>
+            <span>{{ reasonLabel(verdict().reason) }}</span>
+          </div>
 
-      <!-- Card 2: Total Treasury & Trade Risk -->
-      <div class="stat-card-surface">
-        <div class="stat-card-header">
-          <span class="card-title">Capital de Tesorería Activa</span>
-          <span class="badge badge-accent font-mono">USDT + VES</span>
-        </div>
-        <div class="stat-hero-number font-mono">
-          ${{ totalTreasuryCapitalUsdt() | number:'1.0-0' }}
-          <span class="currency-suffix">USDT</span>
-        </div>
-        <div class="stat-card-footer-info">
-          <span>Riesgo máx/trade: <strong>${{ maxRiskPerTradeUsdt() }}</strong> ({{ draft().maxRiskPerTradePct }}%)</span>
-          <span>Máx ops: <strong>{{ draft().maxConcurrentOps }}</strong></span>
-        </div>
-      </div>
+          <div class="kv-list ai-tabular">
+            <div class="kv-row">
+              <span>Spread Binance P2P</span>
+              <strong>
+                {{
+                  liveP2pSpreadInfo().live
+                    ? '+' + (liveP2pSpreadInfo().spreadPct | number: '1.2-2') + '% (' + liveP2pSpreadInfo().spreadVes + ' VES)'
+                    : 'SIN FEED EN VIVO'
+                }}
+              </strong>
+            </div>
+            <div class="kv-row">
+              <span>Tasa Paralelo / BCV</span>
+              <strong>
+                {{ liveP2pRate() !== null ? (liveP2pRate()! | number: '1.2-2') : 'N/D' }} /
+                {{ liveBcvRate() !== null ? (liveBcvRate()! | number: '1.2-2') : 'N/D' }} VES
+              </strong>
+            </div>
+            <div class="kv-row">
+              <span>Calendario BCV</span>
+              <strong>{{ liveBcvIntervention().inWindow ? 'VENTANA ACTIVA' : 'FUERA DE VENTANA' }}</strong>
+            </div>
+            <div class="kv-row">
+              <span>Límite Pérdida Diaria</span>
+              <strong>${{ dailyLossCapUsdt() }} ({{ dailyLossCapVes() | number }} VES)</strong>
+            </div>
+          </div>
+          <p class="panel-desc">{{ liveBcvIntervention().message }}</p>
+        </section>
 
-      <!-- Card 3: Daily Stop Loss -->
-      <div class="stat-card-surface">
-        <div class="stat-card-header">
-          <span class="card-title">Tope de Pérdida Diaria (Stop)</span>
-          <span class="badge badge-warning font-mono">{{ draft().dailyLossCapPct }}% Capital</span>
-        </div>
-        <div class="stat-hero-number font-mono" style="color: #fbbf24;">
-          ${{ dailyLossCapUsdt() | number:'1.0-0' }}
-          <span class="currency-suffix">USDT</span>
-        </div>
-        <div class="stat-card-footer-info">
-          <span>Equivalente: <strong>Bs {{ dailyLossCapVes() | number:'1.0-0' }}</strong></span>
-          <span>Tolerancia: <strong>{{ draft().maxConsecutiveErrors }} fallas</strong></span>
-        </div>
-      </div>
-    </section>
+        <section class="ai-content-card panel-pad">
+          <div class="panel-head-compact">
+            <h2 class="panel-title">Radar de Velocidad Bancaria</h2>
+            @if (rotationRecommendation(); as rot) {
+              <span class="kpi-badge">Rotar → {{ rot.bankName }}</span>
+            }
+          </div>
 
-    <!-- Emergency Killswitch Banner Strip -->
-    <section class="killswitch-strip" [class.active]="killswitchActive()" aria-label="Circuito de Parada de Emergencia">
-      <div class="ks-info-area">
-        <span class="ks-icon-badge" aria-hidden="true">{{ killswitchActive() ? '🛑' : '🚨' }}</span>
-        <div class="ks-texts">
-          <h3>Circuito de Desconexión / Killswitch de Tesorería</h3>
-          <p>
-            {{ killswitchActive() ? '¡KILLSWITCH ACTIVADO! Todas las operaciones están pausadas de emergencia.' : 'Parada de seguridad instantánea: congela la orquestación y pone la API en modo CAÍDA.' }}
-          </p>
-        </div>
-      </div>
+          <div class="velocity-bars">
+            @for (vel of accountVelocities(); track vel.accountId) {
+              <div class="vel-row">
+                <div class="vel-meta">
+                  <span>{{ vel.bankName }}</span>
+                  <span class="ai-tabular">
+                    {{ vel.todayTransactionCount }}/{{ vel.maxDailyTransactions }} txs · {{ vel.usedPct | number: '1.0-0' }}%
+                  </span>
+                </div>
+                <div class="vel-track">
+                  <div
+                    class="vel-fill"
+                    [class.vel-warn]="vel.isNearThreshold"
+                    [class.vel-crit]="vel.isAtThreshold"
+                    [style.width.%]="vel.usedPct > 100 ? 100 : vel.usedPct"
+                  ></div>
+                </div>
+              </div>
+            } @empty {
+              <p class="panel-desc">
+                Registrá tus cuentas bancarias en Tesorería para monitorear cupos SUDEBAN en vivo.
+              </p>
+            }
+          </div>
 
-      <div class="ks-actions-area">
-        @if (!killswitchActive()) {
+          <div class="panel-footer-actions">
+            <button type="button" class="risk-btn ghost mini" (click)="goToReceiptScanner()">
+              Comprobantes &amp; OCR →
+            </button>
+            <button type="button" class="risk-btn ghost mini" (click)="goToMcpHub()">
+              Centro MCP →
+            </button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  }
+
+  <!-- TAB 2: RADAR SUDEBAN, SATURACIÓN MCP Y PORTALES BANCARIOS VE -->
+  @if (activeTab() === 'SUDEBAN') {
+    <div class="workspace-two-col">
+      <section class="ai-content-card panel-pad">
+        <h2 class="panel-title">Evaluador de Saturación Bancaria &amp; SUDEBAN (MCP Real)</h2>
+        <p class="panel-desc">
+          Calcula la saturación proyectada usando el gasto real de hoy y el conteo real de transacciones de la cuenta.
+        </p>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="sat-account">Cuenta Bancaria</label>
+            <select
+              id="sat-account"
+              class="risk-input"
+              [ngModel]="selectedBankAccountId()"
+              (ngModelChange)="selectedBankAccountId.set($event)"
+            >
+              @for (acc of accounts(); track acc.id) {
+                <option [value]="acc.id">
+                  {{ acc.bankName }} ({{ acc.accountNumberMasked }}) — Tope {{ acc.dailyLimitVes | number }} VES
+                </option>
+              }
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="sat-incoming">Monto Entrante a Simular (VES)</label>
+            <input
+              id="sat-incoming"
+              type="number"
+              class="risk-input ai-tabular"
+              [ngModel]="incomingTradeVes()"
+              (ngModelChange)="incomingTradeVes.set(clampMoney($event))"
+            />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="risk-btn primary"
+          [disabled]="mcpSaturationEvaluating()"
+          (click)="evaluateBankSaturation()"
+        >
+          {{ mcpSaturationEvaluating() ? 'Evaluando SUDEBAN…' : 'Simular Saturación con MCP' }}
+        </button>
+
+        @if (mcpSaturationResult(); as sat) {
+          <div
+            class="result-box"
+            [class.box-ok]="sat.riskLevel === 'LOW' || sat.riskLevel === 'MEDIUM'"
+            [class.box-warn]="sat.riskLevel === 'HIGH'"
+            [class.box-danger]="sat.riskLevel === 'CRITICAL'"
+          >
+            <div class="result-head">
+              <strong>Nivel: {{ sat.riskLevel }} · {{ sat.saturationPercentage }}% proyectado</strong>
+              <span class="kpi-badge">
+                {{ sat.recommendBankRotation ? 'ROTAR CUENTA' : 'EN RANGO' }}
+              </span>
+            </div>
+            <p class="panel-desc">{{ sat.observation }}</p>
+            <div class="kv-list ai-tabular">
+              <div class="kv-row">
+                <span>Gastado hoy / Proyectado</span>
+                <strong>{{ sat.currentDailyVes | number }} → {{ sat.projectedDailyVes | number }} VES</strong>
+              </div>
+              <div class="kv-row">
+                <span>Cupo remanente / Txs hoy</span>
+                <strong>{{ sat.remainingQuotaVes | number }} VES · {{ sat.hourlyOps }} txs</strong>
+              </div>
+            </div>
+          </div>
+        }
+      </section>
+
+      <section class="ai-content-card panel-pad">
+        <div class="panel-head-compact">
+          <div>
+            <h2 class="panel-title">Centinela de Portales Bancarios VE (HTTPS Live)</h2>
+            <p class="panel-desc">Sondeo anti-SSRF en vivo vía MCP <code>probe_ve_bank_portal_live</code>.</p>
+          </div>
+          <button
+            type="button"
+            class="risk-btn ghost"
+            [disabled]="bankProbeLoading()"
+            (click)="probeVeBankPortals()"
+          >
+            {{ bankProbeLoading() ? 'Sondeando…' : 'Sondear Bancos VE' }}
+          </button>
+        </div>
+
+        <div class="probe-list">
+          @for (p of bankProbeResults(); track p.bank) {
+            <div class="probe-row ai-tabular">
+              <strong>{{ p.bank }}</strong>
+              <span
+                class="status-pill"
+                [class.pill-pass]="p.status === 'PORTAL_REACHABLE' || p.status === 'ONLINE'"
+                [class.pill-fail]="p.status !== 'PORTAL_REACHABLE' && p.status !== 'ONLINE'"
+              >
+                {{ p.status }}
+              </span>
+              <span>{{ p.latencyMs ?? 0 }} ms</span>
+              <span class="probe-detail">{{ p.detail }}</span>
+            </div>
+          } @empty {
+            <p class="panel-desc">Presioná "Sondear Bancos VE" para verificar disponibilidad de Banesco, Mercantil, BDV, Bancamiga y BCV.</p>
+          }
+        </div>
+      </section>
+    </div>
+  }
+
+  <!-- TAB 3: AML, OFAC SDN (<5ms SQLite), ON-CHAIN TRC20/EVM & BLACKLIST -->
+  @if (activeTab() === 'AML_OFAC') {
+    <div class="workspace-two-col">
+      <section class="ai-content-card panel-pad">
+        <div class="panel-head-compact">
+          <div>
+            <h2 class="panel-title">Screening AML &amp; OFAC SDN Local (&lt;5 ms)</h2>
+            <p class="panel-desc">
+              Cruce instantáneo contra lista oficial OFAC SDN en SQLite vía <code>screen_wallet_address</code>.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="risk-btn ghost mini"
+            [disabled]="ofacSyncing()"
+            (click)="syncOfacList()"
+          >
+            {{ ofacSyncing() ? 'Sincronizando…' : 'Sincronizar OFAC' }}
+          </button>
+        </div>
+
+        <div class="inline-action-row">
           <input
             type="text"
-            class="ks-input-challenge font-mono"
-            [value]="killswitchChallenge()"
-            (input)="killswitchChallenge.set($any($event.target).value)"
-            placeholder="CONFIRMAR-FREEZE"
-            aria-label="Confirmación para activar killswitch"
+            class="risk-input ai-tabular"
+            placeholder="Wallet TRC-20 (T...) o EVM (0x...)"
+            [ngModel]="amlWalletQuery()"
+            (ngModelChange)="amlWalletQuery.set($event)"
           />
           <button
             type="button"
-            class="btn btn-danger btn-sm"
-            [disabled]="mcpKillswitchLoading() || killswitchChallenge() !== 'CONFIRMAR-FREEZE'"
-            (click)="activateKillswitch()"
+            class="risk-btn primary"
+            [disabled]="amlScreeningLoading()"
+            (click)="screenWalletOfac()"
           >
-            {{ mcpKillswitchLoading() ? 'Activando...' : '🛑 ACTIVAR KILLSWITCH' }}
+            {{ amlScreeningLoading() ? 'Auditando…' : 'Verificar OFAC' }}
           </button>
-        } @else {
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            (click)="resetKillswitch()"
-          >
-            🔄 Restablecer Operatividad
-          </button>
+        </div>
+
+        @if (amlScreeningResult(); as aml) {
+          <div class="result-box" [class.box-ok]="aml.clean" [class.box-danger]="!aml.clean">
+            <div class="result-head">
+              <strong>{{ aml.clean ? 'DIRECCIÓN VERIFICADA (LIMPIA)' : 'ALERTA AML / OFAC' }}</strong>
+              <span class="kpi-badge ai-tabular">{{ aml.riskLevel }} · {{ aml.latencyMs }} ms</span>
+            </div>
+            <p class="panel-desc">{{ aml.summary }}</p>
+            @if (aml.entityName) {
+              <p class="panel-desc">Entidad sancionada: <strong>{{ aml.entityName }}</strong></p>
+            }
+          </div>
         }
-      </div>
-    </section>
-  }
 
-  <!-- ═══════════════════════════════════════════════════════════════════════
-       TAB 2: SAFETY BARRIERS & PRESET PROFILES
-       ═══════════════════════════════════════════════════════════════════════ -->
-  @if (activeTab() === 'BARRIERS') {
-    <!-- Institutional Presets Toolbar -->
-    <div class="presets-toolbar-wrap">
-      <span class="presets-label">⚡ Perfiles de Riesgo Institucional:</span>
-      <div class="preset-buttons">
+        <hr class="glass-divider" />
+
+        <h3 class="sub-title">Verificación On-Chain USDT / USDC (TRC-20 · BSC · Polygon · Arbitrum)</h3>
+        <div class="form-grid-2">
+          <select
+            class="risk-input"
+            aria-label="Red Blockchain"
+            [ngModel]="onChainNetwork()"
+            (ngModelChange)="onChainNetwork.set($event)"
+          >
+            <option value="TRC20">Tron (TRC-20 · TronGrid)</option>
+            <option value="BSC">BNB Smart Chain (BEP-20)</option>
+            <option value="POLYGON">Polygon PoS</option>
+            <option value="ARBITRUM">Arbitrum One</option>
+          </select>
+          <input
+            type="text"
+            class="risk-input ai-tabular"
+            placeholder="Hash de transacción (TxID)"
+            [ngModel]="onChainTxHash()"
+            (ngModelChange)="onChainTxHash.set($event)"
+          />
+        </div>
         <button
           type="button"
-          class="profile-pill-btn"
-          [class.active]="activeProfileId() === 'DEFENSIVE_BCV'"
-          (click)="applyRiskProfile('DEFENSIVE_BCV')"
-          title="Spread 2.5%, 1 op máx, 0.5% riesgo trade, 2% stop diario. Ideal para días de intervención cambiaria."
+          class="risk-btn ghost"
+          [disabled]="onChainLoading()"
+          (click)="verifyOnChainTransaction()"
         >
-          🛡️ Defensivo BCV
+          {{ onChainLoading() ? 'Verificando On-Chain…' : 'Verificar TX On-Chain' }}
         </button>
 
-        <button
-          type="button"
-          class="profile-pill-btn"
-          [class.active]="activeProfileId() === 'BALANCED'"
-          (click)="applyRiskProfile('BALANCED')"
-          title="Spread 1.2%, 3 ops máx, 1.0% riesgo trade, 4% stop diario. Operativa estándar."
-        >
-          ⚖️ Balanceado (Estándar)
-        </button>
-
-        <button
-          type="button"
-          class="profile-pill-btn"
-          [class.active]="activeProfileId() === 'AGGRESSIVE_SCALPER'"
-          (click)="applyRiskProfile('AGGRESSIVE_SCALPER')"
-          title="Spread 0.6%, 5 ops máx, 2.0% riesgo trade, 6% stop diario. Alta rotación intradía."
-        >
-          ⚡ Scalper Agresivo
-        </button>
-      </div>
-    </div>
-
-    <!-- Barriers Editor Form Card -->
-    <app-ui-card>
-      <app-ui-panel-header icon="⚙️" title="Configuración de Barreras de Seguridad">
-        <span uiHeaderActions class="badge badge-accent font-mono">{{ pair() }}/VES</span>
-      </app-ui-panel-header>
-
-      <!-- Sub-grupo 01: Rentabilidad & Spread -->
-      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
-        <span class="quantum-step-badge">01 · RENTABILIDAD</span>
-        <span class="text-muted" style="font-size: 0.78rem; font-weight: 600;">Piso mínimo de spread exigido para habilitar ejecución</span>
-      </div>
-      <div class="terminal-input-grid grid-3" style="margin-bottom: 18px;">
-        <!-- Pair Context -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="risk-pair-select">
-            <span>Par de Referencia</span>
-          </label>
-          <div class="input-control-wrap">
-            <select
-              id="risk-pair-select"
-              class="terminal-select"
-              [value]="pair()"
-              (change)="setPair($any($event.target).value)"
-            >
-              <option value="USDT">USDT / VES</option>
-              <option value="EUR">EUR / VES</option>
-            </select>
+        @if (onChainResult(); as tx) {
+          <div class="result-box" [class.box-ok]="tx.verified" [class.box-warn]="!tx.verified">
+            <div class="result-head">
+              <strong>{{ tx.network }} · {{ tx.verified ? 'CONFIRMADA' : 'NO CONFIRMADA' }}</strong>
+              @if (tx.amountUsdt !== undefined) {
+                <span class="kpi-badge ai-tabular">{{ tx.amountUsdt | number: '1.2-2' }} USDT</span>
+              }
+            </div>
+            <p class="panel-desc">{{ tx.summary }}</p>
           </div>
-        </div>
+        }
+      </section>
 
-        <!-- Minimum Absolute Spread (VES) -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="risk-min-spread">
-            <span>Spread Mínimo Nominal</span>
-            <span class="terminal-subtext">VES por {{ pair() }}</span>
-          </label>
-          <div class="input-control-wrap">
-            <span class="input-prefix">Bs</span>
+      <aside class="side-stack">
+        <section class="ai-content-card panel-pad">
+          <h2 class="panel-title">Lista Negra Local SQLite (HITL)</h2>
+          <p class="panel-desc">
+            Consulta y registra cédulas, teléfonos, cuentas o alias fraudulentos directamente en SQLite.
+          </p>
+          <div class="field-group">
+            <label for="bl-id">Identificador / Cédula / Alias</label>
             <input
-              id="risk-min-spread"
-              type="number"
-              min="0"
-              step="0.01"
-              class="terminal-input"
-              [value]="draft().minSpread"
-              (input)="patch({ minSpread: clampMoney(+$any($event.target).value) })"
-              placeholder="15.00"
-            />
-          </div>
-        </div>
-
-        <!-- Minimum Percentage Spread (%) -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="risk-min-spread-pct">
-            <span>Spread Mínimo Porcentual</span>
-            <span class="terminal-subtext">% neto de ganancia</span>
-          </label>
-          <div class="input-control-wrap">
-            <input
-              id="risk-min-spread-pct"
-              type="number"
-              min="0"
-              step="0.1"
-              class="terminal-input"
-              [value]="draft().minSpreadPct ?? 1.2"
-              (input)="patch({ minSpreadPct: clampMoney(+$any($event.target).value) })"
-              placeholder="1.20"
-            />
-            <span class="input-suffix">%</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Sub-grupo 02: Exposición, Concurrencia & Stop Diario -->
-      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.06);">
-        <span class="quantum-step-badge">02 · EXPOSICIÓN &amp; DRAWDOWN</span>
-        <span class="text-muted" style="font-size: 0.78rem; font-weight: 600;">Límites de órdenes simultáneas, riesgo por orden y stop-loss diario</span>
-      </div>
-      <div class="terminal-input-grid grid-3" style="margin-bottom: 18px;">
-        <!-- Max Concurrent Ops -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="risk-max-concurrent">
-            <span>Máx. Operaciones Simultáneas</span>
-            <span class="terminal-subtext">Concurrencia P2P</span>
-          </label>
-          <div class="input-control-wrap">
-            <input
-              id="risk-max-concurrent"
-              type="number"
-              min="1"
-              step="1"
-              class="terminal-input"
-              [value]="draft().maxConcurrentOps"
-              (input)="patch({ maxConcurrentOps: clampCount(+$any($event.target).value) })"
-              placeholder="3"
-            />
-            <span class="input-suffix">ops</span>
-          </div>
-        </div>
-
-        <!-- Max Risk per Trade (%) -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="risk-max-risk-trade">
-            <span>Riesgo Máx. por Operación</span>
-            <span class="terminal-subtext">% del capital total</span>
-          </label>
-          <div class="input-control-wrap">
-            <input
-              id="risk-max-risk-trade"
-              type="number"
-              min="0"
-              step="0.01"
-              class="terminal-input"
-              [value]="draft().maxRiskPerTradePct"
-              (input)="patch({ maxRiskPerTradePct: clampMoney(+$any($event.target).value) })"
-              placeholder="1.00"
-            />
-            <span class="input-suffix">%</span>
-          </div>
-        </div>
-
-        <!-- Daily Loss Cap (%) -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="risk-loss-cap">
-            <span>Tope de Pérdida Diaria</span>
-            <span class="terminal-subtext">Stop-loss de la jornada</span>
-          </label>
-          <div class="input-control-wrap">
-            <input
-              id="risk-loss-cap"
-              type="number"
-              min="0"
-              step="0.01"
-              class="terminal-input"
-              [value]="draft().dailyLossCapPct"
-              (input)="patch({ dailyLossCapPct: clampMoney(+$any($event.target).value) })"
-              placeholder="4.00"
-            />
-            <span class="input-suffix">%</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Sub-grupo 03: Freno de Racha & Gateway -->
-      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.06);">
-        <span class="quantum-step-badge">03 · CORTACIRCUITO</span>
-        <span class="text-muted" style="font-size: 0.78rem; font-weight: 600;">Bloqueo automático por racha de fallas y estado maestro del gateway</span>
-      </div>
-      <div class="terminal-input-grid grid-2">
-        <!-- Max Consecutive Errors -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="risk-max-errors">
-            <span>Máx. Errores Consecutivos</span>
-            <span class="terminal-subtext">Fallas de pago toleradas</span>
-          </label>
-          <div class="input-control-wrap">
-            <input
-              id="risk-max-errors"
-              type="number"
-              min="1"
-              step="1"
-              class="terminal-input"
-              [value]="draft().maxConsecutiveErrors"
-              (input)="patch({ maxConsecutiveErrors: clampCount(+$any($event.target).value) })"
-              placeholder="2"
-            />
-            <span class="input-suffix">fallas</span>
-          </div>
-        </div>
-
-        <!-- API Gateway Status -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="risk-api-status">
-            <span>Estado del Gateway API</span>
-            <span class="terminal-subtext">Interruptor de salud de conexión</span>
-          </label>
-          <div class="input-control-wrap">
-            <select
-              id="risk-api-status"
-              class="terminal-select"
-              [value]="draft().apiStatus"
-              (change)="patch({ apiStatus: $any($event.target).value })"
-            >
-              <option value="ok">🟢 OK — Operativa normal permitida</option>
-              <option value="down">🔴 CAÍDA — Pausar operaciones por fallo o mantenimiento</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      <div class="terminal-card-footer" style="padding-top: 16px; margin-top: 10px;">
-        <div class="footer-badge">
-          <span class="status-indicator active"></span>
-          <span>Barrera pasiva estricta (sin ejecución autónoma no supervisada)</span>
-        </div>
-        <div class="actions" style="margin: 0; display: flex; gap: 8px;">
-          <button type="button" class="btn btn-primary" (click)="save()">💾 Guardar Reglas</button>
-          <button type="button" class="btn btn-secondary" (click)="reset()">↺ Restablecer</button>
-        </div>
-      </div>
-    </app-ui-card>
-  }
-
-  <!-- ═══════════════════════════════════════════════════════════════════════
-       TAB 3: TELEGRAM SENTINEL 24/7
-       ═══════════════════════════════════════════════════════════════════════ -->
-  @if (activeTab() === 'TELEGRAM') {
-    <app-ui-card>
-      <app-ui-panel-header icon="🤖" title="Telegram Sentinel Bot & Worker Remoto">
-        <span uiHeaderActions class="badge badge-warning font-mono">24/7 SENTINEL</span>
-      </app-ui-panel-header>
-
-      <div class="terminal-input-grid grid-3">
-        <!-- Bot Token -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="telegram-bot-token">
-            <span>Telegram Bot Token</span>
-            <span class="terminal-subtext">De @BotFather</span>
-          </label>
-          <div class="input-control-wrap">
-            <input
-              id="telegram-bot-token"
-              type="password"
-              class="terminal-input font-mono"
-              [value]="telegramToken()"
-              (input)="telegramToken.set($any($event.target).value)"
-              placeholder="123456789:ABCdefGhIJKlmNoPQRstUVw"
-            />
-          </div>
-        </div>
-
-        <!-- Chat ID -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="telegram-chat-id">
-            <span>Chat ID Autorizado (Chat Privado 1:1)</span>
-            <span class="terminal-subtext">Ej. 987654321 · Reto OTP 6 dígitos</span>
-          </label>
-          <div class="input-control-wrap">
-            <input
-              id="telegram-chat-id"
+              id="bl-id"
               type="text"
-              class="terminal-input font-mono"
-              [value]="telegramChatId()"
-              (input)="telegramChatId.set($any($event.target).value)"
-              placeholder="987654321"
+              class="risk-input"
+              placeholder="Ej. V-12345678, 0414-..., @alias"
+              [ngModel]="blacklistQuery()"
+              (ngModelChange)="blacklistQuery.set($event)"
             />
           </div>
-          <div style="display: flex; gap: 6px; margin-top: 6px;">
-            <a
-              [href]="'https://t.me/' + (botUsername() || 'P2pTradeServiceBot')"
-              target="_blank"
-              rel="noopener"
-              class="btn btn-primary btn-sm"
-              style="flex: 1; font-size: 0.75rem; padding: 6px 8px; display: flex; align-items: center; justify-content: center; gap: 4px; text-decoration: none;"
-              title="Abre tu bot en Telegram para presionar Iniciar"
-            >
-              ✈️ Abrir Bot
-            </a>
+          <div class="field-group">
+            <label for="bl-reason">Motivo (si vas a bloquear)</label>
+            <input
+              id="bl-reason"
+              type="text"
+              class="risk-input"
+              [ngModel]="blacklistReason()"
+              (ngModelChange)="blacklistReason.set($event)"
+            />
+          </div>
+          <div class="panel-footer-actions">
             <button
               type="button"
-              class="btn btn-secondary btn-sm"
-              style="flex: 1; font-size: 0.75rem; padding: 6px 8px; display: flex; align-items: center; justify-content: center; gap: 4px;"
-              (click)="generateTelegramPairingCode()"
-              title="Genera un reto OTP de 6 dígitos para vincular tu chat privado sin riesgo de secuestro"
+              class="risk-btn primary"
+              [disabled]="blacklistLoading()"
+              (click)="checkBlacklistCounterparty()"
             >
-              <span>🔐 Reto 6 Dígitos</span>
+              Consultar Lista Negra
             </button>
             <button
               type="button"
-              class="btn btn-secondary btn-sm"
-              style="flex: 1.2; font-size: 0.75rem; padding: 6px 8px; display: flex; align-items: center; justify-content: center; gap: 4px;"
-              [disabled]="detectingChatId()"
-              (click)="detectChatId()"
-              title="Detecta automáticamente tu Chat ID verificando el reto OTP o último /start en chat privado"
+              class="risk-btn danger-pill"
+              [disabled]="blacklistLoading()"
+              (click)="registerBlacklistCounterparty()"
             >
-              <span>{{ detectingChatId() ? '⏳ Vinculando...' : '🔍 Detectar Chat ID' }}</span>
+              + Bloquear Entidad (HITL)
             </button>
           </div>
-          @if (activePairingCode(); as otpCode) {
-            <div style="margin-top: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(56, 189, 248, 0.35); background: rgba(14, 165, 233, 0.08); font-size: 0.74rem;">
-              🔐 Enviá en tu chat privado a <strong>@{{ botUsername() || 'P2pTradeServiceBot' }}</strong>:
-              <code class="font-mono" style="font-weight: 700;">/vincular {{ otpCode }}</code>
-              <span> y luego presioná Detectar Chat ID.</span>
+
+          @if (blacklistResult(); as bl) {
+            <div
+              class="result-box"
+              [class.box-ok]="!bl.flagged && !bl.unverified"
+              [class.box-warn]="bl.unverified"
+              [class.box-danger]="bl.flagged"
+            >
+              <div class="result-head">
+                <strong>
+                  {{
+                    bl.flagged
+                      ? 'ENTIDAD BLOQUEADA'
+                      : bl.unverified
+                        ? 'NO VERIFICABLE (SIN SQLITE)'
+                        : 'SIN REGISTROS NEGATIVOS'
+                  }}
+                </strong>
+                <span class="kpi-badge ai-tabular">{{ bl.matchesCount }} coincidencia(s)</span>
+              </div>
+              <p class="panel-desc">{{ bl.summary }}</p>
             </div>
           }
-          <div style="margin-top: 4px; font-size: 0.72rem; color: #38bdf8;">
-            Bot: <strong>@{{ botUsername() || 'P2pTradeServiceBot' }}</strong> • Chat privado 1:1 (grupos bloqueados por OPSEC).
-          </div>
-        </div>
+        </section>
 
-        <!-- 24/7 Long-Polling Worker -->
-        <div class="terminal-field">
-          <label class="terminal-label" for="telegram-polling-enabled">
-            <span>Worker 24/7 (Long-Polling)</span>
-            <span class="terminal-subtext">Recepción de comandos y fotos</span>
-          </label>
-          <div class="input-control-wrap">
-            <select
-              id="telegram-polling-enabled"
-              class="terminal-select"
-              [value]="telegramPollingEnabled() ? 'yes' : 'no'"
-              (change)="telegramPollingEnabled.set($any($event.target).value === 'yes'); togglePolling()"
+        <section class="ai-content-card panel-pad">
+          <h2 class="panel-title">Zero-Knowledge Market Mesh (Blind Hash)</h2>
+          <p class="panel-desc">
+            Consulta privada por hash ciego sin divulgar datos personales vía <code>consult_zk_market_mesh</code>.
+          </p>
+          <div class="inline-action-row">
+            <input
+              type="text"
+              class="risk-input"
+              placeholder="Alias o referencia de contraparte"
+              [ngModel]="zkCounterpartyQuery()"
+              (ngModelChange)="zkCounterpartyQuery.set($event)"
+            />
+            <button
+              type="button"
+              class="risk-btn ghost"
+              [disabled]="mcpZkLoading()"
+              (click)="queryZkMarketMesh()"
             >
-              <option value="yes">🟢 EN LÍNEA — Escuchar comandos & OCR</option>
-              <option value="no">⚪ DESCONECTADO — Modo pasivo</option>
-            </select>
+              {{ mcpZkLoading() ? 'Consultando…' : 'Auditar ZK' }}
+            </button>
           </div>
-        </div>
-      </div>
-
-      <!-- Live Command Logs Console -->
-      <div style="margin-top: 14px; background: rgba(10, 15, 26, 0.7); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <span style="font-size: 0.75rem; text-transform: uppercase; color: var(--muted); font-weight: 600; letter-spacing: 0.04em;">
-            📡 Consola de Comandos y Comprobantes Recibidos en Vivo
-          </span>
-          <span class="badge" [class.badge-accent]="telegramWorker.isPolling()" style="font-size: 0.68rem;">
-            {{ telegramWorker.isPolling() ? '● POLLING ACTIVO' : '○ INACTIVO' }}
-          </span>
-        </div>
-
-        @if (telegramWorker.recentLogs().length === 0) {
-          <div style="font-size: 0.78rem; color: var(--muted); padding: 12px 0; text-align: center;">
-            El bot está esperando mensajes desde tu Telegram. Enviá <code>/status</code>, <code>/bcv</code>, <code>/bancos</code> o una foto de comprobante para probarlo.
-          </div>
-        } @else {
-          <table style="width: 100%; border-collapse: collapse; font-size: 0.76rem;">
-            <thead>
-              <tr style="border-bottom: 1px solid var(--line); color: var(--muted); text-align: left;">
-                <th style="padding: 4px 6px;">Hora</th>
-                <th style="padding: 4px 6px;">Mensaje / Foto</th>
-                <th style="padding: 4px 6px;">Acción</th>
-                <th style="padding: 4px 6px;">Resultado</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (log of telegramWorker.recentLogs(); track log.time + $index) {
-                <tr style="border-bottom: 1px solid rgba(255,255,255,0.04);">
-                  <td style="padding: 4px 6px; font-family: var(--font-mono); color: var(--muted);">{{ log.time }}</td>
-                  <td style="padding: 4px 6px; font-weight: 600;">{{ log.command }}</td>
-                  <td style="padding: 4px 6px;">
-                    <span class="badge badge-accent" style="font-size: 0.65rem;">{{ log.action }}</span>
-                  </td>
-                  <td style="padding: 4px 6px;">
-                    <span class="badge" [style.color]="log.status === 'SUCCESS' ? '#4ade80' : '#ef4444'" style="font-size: 0.65rem;">
-                      {{ log.status }}
-                    </span>
-                  </td>
-                </tr>
+          @if (mcpZkResult(); as zk) {
+            <div class="result-box" [class.box-ok]="!zk.isFlagged" [class.box-danger]="zk.isFlagged">
+              <div class="result-head">
+                <strong>{{ zk.verdict }}</strong>
+                @if (zk.confidenceScore !== undefined) {
+                  <span class="kpi-badge ai-tabular">Conf: {{ (zk.confidenceScore * 100) | number: '1.0-0' }}%</span>
+                }
+              </div>
+              @if (zk.blindHash) {
+                <p class="panel-desc ai-tabular">Hash: {{ zk.blindHash }}</p>
               }
-            </tbody>
-          </table>
-        }
-      </div>
-
-      <div class="terminal-card-footer" style="padding-top: 14px; margin-top: 8px;">
-        <div class="footer-badge">
-          <span class="status-indicator" [class.active]="telegramWorker.isPolling()"></span>
-          <span>Soporta: 📸 Auditoría OCR por Foto, /bcv, /bancos, /spreads, /status y /killswitch remoto</span>
-        </div>
-        <div class="actions" style="margin: 0; display: flex; gap: 8px;">
-          <button type="button" class="btn btn-secondary" (click)="sendTestTelegramAlert()">⚡ Probar Alerta</button>
-          <button type="button" class="btn btn-primary" (click)="saveTelegramConfig()">💾 Guardar Telegram</button>
-        </div>
-      </div>
-    </app-ui-card>
+            </div>
+          }
+        </section>
+      </aside>
+    </div>
   }
 
-  <!-- ═══════════════════════════════════════════════════════════════════════
-       TAB 4: MCP INSTITUTIONAL RISK & SECURITY SUITE (5 TOOLS)
-       ═══════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB 4: QUANT, MONTE CARLO VAR, PRE-FLIGHT, DELTA-NEUTRAL & DEPEG -->
   @if (activeTab() === 'MCP_TOOLS') {
-    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;">
-      <!-- Tool 1: evaluate_trade_risk -->
-      <app-ui-card>
-        <app-ui-panel-header icon="🛡️" title="Evaluación Pre-Flight de Trade">
-          <span uiHeaderActions class="badge badge-accent font-mono">MCP: evaluate_trade_risk</span>
-        </app-ui-panel-header>
+    <div class="workspace-two-col">
+      <section class="ai-content-card panel-pad">
+        <div class="panel-head-compact">
+          <div>
+            <h2 class="panel-title">Simulador Monte Carlo VaR 95%</h2>
+            <p class="panel-desc">
+              Motor cuantitativo de slippage P95/P99 y Value-at-Risk real sobre tu capital operativo.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="risk-btn primary mini"
+            [disabled]="monteCarloLoading()"
+            (click)="runMonteCarloAudit()"
+          >
+            {{ monteCarloLoading() ? 'Simulando…' : 'Correr Monte Carlo' }}
+          </button>
+        </div>
 
-        <div class="terminal-field" style="margin-bottom: 12px;">
-          <label class="terminal-label" for="preflight-amount">Monto Propuesto (USDT)</label>
-          <div class="input-control-wrap">
+        <div class="field-group">
+          <label for="mc-cap">Capital a Simular (USDT)</label>
+          <input
+            id="mc-cap"
+            type="number"
+            min="50"
+            class="risk-input ai-tabular"
+            [ngModel]="monteCarloCapitalUsdt()"
+            (ngModelChange)="monteCarloCapitalUsdt.set(clampMoney($event))"
+          />
+        </div>
+
+        @if (monteCarloResult(); as mc) {
+          <div class="result-box" [class.box-ok]="mc.isSafeForExecution" [class.box-warn]="!mc.isSafeForExecution">
+            <div class="result-head">
+              <strong>VaR 95%: -${{ mc.var95Usdt | number: '1.2-2' }} USDT</strong>
+              <span class="kpi-badge ai-tabular">{{ mc.source }}</span>
+            </div>
+            <div class="kv-list ai-tabular">
+              <div class="kv-row">
+                <span>Fill Rate / Slippage Medio</span>
+                <strong>{{ mc.fillRatePct | number: '1.1-1' }}% · {{ mc.meanSlippagePct | number: '1.2-2' }}%</strong>
+              </div>
+              <div class="kv-row">
+                <span>Slippage P95 / P99</span>
+                <strong>{{ mc.p95SlippagePct | number: '1.2-2' }}% / {{ mc.p99SlippagePct | number: '1.2-2' }}%</strong>
+              </div>
+            </div>
+            <p class="panel-desc">{{ mc.recommendation }}</p>
+          </div>
+        }
+
+        <hr class="glass-divider" />
+
+        <h3 class="sub-title">Evaluación Pre-Flight (6 Reglas MCP Reales)</h3>
+        <div class="form-grid-3">
+          <div class="field-group">
+            <label for="pf-amt">Monto (USDT)</label>
             <input
-              id="preflight-amount"
+              id="pf-amt"
               type="number"
-              class="terminal-input font-mono"
-              [value]="preflightTradeAmountUsdt()"
-              (input)="preflightTradeAmountUsdt.set(+$any($event.target).value)"
+              class="risk-input ai-tabular"
+              [ngModel]="preflightTradeAmountUsdt()"
+              (ngModelChange)="preflightTradeAmountUsdt.set(clampMoney($event))"
             />
-            <span class="input-suffix">USDT</span>
+          </div>
+          <div class="field-group">
+            <label for="pf-spr">Spread Neto (%)</label>
+            <input
+              id="pf-spr"
+              type="number"
+              step="0.05"
+              class="risk-input ai-tabular"
+              [ngModel]="preflightNetSpreadPct()"
+              (ngModelChange)="preflightNetSpreadPct.set(clampMoney($event))"
+            />
+          </div>
+          <div class="field-group">
+            <label for="pf-score">Score Contraparte</label>
+            <input
+              id="pf-score"
+              type="number"
+              min="0"
+              max="100"
+              class="risk-input ai-tabular"
+              [ngModel]="preflightCounterpartyScore()"
+              (ngModelChange)="preflightCounterpartyScore.set(clampCount($event))"
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          class="risk-btn ghost"
+          [disabled]="mcpPreflightEvaluating()"
+          (click)="evaluatePreflightRisk()"
+        >
+          {{ mcpPreflightEvaluating() ? 'Evaluando…' : 'Auditar Pre-Flight MCP' }}
+        </button>
+
+        @if (mcpPreflightResult(); as pf) {
+          <div
+            class="result-box"
+            [class.box-ok]="pf.decision === 'ALLOW'"
+            [class.box-danger]="pf.decision !== 'ALLOW'"
+          >
+            <div class="result-head">
+              <strong>Decisión: {{ pf.decision }}</strong>
+              <span class="kpi-badge ai-tabular">{{ pf.violations.length }} hallazgo(s)</span>
+            </div>
+            @if (pf.reason) {
+              <p class="panel-desc">{{ pf.reason }}</p>
+            }
+            @for (v of pf.violations; track v) {
+              <div class="violation-line">• {{ v }}</div>
+            }
+          </div>
+        }
+      </section>
+
+      <aside class="side-stack">
+        <section class="ai-content-card panel-pad">
+          <h2 class="panel-title">Cobertura Delta-Neutral (VES → Short USDT)</h2>
+          <div class="form-grid-3">
+            <div class="field-group">
+              <label for="hdg-ves">Saldo VES</label>
+              <input
+                id="hdg-ves"
+                type="number"
+                class="risk-input ai-tabular"
+                [ngModel]="hedgeVesBalance()"
+                (ngModelChange)="hedgeVesBalance.set(clampMoney($event))"
+              />
+            </div>
+            <div class="field-group">
+              <label for="hdg-rate">Tasa Ref.</label>
+              <input
+                id="hdg-rate"
+                type="number"
+                step="0.1"
+                class="risk-input ai-tabular"
+                [ngModel]="hedgeUsdtRefPrice()"
+                (ngModelChange)="hedgeUsdtRefPrice.set(clampMoney($event))"
+              />
+            </div>
+            <div class="field-group">
+              <label for="hdg-pct">Cobertura %</label>
+              <input
+                id="hdg-pct"
+                type="number"
+                min="10"
+                max="100"
+                class="risk-input ai-tabular"
+                [ngModel]="hedgeTargetPct()"
+                (ngModelChange)="hedgeTargetPct.set(clampCount($event))"
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            class="risk-btn primary"
+            [disabled]="mcpHedgeCalculating()"
+            (click)="calculateDeltaHedge()"
+          >
+            {{ mcpHedgeCalculating() ? 'Calculando…' : 'Calcular Cobertura MCP' }}
+          </button>
+
+          @if (mcpHedgeResult(); as h) {
+            <div class="result-box box-ok">
+              <div class="result-head">
+                <strong class="ai-tabular">Short Requerido: {{ h.requiredShortHedgeUsdt | number: '1.2-2' }} USDT</strong>
+              </div>
+              <p class="panel-desc">{{ h.recommendedInstrument }}</p>
+            </div>
+          }
+        </section>
+
+        <section class="ai-content-card panel-pad">
+          <h2 class="panel-title">Monitor Global de Paridad / Depeg USDT</h2>
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label for="dp-spot">Precio Spot USDC/USDT</label>
+              <input
+                id="dp-spot"
+                type="number"
+                step="0.0001"
+                class="risk-input ai-tabular"
+                [ngModel]="depegSpotPrice()"
+                (ngModelChange)="depegSpotPrice.set($event)"
+              />
+            </div>
+            <div class="field-group">
+              <label for="dp-thr">Umbral Alerta (%)</label>
+              <input
+                id="dp-thr"
+                type="number"
+                step="0.05"
+                class="risk-input ai-tabular"
+                [ngModel]="depegThresholdPct()"
+                (ngModelChange)="depegThresholdPct.set(clampMoney($event))"
+              />
+            </div>
+          </div>
+          <div class="panel-footer-actions">
+            <button
+              type="button"
+              class="risk-btn ghost"
+              [disabled]="depegLoadingSpot()"
+              (click)="fetchLiveSpotTickerForDepeg()"
+            >
+              {{ depegLoadingSpot() ? 'Leyendo Spot…' : 'Leer Spot en Vivo' }}
+            </button>
+            <button
+              type="button"
+              class="risk-btn primary"
+              [disabled]="mcpDepegEvaluating()"
+              (click)="evaluateDepegRisk()"
+            >
+              {{ mcpDepegEvaluating() ? 'Evaluando…' : 'Auditar Depeg MCP' }}
+            </button>
+          </div>
+
+          @if (mcpDepegResult(); as dp) {
+            <div
+              class="result-box"
+              [class.box-ok]="!dp.isDepegged"
+              [class.box-warn]="dp.isDepegged && !dp.isEmergencyActionRequired"
+              [class.box-danger]="dp.isEmergencyActionRequired"
+            >
+              <div class="result-head">
+                <strong>{{ dp.status }}</strong>
+                <span class="kpi-badge ai-tabular">Desv: {{ dp.parityDeviationPct }}%</span>
+              </div>
+              <p class="panel-desc">{{ dp.recommendation }}</p>
+            </div>
+          }
+        </section>
+      </aside>
+    </div>
+  }
+
+  <!-- TAB 5: KILLSWITCH MAESTRO UNIFICADO, TELEGRAM SENTINEL 2.0 & EVIDENCE VAULT -->
+  @if (activeTab() === 'TELEGRAM') {
+    <div class="workspace-two-col">
+      <section class="ai-content-card panel-pad killswitch-panel" [class.ks-armed]="killswitchActive()">
+        <h2 class="panel-title">Killswitch Maestro Unificado (Electron Main + MCP + SAPI)</h2>
+        <p class="panel-desc">
+          Detiene de forma sincronizada Copilot IA, agentes Daemon, Binance Merchant SAPI y el servidor MCP.
+        </p>
+
+        <div class="ks-sync-grid">
+          <div class="ks-node" [class.node-halted]="killswitchActive()">
+            <span>Copilot IA</span>
+            <strong>{{ killswitchActive() ? 'DETENIDO' : 'ACTIVO' }}</strong>
+          </div>
+          <div class="ks-node" [class.node-halted]="killswitchActive()">
+            <span>Daemons</span>
+            <strong>{{ killswitchActive() ? 'DETENIDO' : 'ACTIVO' }}</strong>
+          </div>
+          <div class="ks-node" [class.node-halted]="killswitchActive()">
+            <span>Binance SAPI</span>
+            <strong>{{ killswitchActive() ? 'DETENIDO' : 'ACTIVO' }}</strong>
+          </div>
+          <div class="ks-node" [class.node-halted]="killswitchActive()">
+            <span>MCP Host</span>
+            <strong>{{ killswitchActive() ? 'DETENIDO' : 'ACTIVO' }}</strong>
           </div>
         </div>
 
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm"
-          (click)="evaluatePreflightRisk()"
-          [disabled]="mcpPreflightEvaluating()"
-          style="width: 100%; margin-bottom: 12px;"
-        >
-          {{ mcpPreflightEvaluating() ? 'Evaluando...' : '🔍 Ejecutar Pre-Flight Check' }}
-        </button>
+        @if (!killswitchActive()) {
+          <div class="field-group">
+            <label for="ks-reason">Motivo de Emergencia</label>
+            <input
+              id="ks-reason"
+              type="text"
+              class="risk-input"
+              [ngModel]="killswitchReason()"
+              (ngModelChange)="killswitchReason.set($event)"
+            />
+          </div>
+          <div class="inline-action-row">
+            <input
+              type="text"
+              class="risk-input ai-tabular"
+              placeholder="Escribe CONFIRMAR-FREEZE"
+              [ngModel]="killswitchChallenge()"
+              (ngModelChange)="killswitchChallenge.set($event)"
+            />
+            <button
+              type="button"
+              class="risk-btn danger-pill"
+              [disabled]="mcpKillswitchLoading()"
+              (click)="activateKillswitch()"
+            >
+              {{ mcpKillswitchLoading() ? 'Ejecutando…' : 'ACTIVAR PARADA GLOBAL' }}
+            </button>
+          </div>
+        } @else {
+          <div class="result-box box-danger">
+            <strong>PARADA GLOBAL ACTIVA</strong>
+            <p class="panel-desc">
+              Motivo: {{ killswitchMeta()?.reason || killswitchReason() }} ·
+              Origen: {{ killswitchMeta()?.source || 'RiskRulesUI' }}
+            </p>
+          </div>
+          <div class="inline-action-row">
+            @if (isElectronRuntime()) {
+              <input
+                type="text"
+                class="risk-input ai-tabular"
+                placeholder="Escribe CONFIRMAR-RESET"
+                [ngModel]="killswitchResetChallenge()"
+                (ngModelChange)="killswitchResetChallenge.set($event)"
+              />
+            }
+            <button type="button" class="risk-btn primary" (click)="resetKillswitch()">
+              Desarmar Killswitch Maestro
+            </button>
+          </div>
+        }
 
-        @if (mcpPreflightResult(); as res) {
-          <div style="padding: 10px; background: rgba(0,0,0,0.3); border-radius: var(--radius); border-left: 3px solid var(--accent); font-size: 0.8rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <strong>Veredicto:</strong>
-              <span
-                class="badge"
-                [class.badge-accent]="res.verdict === 'ALLOW'"
-                [class.badge-warning]="res.verdict === 'PAUSE'"
-                [class.badge-danger]="res.verdict === 'DENY'"
-              >
-                {{ res.verdict }}
-              </span>
+        <hr class="glass-divider" />
+
+        <div class="panel-head-compact">
+          <div>
+            <h3 class="sub-title">Evidence Vault SHA-256 (Forense)</h3>
+            <p class="panel-desc">Sella el estado de riesgo y auditoría actual en disco con checksum SHA-256.</p>
+          </div>
+          <button
+            type="button"
+            class="risk-btn ghost mini"
+            [disabled]="evidenceExporting()"
+            (click)="exportRiskEvidenceDossier()"
+          >
+            {{ evidenceExporting() ? 'Sellando…' : 'Exportar Dossier SHA-256' }}
+          </button>
+        </div>
+
+        <div class="vault-files-list">
+          @for (f of mcpService.evidenceFiles().slice(0, 5); track f.filename) {
+            <div class="probe-row ai-tabular">
+              <strong>{{ f.filename }}</strong>
+              <span>{{ f.sizeBytes | number }} B</span>
+              <span class="probe-detail">{{ f.sha256.slice(0, 14) }}…</span>
             </div>
-            <div><span class="text-muted">Motivo:</span> {{ res.reason }}</div>
-            @if (res.ruleChecks) {
-              <div style="margin-top: 6px; font-size: 0.72rem; color: var(--text-muted);">
-                Reglas verificadas: {{ res.ruleChecks.length || 6 }} controles institucionales.
+          } @empty {
+            <p class="panel-desc">Sin dossieres sellados todavía en el Evidence Vault local.</p>
+          }
+        </div>
+      </section>
+
+      <section class="ai-content-card panel-pad">
+        <div class="panel-head-compact">
+          <div>
+            <h2 class="panel-title">Telegram Sentinel 2.0 (OPSEC 1:1)</h2>
+            <p class="panel-desc">
+              Alertas en tiempo real y comandos remotos únicamente desde tu chat privado verificado con OTP.
+            </p>
+          </div>
+          <span class="status-pill" [class.pill-pass]="telegramWorker.isPolling()" [class.pill-fail]="!telegramWorker.isPolling()">
+            {{ telegramWorker.isPolling() ? 'POLLING ACTIVO' : 'EN PAUSA' }}
+          </span>
+        </div>
+
+        <div class="field-group">
+          <label for="tg-token">Bot Token (&#64;BotFather)</label>
+          <input
+            id="tg-token"
+            type="password"
+            class="risk-input ai-tabular"
+            placeholder="123456:ABC-DEF..."
+            [ngModel]="telegramToken()"
+            (ngModelChange)="telegramToken.set($event)"
+          />
+        </div>
+
+        <div class="field-group">
+          <label for="tg-chat">Chat ID Privado (positivo, sin guion)</label>
+          <input
+            id="tg-chat"
+            type="text"
+            class="risk-input ai-tabular"
+            placeholder="Ej. 987654321"
+            [ngModel]="telegramChatId()"
+            (ngModelChange)="telegramChatId.set($event)"
+          />
+        </div>
+
+        @if (activePairingCode(); as otp) {
+          <div class="result-box box-ok ai-tabular">
+            <strong>Código OTP Activo: /vincular {{ otp }}</strong>
+            <p class="panel-desc">Envialo por mensaje privado a &#64;{{ botUsername() }} y presioná "Detectar Chat ID".</p>
+          </div>
+        }
+
+        <div class="panel-footer-actions">
+          <button type="button" class="risk-btn primary" (click)="saveTelegramConfig()">
+            Guardar Sentinel
+          </button>
+          <button type="button" class="risk-btn ghost" (click)="startSecurePairing()">
+            Generar OTP
+          </button>
+          <button
+            type="button"
+            class="risk-btn ghost"
+            [disabled]="detectingChatId()"
+            (click)="detectTelegramChatId()"
+          >
+            {{ detectingChatId() ? 'Buscando…' : 'Detectar Chat ID' }}
+          </button>
+          <button type="button" class="risk-btn ghost" (click)="sendTestTelegramAlert()">
+            Probar Alerta
+          </button>
+          <button type="button" class="risk-btn ghost" (click)="toggleTelegramPolling()">
+            {{ telegramPollingEnabled() ? 'Pausar Polling' : 'Activar Polling' }}
+          </button>
+        </div>
+
+        @if (telegramWorker.recentLogs().length > 0) {
+          <div class="tg-logs">
+            @for (entry of telegramWorker.recentLogs().slice(0, 5); track entry.time + entry.command) {
+              <div class="tg-log-row ai-tabular">
+                <span>{{ entry.time }}</span>
+                <span>{{ entry.command }} · {{ entry.action }}{{ entry.details ? ' — ' + entry.details : '' }}</span>
               </div>
             }
           </div>
         }
-      </app-ui-card>
-
-      <!-- Tool 2: calculate_delta_neutral_hedge -->
-      <app-ui-card>
-        <app-ui-panel-header icon="⚖️" title="Cobertura Delta Neutral (VES)">
-          <span uiHeaderActions class="badge badge-accent font-mono">MCP: delta_neutral_hedge</span>
-        </app-ui-panel-header>
-
-        <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-          <div class="terminal-field">
-            <label class="terminal-label" for="hedge-ves">Saldo Ocioso VES</label>
-            <input
-              id="hedge-ves"
-              type="number"
-              class="terminal-input font-mono"
-              [value]="hedgeVesBalance()"
-              (input)="hedgeVesBalance.set(+$any($event.target).value)"
-            />
-          </div>
-          <div class="terminal-field">
-            <label class="terminal-label" for="hedge-ref">Tasa USDT</label>
-            <input
-              id="hedge-ref"
-              type="number"
-              class="terminal-input font-mono"
-              [value]="hedgeUsdtRefPrice()"
-              (input)="hedgeUsdtRefPrice.set(+$any($event.target).value)"
-            />
-          </div>
-        </div>
-
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm"
-          (click)="calculateDeltaHedge()"
-          [disabled]="mcpHedgeCalculating()"
-          style="width: 100%; margin-bottom: 12px;"
-        >
-          {{ mcpHedgeCalculating() ? 'Calculando...' : '⚡ Calcular Cobertura Corta' }}
-        </button>
-
-        @if (mcpHedgeResult(); as h) {
-          <div style="padding: 10px; background: rgba(0,0,0,0.3); border-radius: var(--radius); border-left: 3px solid var(--gold); font-size: 0.8rem;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span class="text-muted">Short Hedge Requerido:</span>
-              <strong class="font-mono" style="color: var(--gold-strong);">{{ h.shortHedgeUsdt || h.requiredShortUsdt }} USDT</strong>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span class="text-muted">Instrumento Sugerido:</span>
-              <span>{{ h.recommendedInstrument || 'USDT-M Perpetual / Short Spot' }}</span>
-            </div>
-            <div style="font-size: 0.72rem; color: var(--text-muted);">
-              Inmuniza el saldo en bolívares ante devaluación del tipo de cambio.
-            </div>
-          </div>
-        }
-      </app-ui-card>
-
-      <!-- Tool 3: consult_zk_market_mesh -->
-      <app-ui-card>
-        <app-ui-panel-header icon="🔒" title="Consulta Privada ZK Market Mesh">
-          <span uiHeaderActions class="badge badge-accent font-mono">MCP: zk_mesh</span>
-        </app-ui-panel-header>
-
-        <div class="terminal-field" style="margin-bottom: 10px;">
-          <label class="terminal-label" for="zk-query">ID / Teléfono / Alias de Contraparte</label>
-          <input
-            id="zk-query"
-            type="text"
-            class="terminal-input font-mono"
-            [value]="zkCounterpartyQuery()"
-            (input)="zkCounterpartyQuery.set($any($event.target).value)"
-            placeholder="Ej. V-12345678 o @trader_alias"
-          />
-        </div>
-
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm"
-          (click)="queryZkMarketMesh()"
-          [disabled]="mcpZkLoading()"
-          style="width: 100%; margin-bottom: 12px;"
-        >
-          {{ mcpZkLoading() ? 'Consultando Malla ZK...' : '🕵️ Verificar Blind Hash' }}
-        </button>
-
-        @if (mcpZkResult(); as zk) {
-          <div style="padding: 10px; background: rgba(0,0,0,0.3); border-radius: var(--radius); border-left: 3px solid #38bdf8; font-size: 0.8rem;">
-            <div style="margin-bottom: 4px; font-size: 0.72rem; word-break: break-all;" class="font-mono text-muted">
-              Blind Hash: {{ zk.blindHash }}
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span class="text-muted">Score Reputación:</span>
-              <strong class="font-mono" [style.color]="(zk.riskScore ?? 95) > 50 ? '#ef4444' : '#4ade80'">{{ zk.riskScore ?? 95 }}/100</strong>
-            </div>
-            <div style="display: flex; justify-content: space-between;">
-              <span class="text-muted">Recomendación:</span>
-              <span class="badge badge-accent" style="font-size: 0.65rem;">{{ zk.recommendation || 'VERIFICADO_LIMPIO' }}</span>
-            </div>
-          </div>
-        }
-      </app-ui-card>
-
-      <!-- Tool 4: detect_usdt_depeg -->
-      <app-ui-card>
-        <app-ui-panel-header icon="🌐" title="Monitor Global de Paridad USDT">
-          <span uiHeaderActions class="badge badge-accent font-mono">MCP: detect_usdt_depeg</span>
-        </app-ui-panel-header>
-
-        <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-          <div class="terminal-field">
-            <label class="terminal-label" for="depeg-price">Precio Spot USDT</label>
-            <div class="input-control-wrap">
-              <span class="input-prefix">$</span>
-              <input
-                id="depeg-price"
-                type="number"
-                step="0.0001"
-                class="terminal-input font-mono"
-                [value]="depegSpotPrice()"
-                (input)="depegSpotPrice.set(+$any($event.target).value)"
-              />
-            </div>
-          </div>
-
-          <div class="terminal-field">
-            <label class="terminal-label" for="depeg-thresh">Tolerancia (%)</label>
-            <div class="input-control-wrap">
-              <input
-                id="depeg-thresh"
-                type="number"
-                step="0.05"
-                class="terminal-input font-mono"
-                [value]="depegThresholdPct()"
-                (input)="depegThresholdPct.set(+$any($event.target).value)"
-              />
-              <span class="input-suffix">%</span>
-            </div>
-          </div>
-        </div>
-
-        <div style="display: flex; gap: 6px; margin-bottom: 12px;">
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            style="flex: 1;"
-            (click)="fetchLiveSpotTickerForDepeg()"
-            [disabled]="depegLoadingSpot()"
-            title="Consulta el libro Spot de Binance en tiempo real"
-          >
-            {{ depegLoadingSpot() ? 'Leyendo...' : '📡 Leer Spot en Vivo' }}
-          </button>
-          <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            style="flex: 1.2;"
-            (click)="evaluateDepegRisk()"
-            [disabled]="mcpDepegEvaluating()"
-          >
-            {{ mcpDepegEvaluating() ? 'Auditando...' : '🔍 Evaluar Paridad' }}
-          </button>
-        </div>
-
-        @if (mcpDepegResult(); as dep) {
-          <div
-            style="padding: 10px; background: rgba(0,0,0,0.3); border-radius: var(--radius); font-size: 0.8rem;"
-            [style.border-left]="dep.isDepegged ? '3px solid #ef4444' : '3px solid #4ade80'"
-          >
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <span class="text-muted">Estado Paridad:</span>
-              <span
-                class="badge"
-                [class.badge-accent]="!dep.isDepegged"
-                [class.badge-danger]="dep.isDepegged"
-                style="font-size: 0.68rem;"
-              >
-                {{ dep.status || 'PEGGED_NORMAL' }}
-              </span>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span class="text-muted">Desviación:</span>
-              <strong class="font-mono" [style.color]="dep.isDepegged ? '#ef4444' : '#4ade80'">
-                {{ dep.parityDeviationPct }}%
-              </strong>
-            </div>
-            <div style="font-size: 0.72rem; color: var(--text-muted); line-height: 1.35; margin-top: 4px;">
-              {{ dep.recommendation }}
-            </div>
-          </div>
-        }
-      </app-ui-card>
-
-      <!-- Tool 5: evaluate_account_saturation (SUDEBAN) -->
-      <app-ui-card>
-        <app-ui-panel-header icon="🏛️" title="Escudo Bancario Local & SUDEBAN">
-          <span uiHeaderActions class="badge badge-warning font-mono">MCP: account_saturation</span>
-        </app-ui-panel-header>
-
-        <div class="terminal-field" style="margin-bottom: 8px;">
-          <label class="terminal-label" for="bank-acc-select">Cuenta Bancaria Nacional</label>
-          <select
-            id="bank-acc-select"
-            class="terminal-select font-mono"
-            [value]="selectedBankAccountId()"
-            (change)="selectedBankAccountId.set($any($event.target).value)"
-          >
-            @for (acc of accounts(); track acc.id) {
-              <option [value]="acc.id">
-                {{ acc.bankName }} ({{ acc.accountNumberMasked }})
-              </option>
-            }
-          </select>
-        </div>
-
-        <div class="terminal-field" style="margin-bottom: 10px;">
-          <label class="terminal-label" for="incoming-trade-ves">Monto Entrante de Operación (VES)</label>
-          <div class="input-control-wrap">
-            <span class="input-prefix">Bs</span>
-            <input
-              id="incoming-trade-ves"
-              type="number"
-              class="terminal-input font-mono"
-              [value]="incomingTradeVes()"
-              (input)="incomingTradeVes.set(+$any($event.target).value)"
-            />
-          </div>
-        </div>
-
-        <div style="display: flex; gap: 6px; margin-bottom: 12px;">
-          <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            style="flex: 1.2;"
-            (click)="evaluateBankSaturation()"
-            [disabled]="mcpSaturationEvaluating()"
-          >
-            {{ mcpSaturationEvaluating() ? 'Calculando...' : '📊 Evaluar Saturación' }}
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            style="flex: 1;"
-            (click)="goToReceiptScanner()"
-            title="Abre el escáner OCR para validar comprobantes de Pago Móvil"
-          >
-            📸 Auditar OCR
-          </button>
-        </div>
-
-        @if (mcpSaturationResult(); as sat) {
-          <div
-            style="padding: 10px; background: rgba(0,0,0,0.3); border-radius: var(--radius); font-size: 0.8rem;"
-            [style.border-left]="sat.riskLevel === 'CRITICAL' ? '3px solid #ef4444' : sat.riskLevel === 'ELEVATED' ? '3px solid #fbbf24' : '3px solid #4ade80'"
-          >
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <span class="text-muted">Saturación Proyectada:</span>
-              <strong
-                class="font-mono"
-                [style.color]="sat.riskLevel === 'CRITICAL' ? '#ef4444' : sat.riskLevel === 'ELEVATED' ? '#fbbf24' : '#4ade80'"
-              >
-                {{ sat.saturationPercentage }}%
-              </strong>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-              <span class="text-muted">Cupo Disponible:</span>
-              <span class="font-mono">Bs {{ sat.remainingQuotaVes | number:'1.2-2' }}</span>
-            </div>
-            <div style="font-size: 0.72rem; color: var(--text-muted); line-height: 1.35; margin-top: 4px;">
-              {{ sat.reason }}
-            </div>
-          </div>
-        }
-      </app-ui-card>
+      </section>
     </div>
   }
-</div>
+</section>
