@@ -1,260 +1,282 @@
-<section class="panel stats-workspace">
-  <header class="quantum-hero-banner stats-hero">
-    <div class="quantum-hero-title-group">
-      <span class="quantum-eyebrow">
-        <span class="quantum-live-dot"></span>
-        ANALÍTICA CUANTITATIVA &amp; CUMPLIMIENTO BANCARIO
-      </span>
-      <div class="stats-title-row">
-        <h1>Estadísticas &amp; Cumplimiento</h1>
-        <span class="badge badge-gold font-mono">{{ fmtNum(totals().operations) }} Ops</span>
-        @if (complianceTelemetry().compositeScore !== null) {
-          <span
-            class="badge font-mono"
-            [class.badge-accent]="complianceTelemetry().verdictLabel === 'CONFORME'"
-            [class.badge-danger]="complianceTelemetry().verdictLabel === 'ALERTA'"
-          >
-            Score {{ complianceTelemetry().compositeScore }}/100 · {{ complianceTelemetry().verdictLabel }}
-          </span>
-        } @else {
-          <span class="badge badge-muted font-mono">SIN DATOS</span>
-        }
+<section class="panel stats-workspace ai-glass-surface" aria-label="Analítica y Cumplimiento Institucional">
+  <!-- ═══ COMMAND RIBBON (Spatial Liquid Glass) ═══ -->
+  <header class="stats-command-ribbon ai-command-ribbon">
+    <div class="ribbon-identity">
+      <div class="ribbon-title-row">
+        <h1>Analítica &amp; Cumplimiento</h1>
+        <span
+          class="ribbon-pill"
+          [class.pill-ok]="sqliteAudit()?.connected"
+          [class.pill-warn]="!sqliteAudit()?.connected"
+        >
+          <span class="pulse-dot"></span>
+          {{ sqliteAudit()?.connected ? 'SQLite WAL · Activo' : 'Modo Web / Sin puente SQLite' }}
+        </span>
+        <span class="ribbon-pill pill-cyan font-mono">
+          Vault SHA-256 · {{ mcpService.evidenceFiles().length }} Dossieres
+        </span>
       </div>
-      <p class="note stats-subtitle">
-        Rendimiento FIFO, trazabilidad OCR y auditoría por cuenta bancaria (UTC).
+      <p class="ribbon-sub">
+        Trazabilidad fiscal FIFO lote-a-lote, disciplina de spread, mapa de riesgo horario y respaldo forense SENIAT/SUDEBAN.
       </p>
     </div>
 
-    <div class="quantum-hero-actions stats-hero-actions">
-      <button type="button" class="btn btn-secondary btn-sm" (click)="exportFilteredCsv()">
-        📥 Exportar CSV
+    <div class="ribbon-actions">
+      <div class="glass-segmented" role="group" aria-label="Período de análisis">
+        <button type="button" [class.active]="period() === 'day'" (click)="setPeriod('day')">Día</button>
+        <button type="button" [class.active]="period() === 'month'" (click)="setPeriod('month')">Mes</button>
+        <button type="button" [class.active]="period() === 'quarter'" (click)="setPeriod('quarter')">Trimestre</button>
+        <button type="button" [class.active]="period() === 'calendar'" (click)="setPeriod('calendar')">Bitácora</button>
+      </div>
+
+      <div class="glass-segmented" role="group" aria-label="Filtro de par">
+        <button type="button" [class.active]="pairFilter() === 'all'" (click)="setPairFilter('all')">Todos</button>
+        <button type="button" [class.active]="pairFilter() === 'USDT'" (click)="setPairFilter('USDT')">USDT</button>
+        <button type="button" [class.active]="pairFilter() === 'EUR'" (click)="setPairFilter('EUR')">EUR</button>
+      </div>
+
+      @if (accountsService.accounts().length > 0) {
+        <select
+          class="glass-select"
+          aria-label="Filtrar por cuenta bancaria"
+          [value]="bankFilter()"
+          (change)="setBankFilter($any($event.target).value)"
+        >
+          <option value="">Todos los bancos</option>
+          @for (acc of accountsService.accounts(); track acc.id) {
+            <option [value]="acc.id">{{ acc.bankName }} ({{ acc.accountNumberMasked }})</option>
+          }
+        </select>
+      }
+
+      <button type="button" class="stats-btn stats-btn-gold" (click)="openComplianceModal()">
+        Estado de Cuenta PDF
       </button>
-      <button type="button" class="btn btn-primary btn-sm" (click)="openComplianceModal()">
-        📄 Justificación Bancaria (PDF)
+      <button
+        type="button"
+        class="stats-btn stats-btn-emerald"
+        [disabled]="evidenceSealing()"
+        (click)="sealFifoDossierToVault('fifo_export')"
+      >
+        {{ evidenceSealing() ? 'Sellando…' : 'Sellar Cierre SHA-256' }}
       </button>
     </div>
   </header>
 
-  <app-ui-card variant="terminal" class="stats-command-card">
-    <div class="stats-toolbar-row">
-      <div class="stats-tabs-cluster">
-        <app-ui-toolbar-segmented class="stats-tabs-bar" aria-label="Vistas del módulo de cumplimiento">
-          <button
-            type="button"
-            class="btn-ghost"
-            [class.active]="workspaceTab() === 'overview'"
-            (click)="setWorkspaceTab('overview')"
-          >
-            Resumen 360°
-          </button>
-          <button
-            type="button"
-            class="btn-ghost"
-            [class.active]="workspaceTab() === 'calendar'"
-            (click)="setWorkspaceTab('calendar')"
-          >
-            📅 Bitácora Calendario
-          </button>
-          <button
-            type="button"
-            class="btn-ghost"
-            [class.active]="workspaceTab() === 'session'"
-            (click)="setWorkspaceTab('session')"
-          >
-            Sesiones
-          </button>
-          <button
-            type="button"
-            class="btn-ghost"
-            [class.active]="workspaceTab() === 'stress'"
-            (click)="setWorkspaceTab('stress')"
-          >
-            Estrés &amp; Riesgo
-          </button>
-        </app-ui-toolbar-segmented>
+  <!-- ═══ SUB-NAVIGATION TABS ═══ -->
+  <nav class="stats-tabs-bar" role="tablist" aria-label="Vistas de Analítica y Cumplimiento">
+    <button
+      type="button"
+      role="tab"
+      [class.active]="workspaceTab() === 'overview'"
+      [attr.aria-selected]="workspaceTab() === 'overview'"
+      (click)="setWorkspaceTab('overview')"
+    >
+      Resumen 360°
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [class.active]="workspaceTab() === 'fiscal'"
+      [attr.aria-selected]="workspaceTab() === 'fiscal'"
+      (click)="setWorkspaceTab('fiscal')"
+    >
+      Fiscal &amp; FIFO Lotes
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [class.active]="workspaceTab() === 'calendar'"
+      [attr.aria-selected]="workspaceTab() === 'calendar'"
+      (click)="setWorkspaceTab('calendar')"
+    >
+      Bitácora Calendario
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [class.active]="workspaceTab() === 'forensic' || workspaceTab() === 'session'"
+      [attr.aria-selected]="workspaceTab() === 'forensic' || workspaceTab() === 'session'"
+      (click)="setWorkspaceTab('forensic')"
+    >
+      Forense &amp; Tilt
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [class.active]="workspaceTab() === 'stress'"
+      [attr.aria-selected]="workspaceTab() === 'stress'"
+      (click)="setWorkspaceTab('stress')"
+    >
+      Estrés &amp; KYC
+    </button>
+  </nav>
 
-        <app-ui-toolbar-segmented class="stats-period-bar" aria-label="Agrupación temporal">
-          <button
-            type="button"
-            class="btn-ghost"
-            [class.active]="period() === 'day'"
-            (click)="setPeriod('day')"
-          >
-            Día
-          </button>
-          <button
-            type="button"
-            class="btn-ghost"
-            [class.active]="period() === 'month'"
-            (click)="setPeriod('month')"
-          >
-            Mes
-          </button>
-          <button
-            type="button"
-            class="btn-ghost"
-            [class.active]="period() === 'quarter'"
-            (click)="setPeriod('quarter')"
-          >
-            Trimestre
-          </button>
-        </app-ui-toolbar-segmented>
+  <!-- ═══ 4 HERO BENTO KPI CARDS ═══ -->
+  <div class="hero-kpi-grid">
+    <!-- KPI 1: PnL Realizado FIFO -->
+    <article class="kpi-glass-card out">
+      <div class="kpi-head">
+        <span class="kpi-label">PnL Realizado FIFO</span>
+        <span class="kpi-chip font-mono">PF {{ profitFactorLabel() }}</span>
       </div>
-
-      <div class="stats-filters-cluster">
-        <div class="terminal-field stats-filter-field">
-          <div class="input-control-wrap">
-            <span class="input-prefix" aria-hidden="true">PAR</span>
-            <select
-              id="stats-pair-filter"
-              class="terminal-select"
-              [value]="pairFilter()"
-              (change)="setPairFilter($any($event.target).value)"
-              aria-label="Filtrar estadísticas por par comercial"
-            >
-              <option value="all">Todos los Pares</option>
-              <option value="USDT">USDT / VES</option>
-              <option value="EUR">EUR / VES</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="terminal-field stats-filter-field">
-          <div class="input-control-wrap">
-            <span class="input-prefix" aria-hidden="true">BCO</span>
-            <select
-              id="stats-bank-filter"
-              class="terminal-select"
-              [value]="bankFilter()"
-              (change)="setBankFilter($any($event.target).value)"
-              aria-label="Filtrar estadísticas por cuenta bancaria"
-            >
-              <option value="">Todos los Bancos</option>
-              @for (acc of accountsService.accounts(); track acc.id) {
-                <option [value]="acc.id">{{ acc.bankName }}</option>
-              }
-            </select>
-          </div>
-        </div>
-
-        @if (dayAppliedFromParam) {
-          <button
-            type="button"
-            class="stats-day-chip"
-            (click)="clearDayFilter()"
-            aria-label="Limpiar filtro de día"
-          >
-            Día: {{ dayParamDate }} ✕
-          </button>
-        } @else if (selectedCalendarDay(); as day) {
-          <button
-            type="button"
-            class="stats-day-chip"
-            (click)="clearDayFilter()"
-            aria-label="Limpiar filtro de día"
-          >
-            Día: {{ day.date }} ✕
-          </button>
-        }
-      </div>
-    </div>
-  </app-ui-card>
-
-  <!-- 4 Core KPI Tiles (contracts preserved for unit/e2e specs) -->
-  <div class="stat-grid stats-kpi-grid">
-    <div class="stat-tile out">
-      <span class="stat-label">Operaciones</span>
-      <span class="stat-value">{{ fmtNum(totals().operations) }}</span>
-      <span class="stat-hint font-mono">
-        {{ fifoSummary().matches.length }} ciclos FIFO · Win {{ fifoSummary().winRatePct | number:'1.0-1' }}%
-      </span>
-    </div>
-
-    <div class="stat-tile out">
-      <span class="stat-label">Ganancia neta (Bs)</span>
-      <span
-        class="stat-value"
-        [class.verdict]="totals().pnlVes >= 0"
-        [class.alert]="totals().pnlVes < 0"
-        [class.positive]="totals().pnlVes >= 0"
-        [class.negative]="totals().pnlVes < 0"
+      <div
+        class="kpi-value font-mono"
+        [class.verdict]="fifoSummary().realizedPnlVes > 0 || totals().pnlVes > 0"
+        [class.negative]="fifoSummary().realizedPnlVes < 0"
       >
-        {{ fmtVes(totals().pnlVes) }}
-      </span>
-      <span class="stat-hint font-mono">FIFO real: {{ fmtVes(fifoSummary().realizedPnlVes) }}</span>
-    </div>
+        {{ fmtVes(fifoSummary().realizedPnlVes || totals().pnlVes) }}
+      </div>
+      <div class="kpi-foot font-mono">
+        <span>{{ fmtUsd(fifoSummary().realizedPnlUsdt) }}</span>
+        <span>· Win Rate {{ fifoSummary().winRatePct | number:'1.0-1' }}%</span>
+      </div>
+    </article>
 
-    <div class="stat-tile out">
-      <span class="stat-label">Volumen (USDT)</span>
-      <span class="stat-value">{{ fmtUsd(totals().volumeUsdt) }}</span>
-      <span class="stat-hint font-mono">
-        @if (liveMarketRate().rate; as r) {
-          Tasa {{ liveMarketRate().label }}: {{ fmtNum(r) }} Bs
-        } @else {
-          Sin tasa en vivo
-        }
-      </span>
-    </div>
+    <!-- KPI 2: Disciplina de Spread & Cumplimiento -->
+    <article class="kpi-glass-card kpi-ring-card">
+      <div class="kpi-ring-wrap">
+        <svg class="gauge-svg" viewBox="0 0 120 72" aria-label="Índice de cumplimiento y disciplina">
+          <path
+            d="M 16 64 A 44 44 0 0 1 104 64"
+            fill="none"
+            stroke="var(--stats-border)"
+            stroke-width="10"
+            stroke-linecap="round"
+            pathLength="100"
+          />
+          <path
+            d="M 16 64 A 44 44 0 0 1 104 64"
+            fill="none"
+            [attr.stroke]="(complianceTelemetry().compositeScore ?? 0) >= 75 ? 'var(--ok)' : 'var(--warn)'"
+            stroke-width="10"
+            stroke-linecap="round"
+            pathLength="100"
+            [attr.stroke-dasharray]="(complianceTelemetry().compositeScore ?? 0) + ' 100'"
+          />
+        </svg>
+        <div class="kpi-ring-meta">
+          <span class="kpi-label">Disciplina &amp; Score</span>
+          <strong class="kpi-value font-mono">
+            {{ complianceTelemetry().compositeScore !== null ? complianceTelemetry().compositeScore + '/100' : 'N/D' }}
+          </strong>
+          <span
+            class="status-pill"
+            [class.pill-ok]="complianceTelemetry().verdictLabel === 'CONFORME'"
+            [class.pill-warn]="complianceTelemetry().verdictLabel !== 'CONFORME'"
+          >
+            {{ complianceTelemetry().verdictLabel }}
+          </span>
+        </div>
+      </div>
+    </article>
 
-    <div class="stat-tile out">
-      <span class="stat-label">Comisiones (Bs)</span>
-      <span class="stat-value">{{ fmtVes(totals().fees) }}</span>
-      <span class="stat-hint font-mono">
-        @if (complianceTelemetry().ocrCoveragePct !== null) {
-          OCR trazable: {{ complianceTelemetry().ocrCoveragePct }}%
+    <!-- KPI 3: Inventario FIFO Abierto -->
+    <article class="kpi-glass-card">
+      <div class="kpi-head">
+        <span class="kpi-label">Inventario FIFO Abierto</span>
+        <span class="kpi-chip font-mono">{{ fifoSummary().openLots.length }} lotes</span>
+      </div>
+      <div class="kpi-value font-mono">
+        {{ fmtNum(fifoSummary().openInventoryAmount) }} {{ pairFilter() === 'EUR' ? 'EUR' : 'USDT' }}
+      </div>
+      <div class="kpi-foot font-mono">
+        <span>Costo prom. {{ fmtVes(fifoSummary().openInventoryAvgPriceVes) }}</span>
+        <span>· Base {{ fmtVes(fifoSummary().openInventoryCostBasisVes) }}</span>
+      </div>
+    </article>
+
+    <!-- KPI 4: Exposición & KYC -->
+    <article class="kpi-glass-card">
+      <div class="kpi-head">
+        <span class="kpi-label">Exposición &amp; KYC</span>
+        <span
+          class="status-pill"
+          [class.pill-ok]="(complianceTelemetry().topCounterpartySharePct ?? 0) <= 20"
+          [class.pill-danger]="(complianceTelemetry().topCounterpartySharePct ?? 0) > 20"
+        >
+          {{
+            complianceTelemetry().topCounterpartySharePct !== null
+              ? (complianceTelemetry().topCounterpartySharePct! <= 20 ? '≤ 20% SEGURO' : 'CONCENTRADO')
+              : 'SIN DATOS'
+          }}
+        </span>
+      </div>
+      <div class="kpi-value font-mono">
+        @if (complianceTelemetry().topCounterpartySharePct !== null) {
+          {{ complianceTelemetry().topCounterpartySharePct }}%
         } @else {
-          OCR trazable: N/D
+          N/D
         }
-      </span>
-    </div>
+      </div>
+      <div class="kpi-foot">
+        <span class="truncate-alias">{{ complianceTelemetry().topCounterpartyAlias || 'Sin contraparte líder' }}</span>
+        <span class="font-mono">· OCR {{ complianceTelemetry().ocrCoveragePct ?? 0 }}%</span>
+      </div>
+    </article>
   </div>
 
-  <!-- WORKSPACE 1: RESUMEN 360° -->
+  <!-- ═══ EMPTY STATE HANDLING ═══ -->
+  @if (rawOperations().length === 0) {
+    <div class="empty-glass-card">
+      <p class="note">
+        Aún no hay operaciones registradas en tu libro P2P. Registra tu primera compra o venta en Bitácora para activar la analítica FIFO y el motor de cumplimiento.
+      </p>
+    </div>
+  } @else if (filteredOps().length === 0 && hasActiveFilters()) {
+    <div class="empty-glass-card">
+      <p class="note">No hay operaciones que coincidan con los filtros activos (par o banco).</p>
+      <button type="button" class="stats-btn stats-btn-ghost" (click)="resetAllFilters()">
+        Restablecer filtros
+      </button>
+    </div>
+  }
+
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB 1: RESUMEN 360°                                                 -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
   @if (workspaceTab() === 'overview') {
-    @if (rows().length === 0) {
-      <div class="stats-bento-card">
-        <p class="note">
-          Aún no hay operaciones registradas. Usa «Registro de Operaciones» para empezar a acumular datos.
-        </p>
-      </div>
-    } @else {
-      <div class="stats-analytics-grid">
-        <!-- Card 1: SVG Cashflow & Cumulative Equity -->
-        <article class="stats-bento-card flow-card">
-          <div class="bento-card-head">
-            <h3>Flujo Diario &amp; PnL Acumulado</h3>
-            <span class="badge badge-accent font-mono">
-              Profit Factor {{ profitFactorLabel() }}
-            </span>
+    <div class="overview-bento-grid">
+      <!-- Left: Curva Equity & Flujo PnL -->
+      <section class="glass-card panel-pad">
+        <div class="card-head">
+          <div>
+            <h2>Curva de Equity &amp; Flujo PnL Acumulado</h2>
+            <p class="card-sub">
+              Volumen {{ fmtNum(totals().volumeUsdt) }} USDT · {{ totals().operations }} ops · Comisiones {{ fmtVes(totals().fees) }}
+            </p>
           </div>
+          <span class="kpi-chip font-mono">{{ liveMarketRate().label }}</span>
+        </div>
 
-          <div class="flow-svg-wrap">
-            <svg class="flow-svg" viewBox="0 0 420 140" preserveAspectRatio="none" aria-label="Curva de PnL acumulado">
-              <defs>
-                <linearGradient id="statsEquityGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="var(--ok)" stop-opacity="0.35" />
-                  <stop offset="100%" stop-color="var(--ok)" stop-opacity="0.02" />
-                </linearGradient>
-              </defs>
-              @if (flowSeries().areaPath) {
-                <path [attr.d]="flowSeries().areaPath" fill="url(#statsEquityGrad)" />
-              }
-              @if (flowSeries().polylinePoints) {
-                <polyline
-                  [attr.points]="flowSeries().polylinePoints"
-                  fill="none"
-                  stroke="var(--ok)"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              }
-              @for (pt of flowSeries().points; track pt.period) {
-                <circle [attr.cx]="pt.svgX" [attr.cy]="pt.svgY" r="3" fill="var(--gold)" />
-              }
-            </svg>
-          </div>
+        <div class="flow-svg-wrap">
+          <svg class="flow-svg" viewBox="0 0 420 140" preserveAspectRatio="none" aria-label="Curva de PnL acumulado">
+            <defs>
+              <linearGradient id="statsEquityGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--ok)" stop-opacity="0.35" />
+                <stop offset="100%" stop-color="var(--ok)" stop-opacity="0.02" />
+              </linearGradient>
+            </defs>
+            @if (flowSeries().areaPath) {
+              <path [attr.d]="flowSeries().areaPath" fill="url(#statsEquityGrad)" />
+            }
+            @if (flowSeries().polylinePoints) {
+              <polyline
+                [attr.points]="flowSeries().polylinePoints"
+                fill="none"
+                stroke="var(--ok)"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            }
+            @for (pt of flowSeries().points; track pt.period) {
+              <circle [attr.cx]="pt.svgX" [attr.cy]="pt.svgY" r="3" fill="var(--gold)" />
+            }
+          </svg>
+        </div>
 
+        @if (flowSeries().points.length > 0) {
           <div class="flow-bars-row" aria-label="Barras diarias de rendimiento">
             @for (pt of flowSeries().points; track pt.period) {
               <div class="flow-bar-col" [title]="pt.period + ': ' + fmtVes(pt.pnlVes)">
@@ -269,24 +291,92 @@
               </div>
             }
           </div>
-        </article>
+        }
 
-        <!-- Card 2: SVG Donut by Bank Account -->
-        <article class="stats-bento-card">
-          <div class="bento-card-head">
-            <h3>Distribución por Banco</h3>
-            @if (bankFilter()) {
-              <button type="button" class="btn btn-secondary btn-sm" (click)="setBankFilter('')">
-                Ver todos
-              </button>
+        <!-- Period breakdown table -->
+        @if (rows().length > 0) {
+          <div class="compact-table-wrap">
+            <table class="glass-table font-mono">
+              <thead>
+                <tr>
+                  <th>Período</th>
+                  <th>Ops</th>
+                  <th>Volumen</th>
+                  <th>Comisiones</th>
+                  <th>PnL VES</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of rows().slice(0, 8); track row.period) {
+                  <tr>
+                    <td>{{ row.period }}</td>
+                    <td>{{ row.operations }}</td>
+                    <td>{{ fmtNum(row.volumeUsdt) }}</td>
+                    <td>{{ fmtVes(row.fees) }}</td>
+                    <td [class.positive]="row.pnlVes >= 0" [class.negative]="row.pnlVes < 0">
+                      {{ fmtVes(row.pnlVes) }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <!-- Right Column: 24h Tilt Heatmap + Bank Rail Donut -->
+      <div class="overview-side-stack">
+        <!-- Heatmap Horario de Riesgo & Tilt (24h) -->
+        <section class="glass-card panel-pad">
+          <div class="card-head">
+            <div>
+              <h2>Heatmap Horario de Riesgo &amp; Tilt (24h)</h2>
+              <p class="card-sub">
+                Regla de Oro (≥ 0.50%):
+                @if (spreadDiscipline().assessmentStatus === 'ASSESSED') {
+                  {{ spreadDiscipline().complianceRatePct }}% cumplimiento
+                } @else {
+                  Sin ciclos cerrados
+                }
+              </p>
+            </div>
+            <span class="kpi-chip font-mono">
+              Lucro cesante: {{ fmtUsd(spreadDiscipline().estimatedSacrificedProfitUsdt) }}
+            </span>
+          </div>
+
+          <div class="tilt-heatmap-grid" aria-label="Matriz de incidencias por hora UTC">
+            @for (cell of hourlyHeatCells(); track cell.hour) {
+              <div
+                class="tilt-cell font-mono"
+                [class.tilt-ok]="cell.level === 'ok'"
+                [class.tilt-warn]="cell.level === 'warn'"
+                [class.tilt-crit]="cell.level === 'crit'"
+                [title]="cell.label + ':00 UTC — ' + cell.count + ' incidencia(s)'"
+              >
+                {{ cell.label }}
+              </div>
             }
+          </div>
+        </section>
+
+        <!-- Distribución por Rail Bancario -->
+        <section class="glass-card panel-pad">
+          <div class="card-head">
+            <div>
+              <h2>Distribución por Rail Bancario</h2>
+              <p class="card-sub">Saturación bancaria máx.: {{ complianceTelemetry().maxBankUsagePct }}%</p>
+            </div>
+            <button type="button" class="stats-btn stats-btn-ghost stats-btn-sm" (click)="exportFilteredCsv()">
+              CSV FIFO
+            </button>
           </div>
 
           <div class="donut-layout">
-            <svg class="donut-svg" viewBox="0 0 112 112" aria-label="Distribución de volumen por banco">
+            <svg class="donut-svg" viewBox="0 0 110 110" aria-label="Distribución de volumen por banco">
               <circle
-                cx="56"
-                cy="56"
+                cx="55"
+                cy="55"
                 r="42"
                 fill="none"
                 stroke="var(--stats-border)"
@@ -294,602 +384,597 @@
               />
               @for (slice of bankBreakdown(); track slice.key) {
                 <circle
-                  cx="56"
-                  cy="56"
+                  cx="55"
+                  cy="55"
                   r="42"
                   fill="none"
                   [attr.stroke]="slice.color"
                   stroke-width="14"
                   [attr.stroke-dasharray]="slice.dashArray"
                   [attr.stroke-dashoffset]="slice.dashOffset"
+                  transform="rotate(-90 55 55)"
                 />
               }
             </svg>
 
             <div class="donut-legend">
               @for (slice of bankBreakdown(); track slice.key) {
-                <button
-                  type="button"
-                  class="donut-legend-row"
-                  [class.active]="bankFilter() === slice.key"
-                  (click)="slice.key !== 'mesa-bcv' && slice.key !== 'unassigned' ? setBankFilter(bankFilter() === slice.key ? '' : slice.key) : null"
-                >
-                  <span class="legend-dot" [style.background]="slice.color"></span>
-                  <span class="legend-name">{{ slice.label }}</span>
+                <div class="legend-row">
+                  <span class="legend-label">{{ slice.label }}</span>
                   <strong class="font-mono">{{ slice.sharePct }}%</strong>
-                </button>
+                </div>
+              } @empty {
+                <p class="note">Sin operaciones bancarias clasificadas.</p>
               }
             </div>
           </div>
-        </article>
-
-        <!-- Card 3: SUDEBAN Discipline & Fraud Telemetry Gauge -->
-        <article class="stats-bento-card">
-          <div class="bento-card-head">
-            <h3>Disciplina &amp; SUDEBAN</h3>
-            <span
-              class="badge font-mono"
-              [class.badge-accent]="spreadDiscipline().assessmentStatus === 'ASSESSED' && !spreadDiscipline().tiltDetected"
-              [class.badge-warn]="spreadDiscipline().tiltDetected && spreadDiscipline().tiltSeverity !== 'SEVERE'"
-              [class.badge-danger]="spreadDiscipline().tiltSeverity === 'SEVERE'"
-              [class.badge-muted]="spreadDiscipline().assessmentStatus === 'NOT_ASSESSED'"
-            >
-              {{ spreadDiscipline().assessmentStatus === 'NOT_ASSESSED' ? 'SIN CICLOS FIFO' : spreadDiscipline().tiltSeverity }}
-            </span>
-          </div>
-
-          <div class="gauge-wrap">
-            <svg class="gauge-svg" viewBox="0 0 120 76" aria-label="Medidor de cumplimiento">
-              <path
-                d="M 16 64 A 44 44 0 0 1 104 64"
-                fill="none"
-                stroke="var(--stats-border)"
-                stroke-width="10"
-                stroke-linecap="round"
-                pathLength="100"
-              />
-              <path
-                d="M 16 64 A 44 44 0 0 1 104 64"
-                fill="none"
-                [attr.stroke]="(complianceTelemetry().compositeScore ?? 0) >= 75 ? 'var(--ok)' : 'var(--warn)'"
-                stroke-width="10"
-                stroke-linecap="round"
-                pathLength="100"
-                [attr.stroke-dasharray]="(complianceTelemetry().compositeScore ?? 0) + ' 100'"
-              />
-            </svg>
-            <div>
-              <div class="gauge-score-text">
-                {{ complianceTelemetry().compositeScore !== null ? complianceTelemetry().compositeScore + '%' : 'N/D' }}
-              </div>
-              <span class="note">Score Compuesto</span>
-            </div>
-          </div>
-
-          <div class="telemetry-bars">
-            <div class="telemetry-bar-item">
-              <div class="telemetry-bar-meta">
-                <span>Regla de Oro (≥0,50%)</span>
-                <strong class="font-mono">
-                  {{ spreadDiscipline().complianceRatePct !== null ? (spreadDiscipline().complianceRatePct + '%') : 'N/D' }}
-                </strong>
-              </div>
-              <div class="telemetry-track">
-                <div class="telemetry-fill" [style.width.%]="spreadDiscipline().complianceRatePct ?? 0"></div>
-              </div>
-            </div>
-
-            <div class="telemetry-bar-item">
-              <div class="telemetry-bar-meta">
-                <span>Trazabilidad OCR</span>
-                <strong class="font-mono">
-                  {{ complianceTelemetry().ocrCoveragePct !== null ? (complianceTelemetry().ocrCoveragePct + '%') : 'N/D' }}
-                </strong>
-              </div>
-              <div class="telemetry-track">
-                <div class="telemetry-fill gold" [style.width.%]="complianceTelemetry().ocrCoveragePct ?? 0"></div>
-              </div>
-            </div>
-
-            <div class="telemetry-bar-item">
-              <div class="telemetry-bar-meta">
-                <span>Top Contraparte</span>
-                <strong class="font-mono">
-                  {{ complianceTelemetry().topCounterpartySharePct !== null ? (complianceTelemetry().topCounterpartySharePct + '%') : 'N/D' }}
-                </strong>
-              </div>
-              <div class="telemetry-track">
-                <div
-                  class="telemetry-fill"
-                  [class.warn]="(complianceTelemetry().topCounterpartySharePct ?? 0) > 20 && (complianceTelemetry().topCounterpartySharePct ?? 0) <= 50"
-                  [class.danger]="(complianceTelemetry().topCounterpartySharePct ?? 0) > 50"
-                  [style.width.%]="complianceTelemetry().topCounterpartySharePct ?? 0"
-                ></div>
-              </div>
-            </div>
-          </div>
-        </article>
-      </div>
-
-      <div class="stats-bottom-grid">
-        <!-- Bank Velocity Health Today -->
-        <article class="stats-bento-card">
-          <div class="bento-card-head">
-            <h3>Velocidad Bancaria Hoy</h3>
-            <button type="button" class="btn btn-secondary btn-sm" (click)="setWorkspaceTab('stress')">
-              Ir a Estrés &amp; Riesgo →
-            </button>
-          </div>
-          <div class="velocity-list">
-            @for (v of accountsService.accountVelocities().slice(0, 5); track v.accountId) {
-              <div class="velocity-row">
-                <div class="velocity-row-head">
-                  <strong>{{ v.bankName }}</strong>
-                  <span class="font-mono">
-                    {{ v.todayTransactionCount }}/{{ v.maxDailyTransactions }} ops · {{ v.usedPct | number:'1.0-0' }}%
-                  </span>
-                </div>
-                <div class="telemetry-track">
-                  <div
-                    class="telemetry-fill"
-                    [class.warn]="v.isNearThreshold && !v.isAtThreshold"
-                    [class.danger]="v.isAtThreshold"
-                    [style.width.%]="v.usedPct > 100 ? 100 : v.usedPct"
-                  ></div>
-                </div>
-              </div>
-            }
-          </div>
-        </article>
-
-        <!-- Period Breakdown Table (also satisfies E2E Detalle por Período) -->
-        <article class="stats-bento-card data-section">
-          <span class="section-eyebrow">Detalle por Período</span>
-          <div class="table-container">
-            <table class="corporate-table" aria-label="Rendimiento agrupado por período">
-              <thead>
-                <tr>
-                  <th scope="col">{{ period() === 'day' ? 'Día' : period() === 'month' ? 'Mes' : 'Trimestre' }}</th>
-                  <th scope="col">Ops</th>
-                  <th scope="col">Ganancia (Bs)</th>
-                  <th scope="col">Ganancia (USDT)</th>
-                  <th scope="col">Volumen (USDT)</th>
-                  <th scope="col">Comisiones (Bs)</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of rows(); track r.period) {
-                  <tr>
-                    <td class="font-mono">{{ r.period }}</td>
-                    <td class="font-mono">{{ fmtNum(r.operations) }}</td>
-                    <td class="font-mono" [class.positive]="r.pnlVes >= 0" [class.negative]="r.pnlVes < 0">
-                      {{ fmtVes(r.pnlVes) }}
-                    </td>
-                    <td class="font-mono">{{ fmtUsd(r.pnlUsdt) }}</td>
-                    <td class="font-mono">{{ fmtUsd(r.volumeUsdt) }}</td>
-                    <td class="font-mono">{{ fmtVes(r.fees) }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </article>
-      </div>
-    }
-  }
-
-  <!-- WORKSPACE 2: BITÁCORA CALENDARIO -->
-  @if (workspaceTab() === 'calendar') {
-    <div class="data-section">
-      <div class="calendar-header-row">
-        <div>
-          <span class="section-eyebrow">Bitácora Financiera Mensual (Heatmap de Rentabilidad)</span>
-          <h2 class="calendar-header-title">{{ calendarMonthView().monthName }} {{ calendarMonthView().year }}</h2>
-        </div>
-        <div class="actions calendar-nav-actions">
-          <button type="button" class="btn btn-secondary btn-sm" (click)="prevMonth()">◀ Mes Anterior</button>
-          <button type="button" class="btn btn-secondary btn-sm" (click)="nextMonth()">Mes Siguiente ▶</button>
-        </div>
-      </div>
-
-      <div class="stat-grid stats-kpi-grid calendar-kpi-ribbon">
-        <div class="stat-tile out">
-          <span class="stat-label">Días Operativos</span>
-          <span class="stat-value">
-            {{ calendarMonthView().activeTradingDays }}d · {{ calendarMonthView().winRatePct | number:'1.0-0' }}% win
-          </span>
-        </div>
-        <div class="stat-tile out">
-          <span class="stat-label">Ganancia Neta Mes</span>
-          <span
-            class="stat-value"
-            [class.positive]="calendarMonthView().totalPnlVes >= 0"
-            [class.negative]="calendarMonthView().totalPnlVes < 0"
-          >
-            {{ fmtVes(calendarMonthView().totalPnlVes) }}
-          </span>
-        </div>
-        <div class="stat-tile out">
-          <span class="stat-label">Volumen / Ciclos</span>
-          <span class="stat-value">
-            {{ fmtUsd(calendarMonthView().totalVolumeUsdt) }} ({{ calendarMonthView().totalCycles }}c)
-          </span>
-        </div>
-        <div class="stat-tile out">
-          <span class="stat-label">Comisiones Pagadas</span>
-          <span class="stat-value">{{ fmtVes(calendarMonthView().totalFeesVes) }}</span>
-        </div>
-      </div>
-
-      <div class="quantum-bento-grid calendar-master-detail">
-        <div
-          class="calendar-grid-container"
-          [class.bento-span-7]="!!selectedCalendarDay()"
-          [class.bento-span-12]="!selectedCalendarDay()"
-        >
-          <div class="calendar-weekdays">
-            <div>DOM</div><div>LUN</div><div>MAR</div><div>MIÉ</div><div>JUE</div><div>VIE</div><div>SÁB</div>
-          </div>
-          <div class="calendar-cells">
-            @for (d of calendarMonthView().days; track $index) {
-              @if (d === null) {
-                <div class="calendar-cell empty"></div>
-              } @else {
-                <button
-                  type="button"
-                  class="calendar-cell day"
-                  [class.selected]="selectedCalendarDay()?.date === d.date"
-                  [class.has-ops]="d.operationsCount > 0"
-                  [class.heat-1]="d.heatLevel === 1"
-                  [class.heat-2]="d.heatLevel === 2"
-                  [class.heat-3]="d.heatLevel === 3"
-                  [class.heat-4]="d.heatLevel === 4"
-                  [class.loss]="d.hasLoss"
-                  (click)="selectDay(d)"
-                  [attr.aria-label]="'Día ' + d.dayOfMonth + ': ' + d.operationsCount + ' operaciones'"
-                >
-                  <div class="calendar-cell-top">
-                    <span class="day-number font-mono">{{ d.dayOfMonth }}</span>
-                    @if (d.operationsCount > 0) {
-                      <span
-                        class="badge calendar-cycle-badge"
-                        [class.badge-accent]="!d.hasLoss"
-                        [class.badge-danger]="d.hasLoss"
-                      >
-                        {{ d.completedCycles }} {{ d.completedCycles === 1 ? 'vuelta' : 'vueltas' }}
-                      </span>
-                    }
-                  </div>
-
-                  @if (d.operationsCount > 0) {
-                    <span class="calendar-mobile-dot" [class.loss]="d.hasLoss" aria-hidden="true"></span>
-                    <div class="calendar-cell-metrics">
-                      <div class="calendar-cell-pnl font-mono" [class.positive]="d.pnlVes >= 0" [class.negative]="d.pnlVes < 0">
-                        {{ d.pnlVes >= 0 ? '+' : '' }}{{ fmtVes(d.pnlVes) }}
-                      </div>
-                      <div class="calendar-cell-vol font-mono">{{ fmtUsd(d.volumeUsdt) }}</div>
-                    </div>
-                  } @else {
-                    <div class="calendar-cell-idle">—</div>
-                  }
-                </button>
-              }
-            }
-          </div>
-        </div>
-
-        @if (selectedCalendarDay(); as day) {
-          <div class="day-inspection-panel bento-span-5 quantum-sticky-col">
-            <div class="day-inspection-head">
-              <div>
-                <span class="section-eyebrow">Auditoría del Día Seleccionado</span>
-                <h3>Jornada del {{ day.date }}</h3>
-              </div>
-              <span class="day-inspection-pnl font-mono" [class.positive]="day.pnlVes >= 0" [class.negative]="day.pnlVes < 0">
-                PnL: {{ day.pnlVes >= 0 ? '+' : '' }}{{ fmtVes(day.pnlVes) }}
-                @if (liveMarketRate().rate) {
-                  (~{{ fmtUsd(day.pnlUsdt) }})
-                }
-              </span>
-            </div>
-
-            @if (selectedDayOps().length === 0) {
-              <p class="note">Sin operaciones registradas en este día.</p>
-            } @else {
-              <div class="table-container">
-                <table class="corporate-table" aria-label="Auditoría detallada de operaciones del día">
-                  <thead>
-                    <tr>
-                      <th scope="col">Hora</th>
-                      <th scope="col">Tipo</th>
-                      <th scope="col">USDT</th>
-                      <th scope="col">Tasa</th>
-                      <th scope="col">VES Total</th>
-                      <th scope="col">Comisión</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (op of selectedDayOps(); track op.id) {
-                      <tr>
-                        <td class="font-mono text-muted">{{ op.timestamp | slice:11:16 }}</td>
-                        <td>
-                          <span
-                            class="badge"
-                            [class.badge-buy]="op.type === 'buy'"
-                            [class.badge-sell]="op.type === 'sell'"
-                            [class.badge-muted]="op.type === 'assign'"
-                          >
-                            {{ op.type === 'buy' ? 'COMPRA' : op.type === 'sell' ? 'VENTA' : 'ASIGNACIÓN' }}
-                          </span>
-                        </td>
-                        <td class="font-mono">{{ fmtUsd(op.usdtAmount) }}</td>
-                        <td class="font-mono">{{ op.price | number:'1.2-2' }}</td>
-                        <td class="font-mono">{{ fmtVes(op.vesAmount) }}</td>
-                        <td class="font-mono">{{ fmtVes(op.fees) }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            }
-          </div>
-        }
+        </section>
       </div>
     </div>
   }
 
-  <!-- WORKSPACE 3: SESIONES DE TRADING -->
-  @if (workspaceTab() === 'session') {
-    <div class="data-section">
-      <span class="section-eyebrow">Historial de Jornadas Operativas</span>
-      @if (sessionSummaries().length === 0) {
-        <p class="note">No se han registrado sesiones de trading aún. Inicia tu primera jornada desde el Centro de Control.</p>
-      } @else {
-        <div class="table-container">
-          <table class="corporate-table" aria-label="Historial de jornadas operativas registradas">
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB 2: FISCAL & FIFO LOTES + BÓVEDA FORENSE SHA-256                 -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  @if (workspaceTab() === 'fiscal') {
+    <div class="fiscal-bento-grid">
+      <!-- Libro Fiscal FIFO Lote a Lote -->
+      <section class="glass-card panel-pad">
+        <div class="card-head">
+          <div>
+            <h2>Libro Fiscal FIFO — Trazabilidad Lote a Lote</h2>
+            <p class="card-sub">
+              Costo base abierto: {{ fmtVes(fifoSummary().openInventoryCostBasisVes) }} · Ganancia realizada: {{ fmtUsd(fifoSummary().realizedPnlUsdt) }}
+            </p>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="stats-btn stats-btn-ghost stats-btn-sm" (click)="exportFilteredCsv()">
+              Exportar CSV Fiscal Sanitizado
+            </button>
+            <button
+              type="button"
+              class="stats-btn stats-btn-emerald stats-btn-sm"
+              [disabled]="evidenceSealing()"
+              (click)="sealFifoDossierToVault('fifo_export')"
+            >
+              Sellar Dossier FIFO (SHA-256)
+            </button>
+          </div>
+        </div>
+
+        <div class="compact-table-wrap">
+          <table class="glass-table font-mono">
             <thead>
               <tr>
-                <th scope="col">Inicio / Fecha</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Duración</th>
-                <th scope="col">Ops</th>
-                <th scope="col">PnL (Bs)</th>
-                <th scope="col">PnL (USDT)</th>
-                <th scope="col">Rotación</th>
-                <th scope="col">Disciplina</th>
-                <th scope="col" class="text-left">Observaciones</th>
+                <th>Lote</th>
+                <th>Fecha</th>
+                <th>Par</th>
+                <th>Volumen</th>
+                <th>Costo Base Bs</th>
+                <th>PnL Realizado</th>
+                <th>Ref. Bancaria</th>
+                <th>Estado</th>
               </tr>
             </thead>
             <tbody>
-              @for (s of sessionSummaries(); track s.session.id) {
+              @for (row of fifoLedgerRows(); track row.lotId + row.timestamp) {
                 <tr>
-                  <td class="font-mono text-muted">{{ s.session.startTime | slice:0:16 }}</td>
+                  <td>{{ row.lotId }}</td>
+                  <td>{{ row.timestamp ? (row.timestamp | date:'dd/MM HH:mm') : '—' }}</td>
+                  <td>{{ row.pair }}</td>
+                  <td>{{ fmtNum(row.volumeUsdt) }}</td>
+                  <td>{{ fmtVes(row.costBasisVes) }}</td>
+                  <td [class.positive]="row.pnlUsdt > 0" [class.negative]="row.pnlUsdt < 0">
+                    {{ row.status === 'CERRADO FIFO' ? fmtUsd(row.pnlUsdt) : '—' }}
+                  </td>
+                  <td>{{ row.receiptReference }}</td>
                   <td>
-                    <span class="badge" [class.badge-accent]="s.isOpen" [class.badge-muted]="!s.isOpen">
-                      {{ s.isOpen ? 'En curso' : 'Cerrada' }}
+                    <span
+                      class="status-pill"
+                      [class.pill-ok]="row.status === 'CERRADO FIFO'"
+                      [class.pill-warn]="row.status === 'ABIERTO'"
+                    >
+                      {{ row.status }}
                     </span>
                   </td>
-                  <td class="font-mono">{{ formatDuration(s.durationMs) }}</td>
-                  <td class="font-mono">{{ s.operationsCount }}</td>
-                  <td class="font-mono" [class.positive]="s.pnlVes >= 0" [class.negative]="s.pnlVes < 0">
-                    {{ fmtVes(s.pnlVes) }}
-                  </td>
-                  <td class="font-mono">{{ fmtUsd(s.pnlUsdt) }}</td>
-                  <td class="font-mono">{{ s.turnoverRatePerHour }} ops/h</td>
-                  <td>{{ formatRating(s.session.disciplineRating) }}</td>
-                  <td class="text-left">{{ s.session.notes || '—' }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="note">Sin lotes FIFO disponibles en el filtro actual.</td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
-      }
+      </section>
+
+      <!-- Bóveda Forense SHA-256 & Cloud Sync -->
+      <section class="glass-card panel-pad">
+        <div class="card-head">
+          <div>
+            <h2>Bóveda Forense SHA-256 &amp; Respaldo</h2>
+            <p class="card-sub">Expedientes inmutables con checksum criptográfico local y respaldo cifrado.</p>
+          </div>
+          <button
+            type="button"
+            class="stats-btn stats-btn-ghost stats-btn-sm"
+            (click)="refreshJournalAndIntegrity()"
+          >
+            ↻ Refrescar
+          </button>
+        </div>
+
+        <div class="vault-list">
+          @for (file of mcpService.evidenceFiles().slice(0, 8); track file.filename) {
+            <div class="vault-item font-mono">
+              <div class="vault-item-top">
+                <strong>{{ file.filename }}</strong>
+                <span class="status-pill pill-ok">SHA-256</span>
+              </div>
+              <div class="vault-item-meta">
+                <span>{{ file.sha256.slice(0, 16) }}…</span>
+                <span>{{ file.sizeBytes | number }} bytes · {{ file.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
+              </div>
+            </div>
+          } @empty {
+            <p class="note">
+              Sin dossieres sellados todavía. Usa "Sellar Cierre SHA-256" desde Electron Desktop para generar evidencia auditable.
+            </p>
+          }
+        </div>
+
+        <div class="vault-actions">
+          <button
+            type="button"
+            class="stats-btn stats-btn-ghost"
+            [disabled]="cloudSyncLoading()"
+            (click)="backupLedgerToDrive()"
+          >
+            Respaldar Snapshot en Google Drive
+          </button>
+          <button
+            type="button"
+            class="stats-btn stats-btn-ghost"
+            [disabled]="cloudSyncLoading()"
+            (click)="syncLatestTradeToSheets()"
+          >
+            Sincronizar Última Op en Sheets
+          </button>
+        </div>
+      </section>
     </div>
   }
 
-  <!-- WORKSPACE 4: ESTRÉS CAMBIARIO & EXPOSICIÓN MCP -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB 3: BITÁCORA CALENDARIO                                          -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  @if (workspaceTab() === 'calendar') {
+    <section class="glass-card panel-pad">
+      <div class="card-head">
+        <div>
+          <h2>Bitácora Calendario — {{ calendarYear() }}-{{ calendarMonth() | number:'2.0-0' }}</h2>
+          <p class="card-sub">
+            {{ calendarMonthView().totalOperations }} operaciones · PnL mensual {{ fmtVes(calendarMonthView().totalPnlVes) }}
+          </p>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="stats-btn stats-btn-ghost stats-btn-sm" (click)="prevMonth()">‹ Anterior</button>
+          <button type="button" class="stats-btn stats-btn-ghost stats-btn-sm" (click)="nextMonth()">Siguiente ›</button>
+          @if (dayAppliedFromParam) {
+            <button type="button" class="stats-btn stats-btn-gold stats-btn-sm" (click)="clearDayFilter()">
+              Limpiar fecha ({{ dayParamDate }})
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="calendar-grid">
+        @for (day of calendarMonthView().days; track $index) {
+          @if (day) {
+            <button
+              type="button"
+              class="calendar-cell day font-mono"
+              [class.has-ops]="day.operationsCount > 0"
+              [class.heat-1]="day.operationsCount > 0 && day.pnlVes >= 0 && day.operationsCount <= 2"
+              [class.heat-2]="day.operationsCount > 2 && day.pnlVes >= 0 && day.operationsCount <= 5"
+              [class.heat-3]="day.operationsCount > 5 && day.pnlVes >= 0"
+              [class.loss]="day.operationsCount > 0 && day.pnlVes < 0"
+              [class.selected]="selectedCalendarDay()?.date === day.date"
+              (click)="selectDay(day)"
+            >
+              <span class="cal-day-num">{{ day.date.slice(8, 10) }}</span>
+              @if (day.operationsCount > 0) {
+                <span class="cal-day-ops">{{ day.operationsCount }} ops</span>
+                <span class="cal-day-pnl">{{ fmtVes(day.pnlVes) }}</span>
+              }
+            </button>
+          } @else {
+            <div class="calendar-cell empty"></div>
+          }
+        }
+      </div>
+
+      @if (selectedCalendarDay(); as sel) {
+        <div class="day-inspection-panel">
+          <div class="card-head">
+            <h3>Detalle del {{ sel.date }} ({{ sel.operationsCount }} ops)</h3>
+            <span class="font-mono" [class.positive]="sel.pnlVes >= 0" [class.negative]="sel.pnlVes < 0">
+              {{ fmtVes(sel.pnlVes) }}
+            </span>
+          </div>
+          <div class="compact-table-wrap">
+            <table class="glass-table font-mono">
+              <thead>
+                <tr>
+                  <th>Hora</th>
+                  <th>Tipo</th>
+                  <th>Par</th>
+                  <th>Volumen</th>
+                  <th>Precio</th>
+                  <th>Ref.</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (op of selectedDayOps(); track op.id) {
+                  <tr>
+                    <td>{{ op.timestamp | date:'HH:mm' }}</td>
+                    <td>{{ op.type === 'buy' ? 'COMPRA' : 'VENTA' }}</td>
+                    <td>{{ op.pair }}</td>
+                    <td>{{ fmtNum(op.usdtAmount) }}</td>
+                    <td>{{ fmtVes(op.price) }}</td>
+                    <td>{{ op.receiptReference || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB 4: FORENSE, TILT, RECONCILIACIÓN SQLITE & SESIONES              -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  @if (workspaceTab() === 'forensic' || workspaceTab() === 'session') {
+    <div class="forensic-grid">
+      <section class="glass-card panel-pad">
+        <div class="card-head">
+          <div>
+            <h2>Auditoría Forense &amp; Detector de Tilt (MCP)</h2>
+            <p class="card-sub">Evalúa fugas de margen (&lt;0.50%), racha de errores y franjas horarias críticas.</p>
+          </div>
+          <button
+            type="button"
+            class="stats-btn stats-btn-emerald stats-btn-sm"
+            [disabled]="forensicDossierLoading()"
+            (click)="runForensicAnalytics()"
+          >
+            {{ forensicDossierLoading() ? 'Auditando…' : 'Ejecutar Auditoría Forense MCP' }}
+          </button>
+        </div>
+
+        <div class="tilt-heatmap-grid">
+          @for (cell of hourlyHeatCells(); track cell.hour) {
+            <div
+              class="tilt-cell font-mono"
+              [class.tilt-ok]="cell.level === 'ok'"
+              [class.tilt-warn]="cell.level === 'warn'"
+              [class.tilt-crit]="cell.level === 'crit'"
+            >
+              <span>{{ cell.label }}h</span>
+              <small>{{ cell.count }}</small>
+            </div>
+          }
+        </div>
+
+        @if (forensicDossierResult(); as fdr) {
+          <div class="mcp-result-box">
+            <div class="mcp-kv-row">
+              <span>Veredicto Forense:</span>
+              <strong class="font-mono">{{ fdr.executiveVerdict }}</strong>
+            </div>
+            <div class="mcp-kv-row">
+              <span>Tilt Detectado:</span>
+              <strong class="font-mono">{{ fdr.tiltDetected ? 'SÍ — Revisar disciplina' : 'NO' }}</strong>
+            </div>
+            <div class="mcp-kv-row">
+              <span>Lucro Cesante Estimado:</span>
+              <strong class="font-mono">{{ fmtUsd(fdr.sacrificedProfitUsdt ?? 0) }}</strong>
+            </div>
+          </div>
+        }
+      </section>
+
+      <section class="glass-card panel-pad">
+        <div class="card-head">
+          <div>
+            <h2>Reconciliación SQLite WAL &amp; Bitácora Local</h2>
+            <p class="card-sub">Cruce entre operaciones en UI y persistencia SQLite WAL + eventos de auditoría.</p>
+          </div>
+          <button
+            type="button"
+            class="stats-btn stats-btn-ghost stats-btn-sm"
+            (click)="refreshJournalAndIntegrity()"
+          >
+            ↻ Conciliar
+          </button>
+        </div>
+
+        <div class="mcp-result-box">
+          @if (sqliteLedgerReconcile(); as rec) {
+            <div class="mcp-kv-row">
+              <span>Ops SQLite vs UI:</span>
+              <strong class="font-mono">{{ rec.sqliteOpsCount }} SQLite / {{ rec.uiOpsCount }} UI (Δ {{ rec.delta }})</strong>
+            </div>
+            <div class="mcp-kv-row">
+              <span>Volumen SQLite (Compra / Venta):</span>
+              <strong class="font-mono">{{ fmtUsd(rec.buyVolumeUsdt) }} / {{ fmtUsd(rec.sellVolumeUsdt) }}</strong>
+            </div>
+          } @else {
+            <p class="note">Puente SQLite WAL no conectado en este entorno (solo disponible en Electron Desktop).</p>
+          }
+        </div>
+
+        @if (sessionSummaries().length > 0) {
+          <h3 class="sub-heading">Sesiones de Trading</h3>
+          <div class="compact-table-wrap">
+            <table class="glass-table font-mono">
+              <thead>
+                <tr>
+                  <th>Sesión</th>
+                  <th>Ops</th>
+                  <th>Duración</th>
+                  <th>Rating</th>
+                  <th>PnL VES</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (s of sessionSummaries().slice(0, 6); track s.session.id) {
+                  <tr>
+                    <td>{{ s.session.startTime | date:'dd/MM HH:mm' }}</td>
+                    <td>{{ s.operationsCount }}</td>
+                    <td>{{ formatDuration(s.durationMs) }}</td>
+                    <td>{{ formatRating(s.session.disciplineRating) }}</td>
+                    <td>{{ fmtVes(s.pnlVes) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        @if (recentAuditEvents().length > 0) {
+          <h3 class="sub-heading">Eventos Recientes de Auditoría</h3>
+          <div class="audit-feed">
+            @for (ev of recentAuditEvents().slice(0, 6); track ev.id) {
+              <div class="audit-feed-row font-mono">
+                <span>{{ ev.timestamp | date:'dd/MM HH:mm' }}</span>
+                <span>{{ ev.action }}</span>
+                <span class="status-pill">{{ ev.category }}</span>
+              </div>
+            }
+          </div>
+        }
+      </section>
+    </div>
+  }
+
+  <!-- ════════════════════════════════════════════════════════════════════ -->
+  <!-- TAB 5: ESTRÉS CAMBIARIO, GRAFO REAL KYC & DECISION JOURNAL          -->
+  <!-- ════════════════════════════════════════════════════════════════════ -->
   @if (workspaceTab() === 'stress') {
     <div class="stats-mcp-grid">
-      <!-- Tool 1: stress_test_portfolio -->
-      <app-ui-card variant="terminal">
-        <app-ui-panel-header icon="⚡" title="Prueba de Estrés Cambiario & Drawdown">
-          <app-ui-chip uiHeaderActions variant="gold" class="font-mono">MCP: stress_test</app-ui-chip>
-        </app-ui-panel-header>
+      <!-- Card 1: Estrés Cambiario (MCP stress_test_portfolio) -->
+      <section class="glass-card panel-pad">
+        <div class="card-head">
+          <div>
+            <h2>Estrés Cambiario (MCP)</h2>
+            <p class="card-sub">Impacto por devaluación +10% / +20% / +35% según cobertura real.</p>
+          </div>
+          <div class="glass-segmented" role="group" aria-label="Cobertura hedge">
+            <button type="button" [class.active]="stressHedgedPct() === 0" (click)="setStressHedgedPct(0)">0%</button>
+            <button type="button" [class.active]="stressHedgedPct() === 50" (click)="setStressHedgedPct(50)">50%</button>
+            <button type="button" [class.active]="stressHedgedPct() === 100" (click)="setStressHedgedPct(100)">100%</button>
+          </div>
+        </div>
 
-        <div class="stats-stress-inputs">
-          <div class="terminal-field">
-            <label class="terminal-label" for="stress-usdt">Capital USDT</label>
+        <div class="stress-inputs-grid">
+          <div class="field-group">
+            <label for="stress-usdt">Capital USDT</label>
             <input
               id="stress-usdt"
               type="number"
-              class="terminal-input font-mono"
+              class="glass-input font-mono"
               [value]="stressUsdtCapital()"
               (input)="stressUsdtCapital.set(+$any($event.target).value)"
             />
           </div>
-          <div class="terminal-field">
-            <label class="terminal-label" for="stress-ves">Capital VES</label>
+          <div class="field-group">
+            <label for="stress-ves">Capital VES</label>
             <input
               id="stress-ves"
               type="number"
-              class="terminal-input font-mono"
+              class="glass-input font-mono"
               [value]="stressVesCapital()"
               (input)="stressVesCapital.set(+$any($event.target).value)"
             />
           </div>
-          <div class="terminal-field">
-            <label class="terminal-label" for="stress-rate">Tasa Ref. (VES)</label>
+          <div class="field-group">
+            <label for="stress-rate">Tasa Ref. (Bs)</label>
             <input
               id="stress-rate"
               type="number"
-              class="terminal-input font-mono"
+              class="glass-input font-mono"
               [value]="stressRefRate()"
               (input)="stressRefRate.set(+$any($event.target).value)"
             />
           </div>
         </div>
 
-        <div class="mcp-action-row">
-          <button type="button" class="btn btn-secondary btn-sm" (click)="syncLiveCapitalToStress()">
-            ↻ Cargar Capital Real
+        <div class="btn-group">
+          <button type="button" class="stats-btn stats-btn-ghost stats-btn-sm" (click)="syncLiveCapitalToStress()">
+            ↻ Capital Real
           </button>
           <button
             type="button"
-            class="btn btn-primary btn-sm mcp-full-btn"
-            (click)="runStressTest()"
+            class="stats-btn stats-btn-emerald stats-btn-sm"
             [disabled]="mcpStressTesting()"
+            (click)="runStressTest()"
           >
-            {{ mcpStressTesting() ? 'Simulando Escenarios...' : '💥 Ejecutar Stress Test' }}
+            {{ mcpStressTesting() ? 'Simulando…' : 'Ejecutar Stress Test' }}
           </button>
         </div>
 
         @if (mcpStressError(); as err) {
-          <div class="mcp-result-box danger-accent" role="alert">
-            <span>{{ err }}</span>
-          </div>
+          <div class="mcp-result-box box-danger" role="alert">{{ err }}</div>
         }
 
         @if (mcpStressResult(); as st) {
-          <div class="mcp-result-box warn-accent">
+          <div class="mcp-result-box">
             <div class="mcp-kv-row">
-              <span class="text-muted">Valor Inicial Cartera:</span>
+              <span>Cartera Base (Cobertura {{ st.hedgedPct ?? stressHedgedPct() }}%):</span>
               <strong class="font-mono">
                 {{
                   (st.baselinePortfolioValueUsdt ??
                     st.totalPortfolioValueUsdt ??
                     (stressRefRate() > 0 ? stressUsdtCapital() + stressVesCapital() / stressRefRate() : 0))
                     | number:'1.2-2'
-                }}
-                USDT
+                }} USDT
               </strong>
             </div>
             @if (st.scenarios; as scenarios) {
               @for (sc of scenarios; track sc.devaluationPct) {
-                <div class="mcp-kv-row">
+                <div class="mcp-kv-row font-mono">
                   <span>Devaluación +{{ sc.devaluationPct }}%:</span>
-                  <span class="font-mono negative">
-                    Pérdida: -{{ (sc.lossUsdt ?? sc.unhedgedLossUsdt ?? 0) | number:'1.2-2' }} USDT
+                  <span class="negative">
+                    -{{ (sc.lossUsdt ?? sc.unhedgedLossUsdt ?? 0) | number:'1.2-2' }} USDT
                   </span>
                 </div>
               }
-            } @else {
-              <p class="note">El simulador no devolvió escenarios con la tasa indicada.</p>
             }
           </div>
         }
-      </app-ui-card>
+      </section>
 
-      <!-- Tool 2: audit_counterparty_exposure (Zero Fake Greens!) -->
-      <app-ui-card variant="terminal">
-        <app-ui-panel-header icon="👥" title="Auditoría de Exposición & Contrapartes">
-          <app-ui-chip uiHeaderActions variant="accent" class="font-mono">MCP: counterparty_audit</app-ui-chip>
-        </app-ui-panel-header>
-
-        <div class="mcp-result-box">
-          <div class="mcp-kv-row">
-            <span class="text-muted">Concentración Local (Ledger):</span>
-            <strong class="font-mono">
-              @if (complianceTelemetry().topCounterpartySharePct !== null) {
-                {{ complianceTelemetry().topCounterpartyAlias }} ({{ complianceTelemetry().topCounterpartySharePct }}%)
-              } @else {
-                Sin operaciones registradas
-              }
-            </strong>
+      <!-- Card 2: Grafo Real de Contrapartes & KYC -->
+      <section class="glass-card panel-pad">
+        <div class="card-head">
+          <div>
+            <h2>Grafo Real de Contrapartes &amp; KYC</h2>
+            <p class="card-sub">Concentración sobre tu ledger real (límite institucional ≤ 20%).</p>
           </div>
-          <div class="mcp-kv-row">
-            <span class="text-muted">Umbral Institucional:</span>
-            <span class="font-mono">≤ 20% por contraparte</span>
-          </div>
+          <span class="kpi-chip font-mono">{{ counterpartyBreakdown().length }} activas</span>
         </div>
 
-        <div class="mcp-action-row mcp-audit-actions">
+        @if (counterpartyBreakdown().length > 0) {
+          <div class="cp-list">
+            @for (cp of counterpartyBreakdown().slice(0, 4); track cp.alias) {
+              <div class="cp-row font-mono">
+                <span class="truncate-alias">{{ cp.alias }}</span>
+                <span [class.negative]="cp.exceedsLimit">{{ cp.sharePct }}% ({{ fmtUsd(cp.volumeUsdt) }})</span>
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="note">Sin contrapartes registradas en el filtro actual.</p>
+        }
+
+        <div class="btn-group">
           <button
             type="button"
-            class="btn btn-secondary btn-sm mcp-full-btn"
-            (click)="runCounterpartyAudit()"
+            class="stats-btn stats-btn-emerald stats-btn-sm"
             [disabled]="mcpAuditing()"
+            (click)="runCounterpartyAudit()"
           >
-            {{ mcpAuditing() ? 'Auditando...' : '🔍 Ejecutar Auditoría MCP de Contrapartes' }}
+            {{ mcpAuditing() ? 'Auditando…' : 'Auditar Contrapartes (MCP)' }}
+          </button>
+          <button
+            type="button"
+            class="stats-btn stats-btn-ghost stats-btn-sm"
+            [disabled]="disputeDraftLoading()"
+            (click)="compileLatestDisputeDossier()"
+          >
+            {{ disputeDraftLoading() ? 'Compilando…' : 'Compilar Disputa' }}
           </button>
         </div>
 
         @if (mcpAuditError(); as err) {
-          <div class="mcp-result-box danger-accent" role="alert">
-            <span>{{ err }}</span>
-          </div>
+          <div class="mcp-result-box box-danger" role="alert">{{ err }}</div>
         }
 
         @if (mcpCounterpartyAuditResult(); as cpa) {
           <div
             class="mcp-result-box"
-            [class.ok-accent]="cpa.complianceVerdict === 'APPROVED_FOR_TRADING' || cpa.isSafeForInstitutionalTrading === true"
-            [class.warn-accent]="cpa.complianceVerdict === 'UNVERIFIED_NO_COUNTERPARTY_LEDGER' || cpa.isSafeForInstitutionalTrading === null"
-            [class.danger-accent]="cpa.complianceVerdict === 'BLOCKED_FRAUD_RISK' || cpa.isSafeForInstitutionalTrading === false"
+            [class.box-ok]="cpa.complianceVerdict === 'APPROVED_FOR_TRADING' || cpa.isSafeForInstitutionalTrading === true"
+            [class.box-warn]="cpa.complianceVerdict === 'UNVERIFIED_NO_COUNTERPARTY_LEDGER' || cpa.isSafeForInstitutionalTrading === null"
+            [class.box-danger]="cpa.complianceVerdict === 'BLOCKED_FRAUD_RISK' || cpa.isSafeForInstitutionalTrading === false"
           >
             <div class="mcp-kv-row">
-              <span class="text-muted">Veredicto Motor MCP:</span>
-              <span
-                class="badge font-mono"
-                [class.badge-accent]="cpa.complianceVerdict === 'APPROVED_FOR_TRADING'"
-                [class.badge-warn]="!cpa.complianceVerdict || cpa.complianceVerdict === 'UNVERIFIED_NO_COUNTERPARTY_LEDGER'"
-                [class.badge-danger]="cpa.complianceVerdict === 'BLOCKED_FRAUD_RISK'"
-              >
-                {{ cpa.complianceVerdict || cpa.unavailableReason || 'SIN_VEREDICTO' }}
-              </span>
+              <span>Veredicto MCP:</span>
+              <strong class="font-mono">{{ cpa.complianceVerdict || cpa.unavailableReason || 'SIN_VEREDICTO' }}</strong>
             </div>
             <div class="mcp-kv-row">
-              <span class="text-muted">Contrapartes Únicas (MCP):</span>
-              <strong class="font-mono">
-                {{ cpa.uniqueCounterpartiesCount !== null && cpa.uniqueCounterpartiesCount !== undefined ? cpa.uniqueCounterpartiesCount : 'N/D' }}
-              </strong>
+              <span>Contrapartes Únicas:</span>
+              <strong class="font-mono">{{ cpa.uniqueCounterpartiesCount ?? 'N/D' }}</strong>
             </div>
             <div class="mcp-kv-row">
-              <span class="text-muted">Alertas / Riesgo Triangulación:</span>
+              <span>Estado Triangulación:</span>
               <strong class="font-mono">
                 @if (cpa.isSafeForInstitutionalTrading === true) {
                   <span class="positive">Aprobado</span>
                 } @else if (cpa.isSafeForInstitutionalTrading === false) {
                   <span class="negative">Riesgo / Bloqueado ({{ cpa.flaggedCounterpartiesCount ?? '!' }})</span>
                 } @else {
-                  <span>No verificable ({{ cpa.unavailableReason || 'Sin ledger KYC externo' }})</span>
+                  <span>No verificable ({{ cpa.unavailableReason || 'Sin ledger KYC' }})</span>
                 }
               </strong>
             </div>
           </div>
         }
-      </app-ui-card>
 
-      <!-- Tool 3: Decision Journal Self-Audit & SQLite/SHA-256 Evidence Integrity -->
-      <app-ui-card variant="terminal">
-        <app-ui-panel-header icon="📒" title="Decision Journal & Integridad Forense">
-          <app-ui-chip
-            uiHeaderActions
-            [variant]="journalService?.availability?.degraded ? 'gold' : 'accent'"
-            class="font-mono"
+        @if (disputeDraftResult(); as dd) {
+          <div class="mcp-result-box">
+            <strong class="font-mono">Borrador Disputa · {{ dd.orderId }}</strong>
+            <p class="note">{{ dd.summary }}</p>
+          </div>
+        }
+      </section>
+
+      <!-- Card 3: Decision Journal Self-Audit & SQLite WAL Integrity -->
+      <section class="glass-card panel-pad">
+        <div class="card-head">
+          <div>
+            <h2>Decision Journal &amp; SQLite WAL</h2>
+            <p class="card-sub">Spread modelado vs realizado y verificación de integridad del motor.</p>
+          </div>
+          <span
+            class="status-pill font-mono"
+            [class.pill-warn]="journalService?.availability?.degraded"
+            [class.pill-ok]="!journalService?.availability?.degraded"
           >
             {{ journalService?.availability?.degraded ? 'RAM (No persiste)' : 'SQLite WAL' }}
-          </app-ui-chip>
-        </app-ui-panel-header>
+          </span>
+        </div>
 
         @if (journalSelfAudit(); as ja) {
           <div class="mcp-result-box">
             <div class="mcp-kv-row">
-              <span class="text-muted">Intentos Registrados:</span>
+              <span>Intentos Registrados:</span>
               <strong class="font-mono">
                 {{ ja.verification.decisionsWithRecordedAttempt }} / {{ ja.verification.totalDecisions }}
                 ({{ (ja.verification.recordedAttemptRate * 100) | number:'1.1-1' }}%)
               </strong>
             </div>
             <div class="mcp-kv-row">
-              <span class="text-muted">Exposición en Mercado Obsoleto:</span>
+              <span>Mercado Obsoleto:</span>
               <strong class="font-mono" [class.negative]="ja.staleExposure.staleRate > 0.1">
-                {{ ja.staleExposure.decisionsOnStaleMarket }} / {{ ja.staleExposure.totalDecisions }}
-                ({{ (ja.staleExposure.staleRate * 100) | number:'1.1-1' }}%)
+                {{ (ja.staleExposure.staleRate * 100) | number:'1.1-1' }}%
               </strong>
             </div>
             @for (sideRow of ja.sides; track sideRow.side) {
               <div class="mcp-kv-row">
-                <span class="text-muted">Spread {{ sideRow.side }} (Modelado / Real):</span>
+                <span>Spread {{ sideRow.side }} (Mod / Real):</span>
                 <strong class="font-mono">
                   {{ sideRow.medianModeledSpreadPct !== null ? (sideRow.medianModeledSpreadPct | number:'1.2-2') + '%' : 'N/D' }}
                   /
@@ -898,15 +983,11 @@
               </div>
             }
           </div>
-        } @else {
-          <div class="mcp-result-box">
-            <p class="note">Sin decisiones auditadas todavía en el Decision Journal.</p>
-          </div>
         }
 
         <div class="mcp-result-box">
           <div class="mcp-kv-row">
-            <span class="text-muted">SQLite Ledger / Lista Negra:</span>
+            <span>SQLite Ledger / Lista Negra:</span>
             <strong class="font-mono">
               @if (sqliteAudit(); as sq) {
                 {{ sq.operationsCount }} ops · {{ sq.blacklistCount }} bloqueados
@@ -916,7 +997,7 @@
             </strong>
           </div>
           <div class="mcp-kv-row">
-            <span class="text-muted">Eventos Bancarios IMAP / Calls MCP:</span>
+            <span>Eventos IMAP / Calls MCP:</span>
             <strong class="font-mono">
               @if (sqliteAudit(); as sq) {
                 {{ sq.recentBankEventsCount }} eventos · {{ sq.totalMcpCalls }} calls
@@ -926,26 +1007,24 @@
             </strong>
           </div>
           <div class="mcp-kv-row">
-            <span class="text-muted">Bóveda Forense SHA-256:</span>
+            <span>Bóveda Forense SHA-256:</span>
             <strong class="font-mono">{{ mcpService.evidenceFiles().length }} dossieres sellados</strong>
           </div>
         </div>
 
-        <div class="mcp-action-row mcp-audit-actions">
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm mcp-full-btn"
-            (click)="refreshJournalAndIntegrity()"
-            [disabled]="journalAuditLoading()"
-          >
-            {{ journalAuditLoading() ? 'Sincronizando...' : '↻ Actualizar Journal & Integridad SQLite' }}
-          </button>
-        </div>
-      </app-ui-card>
+        <button
+          type="button"
+          class="stats-btn stats-btn-ghost"
+          [disabled]="journalAuditLoading()"
+          (click)="refreshJournalAndIntegrity()"
+        >
+          {{ journalAuditLoading() ? 'Sincronizando…' : '↻ Actualizar Journal & Integridad SQLite' }}
+        </button>
+      </section>
     </div>
   }
 
-  <!-- Compliance Justification Modal (Kept direct child of .panel for @media print!) -->
+  <!-- ═══ COMPLIANCE STATEMENT MODAL (Direct child of .panel for @media print) ═══ -->
   @if (showComplianceModal()) {
     <div
       class="modal-backdrop"
@@ -959,265 +1038,140 @@
         class="modal-content compliance-modal-content"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="compliance-modal-heading"
-        tabindex="-1"
+        aria-labelledby="compliance-modal-title"
       >
-        <div class="compliance-modal-header">
-          <div>
-            <h3 id="compliance-modal-heading">Informe de Cumplimiento &amp; Justificación Bancaria</h3>
-            <p class="text-muted">
-              Documento formal para presentar ante entidades bancarias (origen y destino de fondos).
-            </p>
-          </div>
-          <button
-            type="button"
-            class="stats-close-btn"
-            (click)="closeComplianceModal()"
-            aria-label="Cerrar modal de justificación bancaria"
-          >
-            <span aria-hidden="true">✕</span>
+        <div class="modal-header-bar">
+          <h2 id="compliance-modal-title">Declaración de Origen de Fondos &amp; Cumplimiento Bancario</h2>
+          <button type="button" class="stats-btn stats-btn-ghost stats-btn-sm" (click)="closeComplianceModal()">
+            ✕ Cerrar
           </button>
         </div>
 
-        <div class="compliance-editor-wrap">
-          <app-ui-card variant="terminal">
-            <app-ui-panel-header icon="🏛️" title="Datos del Titular &amp; Banco Destinatario">
-              <app-ui-chip uiHeaderActions variant="gold" class="font-mono">KYC / Compliance</app-ui-chip>
-            </app-ui-panel-header>
-            <div class="terminal-input-grid grid-3">
-              <div class="terminal-field">
-                <label class="terminal-label" for="compliance-operator-name">Nombre / Razón Social</label>
-                <div class="input-control-wrap">
-                  <input
-                    id="compliance-operator-name"
-                    class="terminal-input"
-                    type="text"
-                    [value]="complianceMeta().operatorName"
-                    (input)="patchComplianceMeta({ operatorName: $any($event.target).value })"
-                  />
-                </div>
-              </div>
-
-              <div class="terminal-field">
-                <label class="terminal-label" for="compliance-document-id">Cédula / RIF</label>
-                <div class="input-control-wrap">
-                  <input
-                    id="compliance-document-id"
-                    class="terminal-input"
-                    type="text"
-                    [value]="complianceMeta().documentId"
-                    (input)="patchComplianceMeta({ documentId: $any($event.target).value })"
-                  />
-                </div>
-              </div>
-
-              <div class="terminal-field">
-                <label class="terminal-label" for="compliance-bank-filter">Cuenta Auditada (Filtro)</label>
-                <div class="input-control-wrap">
-                  <select
-                    id="compliance-bank-filter"
-                    class="terminal-select"
-                    [value]="complianceBankAccountId()"
-                    (change)="selectComplianceBankAccount($any($event.target).value)"
-                  >
-                    <option value="">Todas las cuentas vinculadas</option>
-                    @for (acc of accountsService.accounts(); track acc.id) {
-                      <option [value]="acc.id">{{ acc.bankName }} ({{ acc.accountNumberMasked }})</option>
-                    }
-                  </select>
-                </div>
-              </div>
-
-              <div class="terminal-field">
-                <label class="terminal-label" for="compliance-target-bank">Banco Destinatario</label>
-                <div class="input-control-wrap">
-                  <input
-                    id="compliance-target-bank"
-                    class="terminal-input"
-                    type="text"
-                    [value]="complianceMeta().targetBank"
-                    (input)="patchComplianceMeta({ targetBank: $any($event.target).value })"
-                  />
-                </div>
-              </div>
-
-              <div class="terminal-field">
-                <label class="terminal-label" for="compliance-target-account">Número de Cuenta / Teléfono</label>
-                <div class="input-control-wrap">
-                  <input
-                    id="compliance-target-account"
-                    class="terminal-input"
-                    type="text"
-                    placeholder="Ej: 0134...1234"
-                    [value]="complianceMeta().targetAccountNumber || ''"
-                    (input)="patchComplianceMeta({ targetAccountNumber: $any($event.target).value })"
-                  />
-                </div>
-              </div>
-
-              <div class="terminal-field">
-                <label class="terminal-label" for="compliance-start-date">Fecha Desde</label>
-                <div class="input-control-wrap">
-                  <input
-                    id="compliance-start-date"
-                    class="terminal-input"
-                    type="date"
-                    [value]="complianceStartDate()"
-                    (input)="complianceStartDate.set($any($event.target).value)"
-                  />
-                </div>
-              </div>
-
-              <div class="terminal-field">
-                <label class="terminal-label" for="compliance-end-date">Fecha Hasta</label>
-                <div class="input-control-wrap">
-                  <input
-                    id="compliance-end-date"
-                    class="terminal-input"
-                    type="date"
-                    [value]="complianceEndDate()"
-                    (input)="complianceEndDate.set($any($event.target).value)"
-                  />
-                </div>
-              </div>
-            </div>
-          </app-ui-card>
+        <div class="compliance-form-grid">
+          <div class="field-group">
+            <label for="cmp-name">Titular / Razón Social</label>
+            <input
+              id="cmp-name"
+              type="text"
+              class="glass-input"
+              [value]="complianceMeta().operatorName"
+              (input)="patchComplianceMeta({ operatorName: $any($event.target).value })"
+            />
+          </div>
+          <div class="field-group">
+            <label for="cmp-doc">Cédula / RIF</label>
+            <input
+              id="cmp-doc"
+              type="text"
+              class="glass-input font-mono"
+              [value]="complianceMeta().documentId"
+              (input)="patchComplianceMeta({ documentId: $any($event.target).value })"
+            />
+          </div>
+          <div class="field-group">
+            <label for="cmp-bank">Cuenta Bancaria Destino</label>
+            <select
+              id="cmp-bank"
+              class="glass-select"
+              [value]="complianceBankAccountId()"
+              (change)="selectComplianceBankAccount($any($event.target).value)"
+            >
+              <option value="">Todas las cuentas</option>
+              @for (acc of accountsService.accounts(); track acc.id) {
+                <option [value]="acc.id">{{ acc.bankName }} ({{ acc.accountNumberMasked }})</option>
+              }
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="cmp-from">Desde</label>
+            <input
+              id="cmp-from"
+              type="date"
+              class="glass-input font-mono"
+              [value]="complianceStartDate()"
+              (input)="complianceStartDate.set($any($event.target).value)"
+            />
+          </div>
+          <div class="field-group">
+            <label for="cmp-to">Hasta</label>
+            <input
+              id="cmp-to"
+              type="date"
+              class="glass-input font-mono"
+              [value]="complianceEndDate()"
+              (input)="complianceEndDate.set($any($event.target).value)"
+            />
+          </div>
         </div>
 
         <div class="printable-statement">
-          <div class="statement-doc-head">
-            <span class="statement-kicker">Extracto de Auditoría y Trazabilidad Operativa</span>
-            <h2>DECLARACIÓN DE ORIGEN Y DESTINO DE FONDOS P2P</h2>
+          <div class="statement-header">
+            <h3>ESTADO DE CUENTA Y JUSTIFICACIÓN DE FONDOS P2P</h3>
             <p>
-              Emitido para: <strong>{{ complianceMeta().targetBank }}</strong> · Período:
-              {{ complianceStatement().period.from }} al {{ complianceStatement().period.to }}
+              <strong>Titular:</strong> {{ complianceMeta().operatorName }} ({{ complianceMeta().documentId }}) ·
+              <strong>Banco:</strong> {{ complianceMeta().targetBank }} {{ complianceMeta().targetAccountNumber }}
+            </p>
+            <p>
+              <strong>Actividad:</strong> {{ complianceMeta().economicActivity }} ·
+              <strong>Operaciones:</strong> {{ complianceStatement().totalOperations }} ·
+              <strong>Ingresos / Egresos VES:</strong> {{ fmtVes(complianceStatement().totalVesIngresos) }} / {{ fmtVes(complianceStatement().totalVesEgresos) }}
             </p>
           </div>
 
-          <div class="compliance-parties-grid">
-            <div>
-              <p><strong>Titular Declarante:</strong> {{ complianceMeta().operatorName }}</p>
-              <p><strong>Identificación:</strong> {{ complianceMeta().documentId }}</p>
-              <p><strong>Actividad Económica:</strong> {{ complianceMeta().economicActivity }}</p>
-            </div>
-            <div>
-              <p><strong>Entidad Bancaria:</strong> {{ complianceMeta().targetBank }}</p>
-              <p>
-                <strong>Cuenta / Riel Auditado:</strong>
-                {{ complianceMeta().targetAccountNumber || 'Todas las cuentas vinculadas' }}
-              </p>
-              <p><strong>Fecha de Generación:</strong> {{ complianceStatement().generatedAt | slice:0:10 }}</p>
-            </div>
-          </div>
-
-          <div class="out statement-totals-grid">
-            <div>
-              <dt>Total Operaciones</dt>
-              <dd class="font-mono">{{ complianceStatement().totalOperations }}</dd>
-            </div>
-            <div>
-              <dt>Total Egresos (Compras)</dt>
-              <dd class="font-mono">{{ fmtVes(complianceStatement().totalVesEgresos) }}</dd>
-            </div>
-            <div>
-              <dt>Total Ingresos (Ventas)</dt>
-              <dd class="font-mono positive">{{ fmtVes(complianceStatement().totalVesIngresos) }}</dd>
-            </div>
-            <div>
-              <dt>Margen Neto Realizado</dt>
-              <dd
-                class="font-mono"
-                [class.positive]="complianceStatement().netMarginVes >= 0"
-                [class.negative]="complianceStatement().netMarginVes < 0"
-              >
-                {{ fmtVes(complianceStatement().netMarginVes) }}
-              </dd>
-            </div>
-          </div>
-
-          <div class="table-container statement-table-wrap">
-            <table class="corporate-table" aria-label="Extracto de operaciones comerciales para justificación bancaria">
+          <div class="statement-table-wrap">
+            <table class="glass-table font-mono">
               <thead>
                 <tr>
-                  <th scope="col">Fecha / Hora</th>
-                  <th scope="col">Tipo</th>
-                  <th scope="col" class="text-right">Monto VES</th>
-                  <th scope="col" class="text-right">Cripto</th>
-                  <th scope="col" class="text-right">Tasa</th>
-                  <th scope="col">Contraparte (Titular Legal)</th>
-                  <th scope="col">Cuenta Bancaria</th>
-                  <th scope="col" class="text-center">Veredicto</th>
+                  <th>Fecha</th>
+                  <th>Tipo</th>
+                  <th>Par</th>
+                  <th>Monto VES</th>
+                  <th>Monto Cripto</th>
+                  <th>Contraparte / Ref</th>
+                  <th>Estado</th>
                 </tr>
               </thead>
               <tbody>
                 @for (rec of complianceStatement().records; track rec.id) {
                   <tr>
-                    <td class="font-mono text-muted">{{ rec.date }}</td>
+                    <td>{{ rec.date }}</td>
+                    <td>{{ rec.type }}</td>
+                    <td>{{ rec.pair }}</td>
+                    <td>{{ fmtVes(rec.vesAmount) }}</td>
+                    <td>{{ fmtNum(rec.cryptoAmount) }}</td>
+                    <td>{{ rec.counterpartyRealName || rec.counterpartyAlias }} {{ rec.receiptReference ? '· ' + rec.receiptReference : '' }}</td>
                     <td>
-                      <span class="badge" [class.badge-buy]="rec.type === 'COMPRA'" [class.badge-sell]="rec.type === 'VENTA'">
-                        {{ rec.type }}
-                      </span>
-                    </td>
-                    <td class="font-mono text-right">{{ fmtVes(rec.vesAmount) }}</td>
-                    <td class="font-mono text-right">{{ fmtUsd(rec.cryptoAmount) }} {{ rec.pair }}</td>
-                    <td class="font-mono text-right">{{ rec.price | number:'1.2-2' }}</td>
-                    <td>
-                      <strong>{{ rec.counterpartyRealName || rec.counterpartyAlias }}</strong>
-                      @if (rec.counterpartyDocumentId) {
-                        <span class="text-muted"> ({{ rec.counterpartyDocumentId }})</span>
+                      @if (rec.complianceVerdict === 'CONFORME') {
+                        <span class="badge badge-ok">VERIFICADA</span>
+                      } @else {
+                        <span class="badge badge-danger">OBSERVACIÓN</span>
                       }
-                      @if (rec.receiptReference) {
-                        <span class="text-muted font-mono"> · Ref #{{ rec.receiptReference }}</span>
-                      }
-                    </td>
-                    <td><span class="badge badge-muted">{{ rec.bankAccountName }}</span></td>
-                    <td class="text-center">
-                      <span
-                        class="badge"
-                        [class.badge-accent]="rec.complianceVerdict === 'CONFORME'"
-                        [class.badge-danger]="rec.complianceVerdict === 'OBSERVACIÓN'"
-                      >
-                        {{ rec.complianceVerdict }}
-                      </span>
                     </td>
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="8" class="empty-state">
-                      No se encontraron operaciones registradas en el período seleccionado.
-                    </td>
+                    <td colspan="7" class="note">No hay operaciones en el período seleccionado.</td>
                   </tr>
                 }
               </tbody>
             </table>
           </div>
-
-          <div class="statement-legal-foot">
-            <p>
-              <strong>DECLARACIÓN JURADA:</strong> El presente extracto certifica la trazabilidad y legitimidad de los fondos movilizados a través de las cuentas bancarias indicadas. Todas las operaciones corresponden a intercambios comerciales de activos digitales entre particulares en plataformas P2P, ejecutadas bajo verificación de titularidad y cotejo de contrapartes para la prevención de legitimación de capitales.
-            </p>
-            <div class="compliance-signatures">
-              <div class="signature-block">
-                <strong>{{ complianceMeta().operatorName }}</strong><br />
-                <span>{{ complianceMeta().documentId }}</span><br />
-                <span>Firma del Operador / Declarante</span>
-              </div>
-              <div class="signature-block">
-                <strong>Recepción Bancaria / Compliance</strong><br />
-                <span>{{ complianceMeta().targetBank }}</span><br />
-                <span>Sello / Firma de Recepción</span>
-              </div>
-            </div>
-          </div>
         </div>
 
-        <div class="compliance-modal-actions">
-          <button type="button" class="btn btn-secondary" (click)="exportFilteredCsv()">
-            📥 Descargar CSV
+        <div class="modal-footer-bar">
+          <button type="button" class="stats-btn stats-btn-ghost" (click)="exportComplianceCsv()">
+            Descargar CSV Filtrado
           </button>
-          <button type="button" class="btn btn-secondary" (click)="closeComplianceModal()">Cerrar</button>
-          <button type="button" class="btn btn-primary" (click)="printComplianceReport()">
-            🖨️ Imprimir / Guardar como PDF
+          <button
+            type="button"
+            class="stats-btn stats-btn-emerald"
+            [disabled]="evidenceSealing()"
+            (click)="sealFifoDossierToVault('dossier')"
+          >
+            Sellar Declaración SHA-256
+          </button>
+          <button type="button" class="stats-btn stats-btn-gold" (click)="printComplianceReport()">
+            Imprimir / Guardar PDF
           </button>
         </div>
       </div>

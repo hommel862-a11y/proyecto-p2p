@@ -385,4 +385,116 @@ describe('Stats', () => {
     c.setPeriod('month');
     expect(c.workspaceTab()).toBe('overview');
   });
+
+  it('exposes fiscal FIFO lots, 24h tilt heatmap, hedge toggle and strict SQLite connected guard', async () => {
+    seed([
+      op({
+        id: 'b1',
+        type: 'buy',
+        timestamp: '2026-07-15T10:00:00Z',
+        vesAmount: 8000,
+        usdtAmount: 10,
+        price: 800,
+        bankAccountId: 'banesco-1',
+        receiptReference: 'BN-101',
+        payerName: 'Comercial Andina',
+      }),
+      op({
+        id: 's1',
+        type: 'sell',
+        timestamp: '2026-07-15T12:00:00Z',
+        vesAmount: 4100,
+        usdtAmount: 5,
+        price: 820,
+        bankAccountId: 'banesco-1',
+        receiptReference: 'BN-102',
+        payerName: 'Comercial Andina',
+        errorFree: false,
+      }),
+    ]);
+
+    const mcp = TestBed.inject(McpService);
+    vi.spyOn(mcp, 'testTool').mockImplementation(async (toolName) => {
+      if (toolName === 'sqlite_audit_summary') {
+        return { success: true, result: { connected: false, status: 'UNAVAILABLE_NO_SQLITE_BRIDGE' }, executionTimeMs: 2 };
+      }
+      if (toolName === 'export_evidence_dossier') {
+        return {
+          success: true,
+          result: { saved: true, file: { filename: 'cierre_fifo.json', sha256: 'a9f4c2e1deadbeef' } },
+          executionTimeMs: 3,
+        };
+      }
+      return { success: true, result: { connected: false }, executionTimeMs: 1 };
+    });
+
+    const f = create();
+    f.detectChanges();
+    const c = f.componentInstance;
+
+    // 1 closed FIFO match (5 USDT) + 1 remaining open lot (5 USDT)
+    expect(c.fifoLedgerRows().some((r) => r.status === 'ABIERTO')).toBe(true);
+    expect(c.fifoLedgerRows().some((r) => r.status === 'CERRADO FIFO')).toBe(true);
+    // 24h heatmap registers the errorFree=false sell at 12:00 UTC
+    expect(c.hourlyHeatCells().find((h) => h.hour === 12)?.count).toBe(1);
+    // Disconnected SQLite never fakes "0 ops · 0 bloqueados"
+    await c.refreshJournalAndIntegrity();
+    expect(c.sqliteAudit()).toBeNull();
+
+    // Hedge toggle forwards exact hedgedPct to stressTestPortfolio
+    const stressSpy = vi.spyOn(mcp, 'stressTestPortfolio').mockResolvedValue({
+      success: true,
+      result: { baselinePortfolioValueUsdt: 1000, hedgedPct: 50, scenarios: [] },
+      executionTimeMs: 2,
+    });
+    c.stressRefRate.set(80);
+    c.setStressHedgedPct(50);
+    await c.runStressTest();
+    expect(stressSpy).toHaveBeenCalledWith(expect.objectContaining({ hedgedPct: 50 }));
+
+    // Modal CSV filter respects bank + date range
+    c.complianceBankAccountId.set('other-bank');
+    expect(c.complianceFilteredOps().length).toBe(0);
+    c.complianceBankAccountId.set('banesco-1');
+    expect(c.complianceFilteredOps().length).toBe(2);
+
+    // SHA-256 vault sealing invokes export_evidence_dossier with fifo_export kind
+    await c.sealFifoDossierToVault('fifo_export');
+    expect(mcp.testTool).toHaveBeenCalledWith(
+      'export_evidence_dossier',
+      expect.objectContaining({ kind: 'fifo_export' }),
+      'StatsCompliance',
+    );
+
+    // Forensic analytics passes FIFO netSpreadPct & reads disciplineAudit / hourlyRisk / preventiveDirectives
+    vi.spyOn(mcp, 'testTool').mockImplementationOnce(async () => ({
+      success: true,
+      result: {
+        dossier: {
+          executiveVerdict: 'OPERADOR DISCIPLINADO',
+          disciplineAudit: { tiltDetected: false, estimatedSacrificedProfitUsdt: 1.25 },
+          hourlyRisk: { peakRiskHour: 12 },
+          preventiveDirectives: ['Mantener spread mínimo'],
+        },
+      },
+      executionTimeMs: 3,
+    }));
+    await c.runForensicAnalytics();
+    expect(c.forensicDossierResult()?.executiveVerdict).toBe('OPERADOR DISCIPLINADO');
+    expect(c.forensicDossierResult()?.sacrificedProfitUsdt).toBe(1.25);
+    expect(c.forensicDossierResult()?.peakRiskHour).toBe(12);
+
+    // Dispute dossier reads recommendedAppealStatement & dossierStatus
+    vi.spyOn(mcp, 'testTool').mockImplementationOnce(async () => ({
+      success: true,
+      result: {
+        dossierStatus: 'DRAFT_UNVERIFIED',
+        recommendedAppealStatement: 'Apelación formal por pago de tercero en orden s1.',
+      },
+      executionTimeMs: 2,
+    }));
+    await c.compileLatestDisputeDossier();
+    expect(c.disputeDraftResult()?.orderId).toContain('DRAFT_UNVERIFIED');
+    expect(c.disputeDraftResult()?.summary).toContain('Apelación formal');
+  });
 });
