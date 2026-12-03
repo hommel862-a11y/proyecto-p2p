@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeArbitrageCycle,
+  computeOrderbookVwapPrice,
   computeSpreadQualityScore,
   projectVelocityEarnings,
   planReverseGoal,
+  resolveRoleOrientedBookPrices,
+  solveTargetSellPriceForNetRoi,
   VENEZUELAN_BANK_FEES,
 } from './spread-quality';
 
@@ -183,6 +186,150 @@ describe('Spread Quality & Arbitrage Cascade Domain Logic', () => {
 
       expect(plan.isFeasible).toBe(false);
       expect(plan.warning).toBeDefined();
+    });
+  });
+
+  describe('solveTargetSellPriceForNetRoi & Institutional Cost Cascade', () => {
+    it('achieves exact algebraic multiplicative parity with computeArbitrageCycle', () => {
+      const baseInput = {
+        capitalUsdt: 2500,
+        buyPrice: 981.2,
+        buyRole: 'MAKER' as const,
+        sellRole: 'MAKER' as const,
+        sourceBank: 'BANESCO' as const,
+        targetBank: 'MERCANTIL' as const,
+        isInterbank: true,
+        interbankSenderOnly: true,
+        makerFeeRate: 0.0016,
+        igtfPct: 0.03,
+        networkFeeUsdt: 1.0,
+        extraFixedFeeVes: 250,
+      };
+
+      const solved = solveTargetSellPriceForNetRoi({
+        ...baseInput,
+        targetNetRoiPct: 1.84,
+      });
+
+      const atBreakEven = computeArbitrageCycle({
+        ...baseInput,
+        sellPrice: solved.breakEvenSellPrice,
+      });
+      expect(atBreakEven.roiCyclePct).toBeCloseTo(0, 4);
+      expect(atBreakEven.breakEvenSellPrice).toBeCloseTo(solved.breakEvenSellPrice, 4);
+
+      const atTarget = computeArbitrageCycle({
+        ...baseInput,
+        sellPrice: solved.targetSellPrice,
+      });
+      expect(atTarget.roiCyclePct).toBeCloseTo(1.84, 4);
+      expect(atTarget.igtfFeeVes).toBeGreaterThan(0);
+      expect(atTarget.networkFeeVes).toBeGreaterThan(0);
+      expect(atTarget.extraFixedFeeVes).toBe(250);
+    });
+
+    it('charges interbank fee on sender leg only when interbankSenderOnly is true', () => {
+      const senderOnly = computeArbitrageCycle({
+        capitalUsdt: 1000,
+        buyPrice: 1000,
+        sellPrice: 1020,
+        buyRole: 'MAKER',
+        sellRole: 'MAKER',
+        sourceBank: 'BANESCO',
+        targetBank: 'MERCANTIL',
+        isInterbank: true,
+        interbankSenderOnly: true,
+      });
+      const bothLegs = computeArbitrageCycle({
+        capitalUsdt: 1000,
+        buyPrice: 1000,
+        sellPrice: 1020,
+        buyRole: 'MAKER',
+        sellRole: 'MAKER',
+        sourceBank: 'BANESCO',
+        targetBank: 'MERCANTIL',
+        isInterbank: true,
+        interbankSenderOnly: false,
+      });
+
+      expect(senderOnly.bankFeesVes).toBeCloseTo(1000 * 1000 * 0.003, 2);
+      expect(senderOnly.bankFeesVes).toBeLessThan(bothLegs.bankFeesVes);
+    });
+
+    it('computes consistent VES hold devaluation erosion (zero when devalPct = 0)', () => {
+      const noDeval = computeArbitrageCycle({
+        capitalUsdt: 2500,
+        buyPrice: 980,
+        sellPrice: 1005,
+        buyRole: 'MAKER',
+        sellRole: 'MAKER',
+        sourceBank: 'BANESCO',
+        targetBank: 'BANESCO',
+        isInterbank: false,
+        holdHoursInVes: 4,
+        dailyDevaluationPct: 0,
+      });
+      expect(noDeval.vesHoldErosionUsdt).toBe(0);
+      expect(noDeval.realNetGainUsdt).toBeCloseTo(noDeval.netGainUsd, 6);
+
+      const withDeval = computeArbitrageCycle({
+        capitalUsdt: 2500,
+        buyPrice: 980,
+        sellPrice: 1005,
+        buyRole: 'MAKER',
+        sellRole: 'MAKER',
+        sourceBank: 'BANESCO',
+        targetBank: 'BANESCO',
+        isInterbank: false,
+        holdHoursInVes: 6,
+        dailyDevaluationPct: 1.2,
+      });
+      expect(withDeval.vesHoldErosionUsdt).toBeGreaterThan(0);
+      expect(withDeval.realNetGainUsdt!).toBeLessThan(withDeval.netGainUsd);
+    });
+  });
+
+  describe('computeOrderbookVwapPrice & resolveRoleOrientedBookPrices', () => {
+    it('computes multi-tier VWAP and slippage for a $2,500 USDT ticket', () => {
+      const vwap = computeOrderbookVwapPrice(
+        [
+          { price: 980.8, availableAmount: 950 },
+          { price: 981.2, availableAmount: 1050 },
+          { price: 981.85, availableAmount: 1000 },
+        ],
+        2500,
+      );
+      expect(vwap.fullyFilled).toBe(true);
+      expect(vwap.tiers).toHaveLength(3);
+      expect(vwap.filledUsdt).toBe(2500);
+      expect(vwap.bestPrice).toBe(980.8);
+      // (950*980.8 + 1050*981.2 + 500*981.85) / 2500 = 981.178 -> 981.18
+      expect(vwap.vwapPrice).toBeCloseTo(981.18, 2);
+      expect(vwap.slippagePct).toBeGreaterThan(0);
+    });
+
+    it('orients Binance L2 books accurately for MAKER vs TAKER without negative Maker spread', () => {
+      // Real Binance L2: buyOffers = Ask book (higher), sellOffers = Bid book (lower)
+      const depth = {
+        bestBuyPrice: 1004.58,
+        bestSellPrice: 981.2,
+        buyOffers: [
+          { price: 1004.58, availableAmount: 1500 },
+          { price: 1005.1, availableAmount: 2000 },
+        ],
+        sellOffers: [
+          { price: 981.2, availableAmount: 1500 },
+          { price: 980.5, availableAmount: 2000 },
+        ],
+      };
+
+      const makerMaker = resolveRoleOrientedBookPrices(depth, 'MAKER', 'MAKER', 2500);
+      expect(makerMaker.buyPrice).toBeLessThan(makerMaker.sellPrice);
+      expect(makerMaker.bidTop).toBe(981.2);
+      expect(makerMaker.askTop).toBe(1004.58);
+
+      const takerTaker = resolveRoleOrientedBookPrices(depth, 'TAKER', 'TAKER', 2500);
+      expect(takerTaker.buyPrice).toBeGreaterThan(takerTaker.sellPrice);
     });
   });
 });

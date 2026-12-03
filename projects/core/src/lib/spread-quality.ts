@@ -115,6 +115,18 @@ export interface ArbitrageCycleInput {
   targetBank: BankCode; // Bank used when selling/receiving
   isInterbank: boolean; // Did it clear via interbank Pago Movil / Transfer?
   makerFeeRate?: number; // Default 0.0025 (0.25%)
+  /** When true, interbank Pago Movil fee applies only to outbound sender leg (VE retail rail). Default false for legacy compatibility. */
+  interbankSenderOnly?: boolean;
+  /** Optional IGTF tax rate as fraction (e.g. 0.03 = 3%). Default 0. */
+  igtfPct?: number;
+  /** Optional flat crypto network/withdrawal fee in USDT (e.g. 1.0 TRC20). Default 0. */
+  networkFeeUsdt?: number;
+  /** Optional extra fixed operational expense per cycle in VES. Default 0. */
+  extraFixedFeeVes?: number;
+  /** Hours capital sits in VES before re-entering USDT (devaluation drag). Default 0. */
+  holdHoursInVes?: number;
+  /** Daily VES devaluation percentage (e.g. 0.5 = 0.5%/day) used with holdHoursInVes. Default 0. */
+  dailyDevaluationPct?: number;
 }
 
 export interface ArbitrageCycleResult {
@@ -131,6 +143,49 @@ export interface ArbitrageCycleResult {
   roiCyclePct: number; // e.g. 1.25%
   spreadNominalPct: number; // ((sellPrice - buyPrice) / buyPrice) * 100
   effectiveFeeDragPct: number; // spreadNominalPct - roiCyclePct
+  igtfFeeVes?: number;
+  networkFeeVes?: number;
+  extraFixedFeeVes?: number;
+  vesHoldErosionUsdt?: number;
+  realNetGainUsdt?: number;
+  breakEvenSellPrice?: number;
+}
+
+export interface TargetSellSolveInput extends Omit<ArbitrageCycleInput, 'sellPrice'> {
+  targetNetRoiPct: number;
+}
+
+export interface TargetSellSolveResult {
+  breakEvenSellPrice: number;
+  targetSellPrice: number;
+  netSoldCryptoUsdt: number;
+  effectiveSellMultiplier: number;
+}
+
+export interface OrderbookVwapTier {
+  level: number;
+  price: number;
+  filledUsdt: number;
+  cumulativeUsdt: number;
+  sharePct: number;
+}
+
+export interface OrderbookVwapResult {
+  vwapPrice: number;
+  bestPrice: number;
+  slippagePct: number;
+  filledUsdt: number;
+  fullyFilled: boolean;
+  tiers: OrderbookVwapTier[];
+}
+
+export interface RoleOrientedBookPrices {
+  buyPrice: number;
+  sellPrice: number;
+  buyVwap: OrderbookVwapResult;
+  sellVwap: OrderbookVwapResult;
+  bidTop: number;
+  askTop: number;
 }
 
 export interface VelocityProjection {
@@ -188,6 +243,11 @@ export interface ReverseGoalInput {
   buyRole?: P2PRole;
   sellRole?: P2PRole;
   isInterbank?: boolean;
+  makerFeeRate?: number;
+  interbankSenderOnly?: boolean;
+  igtfPct?: number;
+  networkFeeUsdt?: number;
+  extraFixedFeeVes?: number;
 }
 
 export interface ReverseGoalResult {
@@ -215,11 +275,34 @@ export function computeArbitrageCycle(input: ArbitrageCycleInput): ArbitrageCycl
     targetBank,
     isInterbank,
     makerFeeRate = 0.0025, // 0.25% Binance P2P VES maker fee (feb-2026)
+    interbankSenderOnly = false,
+    igtfPct = 0,
+    networkFeeUsdt = 0,
+    extraFixedFeeVes = 0,
+    holdHoursInVes = 0,
+    dailyDevaluationPct = 0,
   } = input;
 
-  if (capitalUsdt <= 0 || buyPrice <= 0 || sellPrice <= 0) {
-    throw new Error('Capital and prices must be positive numbers');
+  if (
+    !Number.isFinite(capitalUsdt) ||
+    !Number.isFinite(buyPrice) ||
+    !Number.isFinite(sellPrice) ||
+    capitalUsdt <= 0 ||
+    buyPrice <= 0 ||
+    sellPrice <= 0
+  ) {
+    throw new Error('Capital and prices must be finite positive numbers');
   }
+
+  const safeIgtfPct = Number.isFinite(igtfPct) && igtfPct > 0 ? Math.min(0.25, igtfPct) : 0;
+  const safeNetworkFeeUsdt =
+    Number.isFinite(networkFeeUsdt) && networkFeeUsdt > 0 ? networkFeeUsdt : 0;
+  const safeExtraFixedVes =
+    Number.isFinite(extraFixedFeeVes) && extraFixedFeeVes > 0 ? extraFixedFeeVes : 0;
+  const safeHoldHours =
+    Number.isFinite(holdHoursInVes) && holdHoursInVes > 0 ? holdHoursInVes : 0;
+  const safeDailyDeval =
+    Number.isFinite(dailyDevaluationPct) && dailyDevaluationPct > 0 ? dailyDevaluationPct : 0;
 
   // 1. Fiat deployed to buy USDT:
   const capitalVesInvested = capitalUsdt * buyPrice;
@@ -228,28 +311,50 @@ export function computeArbitrageCycle(input: ArbitrageCycleInput): ArbitrageCycl
   const buyBinanceFeeUsdt = buyRole === 'MAKER' ? capitalUsdt * makerFeeRate : 0;
   const acquiredUsdt = capitalUsdt - buyBinanceFeeUsdt;
 
-  // 3. Binance fee deduction on sell leg (if Maker):
+  // 3. Binance fee deduction on sell leg (if Maker) + optional crypto network fee:
   const sellBinanceFeeUsdt = sellRole === 'MAKER' ? acquiredUsdt * makerFeeRate : 0;
-  const netSoldCryptoUsdt = acquiredUsdt - sellBinanceFeeUsdt;
+  const netSoldCryptoUsdt = Math.max(0, acquiredUsdt - sellBinanceFeeUsdt - safeNetworkFeeUsdt);
   const totalBinanceFeeUsdt = buyBinanceFeeUsdt + sellBinanceFeeUsdt;
 
   // 4. Fiat proceeds from selling:
   const grossProceedsVes = netSoldCryptoUsdt * sellPrice;
+  const networkFeeVes = safeNetworkFeeUsdt * sellPrice;
 
-  // 5. Bank fee deductions (source & target banking rail):
+  // 5. Bank fee deductions (source & target banking rail) + optional IGTF:
+  const sourceFeeTable = VENEZUELAN_BANK_FEES[sourceBank] ?? VENEZUELAN_BANK_FEES.OTRO;
+  const targetFeeTable = VENEZUELAN_BANK_FEES[targetBank] ?? VENEZUELAN_BANK_FEES.OTRO;
+
   const sourceBankFeeRate = isInterbank
-    ? VENEZUELAN_BANK_FEES[sourceBank].transferInterbankFeePct
-    : VENEZUELAN_BANK_FEES[sourceBank].transferSameBankFeePct;
+    ? sourceFeeTable.transferInterbankFeePct
+    : sourceFeeTable.transferSameBankFeePct;
   const sourceBankFeeVes = capitalVesInvested * sourceBankFeeRate;
 
-  const targetBankFeeRate = isInterbank ? VENEZUELAN_BANK_FEES[targetBank].pagoMovilFeePct : 0;
+  const targetBankFeeRate =
+    isInterbank && !interbankSenderOnly ? targetFeeTable.pagoMovilFeePct : 0;
   const targetBankFeeVes = grossProceedsVes * targetBankFeeRate;
   const totalBankFeesVes = sourceBankFeeVes + targetBankFeeVes;
+  const igtfFeeVes = grossProceedsVes * safeIgtfPct;
 
   // 6. Net proceeds and earnings:
-  const netProceedsVes = grossProceedsVes - totalBankFeesVes;
+  const netProceedsVes = grossProceedsVes - totalBankFeesVes - igtfFeeVes - safeExtraFixedVes;
   const netGainVes = netProceedsVes - capitalVesInvested;
   const netGainUsd = netGainVes / sellPrice;
+
+  // 7. Exact VES hold devaluation erosion (dimensionally consistent: 0 when deval or holdHours = 0):
+  const holdDevalFraction = (safeDailyDeval / 100) * (safeHoldHours / 24);
+  const realNetGainUsdt =
+    holdDevalFraction > 0
+      ? netProceedsVes / (sellPrice * (1 + holdDevalFraction)) - capitalVesInvested / sellPrice
+      : netGainUsd;
+  const vesHoldErosionUsdt = Math.max(0, netGainUsd - realNetGainUsdt);
+
+  // 8. Exact multiplicative break-even sell price:
+  const effectiveSellMultiplier = Math.max(0.0001, 1 - targetBankFeeRate - safeIgtfPct);
+  const breakEvenSellPrice =
+    netSoldCryptoUsdt > 0
+      ? (capitalVesInvested + sourceBankFeeVes + safeExtraFixedVes) /
+        (netSoldCryptoUsdt * effectiveSellMultiplier)
+      : 0;
 
   const roiCyclePct = (netGainVes / capitalVesInvested) * 100;
   const spreadNominalPct = ((sellPrice - buyPrice) / buyPrice) * 100;
@@ -269,6 +374,216 @@ export function computeArbitrageCycle(input: ArbitrageCycleInput): ArbitrageCycl
     roiCyclePct,
     spreadNominalPct,
     effectiveFeeDragPct,
+    igtfFeeVes,
+    networkFeeVes,
+    extraFixedFeeVes: safeExtraFixedVes,
+    vesHoldErosionUsdt,
+    realNetGainUsdt,
+    breakEvenSellPrice,
+  };
+}
+
+/**
+ * Exact closed-form multiplicative solver for break-even and target sell price.
+ * Guarantees computeArbitrageCycle({ ...input, sellPrice: targetSellPrice }).roiCyclePct === targetNetRoiPct.
+ */
+export function solveTargetSellPriceForNetRoi(input: TargetSellSolveInput): TargetSellSolveResult {
+  const {
+    capitalUsdt,
+    buyPrice,
+    buyRole,
+    sellRole,
+    sourceBank,
+    targetBank,
+    isInterbank,
+    makerFeeRate = 0.0025,
+    interbankSenderOnly = false,
+    igtfPct = 0,
+    networkFeeUsdt = 0,
+    extraFixedFeeVes = 0,
+    targetNetRoiPct,
+  } = input;
+
+  if (
+    !Number.isFinite(capitalUsdt) ||
+    !Number.isFinite(buyPrice) ||
+    capitalUsdt <= 0 ||
+    buyPrice <= 0
+  ) {
+    return {
+      breakEvenSellPrice: 0,
+      targetSellPrice: 0,
+      netSoldCryptoUsdt: 0,
+      effectiveSellMultiplier: 1,
+    };
+  }
+
+  const safeIgtfPct = Number.isFinite(igtfPct) && igtfPct > 0 ? Math.min(0.25, igtfPct) : 0;
+  const safeNetworkFeeUsdt =
+    Number.isFinite(networkFeeUsdt) && networkFeeUsdt > 0 ? networkFeeUsdt : 0;
+  const safeExtraFixedVes =
+    Number.isFinite(extraFixedFeeVes) && extraFixedFeeVes > 0 ? extraFixedFeeVes : 0;
+  const safeTargetRoi = Number.isFinite(targetNetRoiPct) ? Math.max(0, targetNetRoiPct) : 0;
+
+  const capitalVesInvested = capitalUsdt * buyPrice;
+  const buyFee = buyRole === 'MAKER' ? capitalUsdt * makerFeeRate : 0;
+  const acquired = capitalUsdt - buyFee;
+  const sellFee = sellRole === 'MAKER' ? acquired * makerFeeRate : 0;
+  const netSoldCryptoUsdt = Math.max(0, acquired - sellFee - safeNetworkFeeUsdt);
+
+  const sourceFeeTable = VENEZUELAN_BANK_FEES[sourceBank] ?? VENEZUELAN_BANK_FEES.OTRO;
+  const targetFeeTable = VENEZUELAN_BANK_FEES[targetBank] ?? VENEZUELAN_BANK_FEES.OTRO;
+  const sourceBankFeeRate = isInterbank
+    ? sourceFeeTable.transferInterbankFeePct
+    : sourceFeeTable.transferSameBankFeePct;
+  const sourceBankFeeVes = capitalVesInvested * sourceBankFeeRate;
+  const targetBankFeeRate =
+    isInterbank && !interbankSenderOnly ? targetFeeTable.pagoMovilFeePct : 0;
+  const effectiveSellMultiplier = Math.max(0.0001, 1 - targetBankFeeRate - safeIgtfPct);
+
+  if (netSoldCryptoUsdt <= 0) {
+    return {
+      breakEvenSellPrice: 0,
+      targetSellPrice: 0,
+      netSoldCryptoUsdt: 0,
+      effectiveSellMultiplier,
+    };
+  }
+
+  const denom = netSoldCryptoUsdt * effectiveSellMultiplier;
+  const breakEvenSellPrice = (capitalVesInvested + sourceBankFeeVes + safeExtraFixedVes) / denom;
+  const targetSellPrice =
+    (capitalVesInvested * (1 + safeTargetRoi / 100) + sourceBankFeeVes + safeExtraFixedVes) / denom;
+
+  return {
+    breakEvenSellPrice,
+    targetSellPrice,
+    netSoldCryptoUsdt,
+    effectiveSellMultiplier,
+  };
+}
+
+/**
+ * Computes volume-weighted average price (VWAP) across ordered L2 offers for a target ticket size.
+ */
+export function computeOrderbookVwapPrice(
+  offers: readonly { price: number; availableAmount?: number; surplusAmount?: number }[],
+  targetUsdt: number,
+  fallbackPrice = 0,
+): OrderbookVwapResult {
+  const validOffers = offers.filter((o) => Number.isFinite(o.price) && o.price > 0);
+  const bestPrice = validOffers.length > 0 ? validOffers[0].price : Math.max(0, fallbackPrice);
+  const safeTarget = Number.isFinite(targetUsdt) && targetUsdt > 0 ? targetUsdt : 0;
+
+  if (validOffers.length === 0 || safeTarget <= 0) {
+    return {
+      vwapPrice: bestPrice,
+      bestPrice,
+      slippagePct: 0,
+      filledUsdt: 0,
+      fullyFilled: false,
+      tiers:
+        bestPrice > 0 && safeTarget > 0
+          ? [{ level: 1, price: bestPrice, filledUsdt: safeTarget, cumulativeUsdt: safeTarget, sharePct: 100 }]
+          : [],
+    };
+  }
+
+  let remaining = safeTarget;
+  let totalCostVes = 0;
+  let totalFilled = 0;
+  const tiers: OrderbookVwapTier[] = [];
+
+  for (let i = 0; i < validOffers.length && remaining > 0; i++) {
+    const offer = validOffers[i];
+    const avail = Number(offer.availableAmount ?? offer.surplusAmount ?? 0);
+    const liquidity = Number.isFinite(avail) && avail > 0 ? avail : remaining;
+    const take = Math.min(remaining, liquidity);
+    if (take <= 0) continue;
+
+    totalFilled += take;
+    totalCostVes += take * offer.price;
+    remaining -= take;
+
+    tiers.push({
+      level: tiers.length + 1,
+      price: offer.price,
+      filledUsdt: Number(take.toFixed(2)),
+      cumulativeUsdt: Number(totalFilled.toFixed(2)),
+      sharePct: Number(((take / safeTarget) * 100).toFixed(1)),
+    });
+  }
+
+  const vwapPrice = totalFilled > 0 ? totalCostVes / totalFilled : bestPrice;
+  const slippagePct = bestPrice > 0 ? Math.abs(((vwapPrice - bestPrice) / bestPrice) * 100) : 0;
+
+  return {
+    vwapPrice: Number(vwapPrice.toFixed(2)),
+    bestPrice,
+    slippagePct: Number(slippagePct.toFixed(3)),
+    filledUsdt: Number(totalFilled.toFixed(2)),
+    fullyFilled: remaining <= 0.01,
+    tiers,
+  };
+}
+
+/**
+ * Resolves role-accurate (MAKER vs TAKER) buy/sell prices and ticket-size VWAP from a Binance P2P depth snapshot.
+ * In Binance P2P:
+ * - `buyOffers` (tradeType='BUY', asc) are Maker SELL ads (Ask book, higher price).
+ * - `sellOffers` (tradeType='SELL', desc) are Maker BUY ads (Bid book, lower price).
+ */
+export function resolveRoleOrientedBookPrices(
+  depth: {
+    bestBuyPrice: number;
+    bestSellPrice: number;
+    buyOffers?: readonly { price: number; availableAmount?: number; surplusAmount?: number }[];
+    sellOffers?: readonly { price: number; availableAmount?: number; surplusAmount?: number }[];
+    fullBuyOffers?: readonly { price: number; availableAmount?: number; surplusAmount?: number }[];
+    fullSellOffers?: readonly { price: number; availableAmount?: number; surplusAmount?: number }[];
+  },
+  buyRole: P2PRole,
+  sellRole: P2PRole,
+  capitalUsdt: number,
+): RoleOrientedBookPrices {
+  const rawAsks =
+    (depth.fullBuyOffers?.length ?? 0) > 0 ? depth.fullBuyOffers! : (depth.buyOffers ?? []);
+  const rawBids =
+    (depth.fullSellOffers?.length ?? 0) > 0 ? depth.fullSellOffers! : (depth.sellOffers ?? []);
+  const hasRealOffers = rawAsks.length > 0 || rawBids.length > 0;
+  const isBinanceAskAboveBid = depth.bestBuyPrice >= depth.bestSellPrice;
+
+  const askOffers = hasRealOffers ? rawAsks : [];
+  const bidOffers = hasRealOffers ? rawBids : [];
+
+  const askTop =
+    askOffers.length > 0
+      ? askOffers[0].price
+      : isBinanceAskAboveBid
+        ? depth.bestBuyPrice
+        : depth.bestSellPrice;
+  const bidTop =
+    bidOffers.length > 0
+      ? bidOffers[0].price
+      : isBinanceAskAboveBid
+        ? depth.bestSellPrice
+        : depth.bestBuyPrice;
+
+  const bidVwap = computeOrderbookVwapPrice(bidOffers, capitalUsdt, bidTop);
+  const askVwap = computeOrderbookVwapPrice(askOffers, capitalUsdt, askTop);
+
+  // MAKER buy competes on Bid book; TAKER buy consumes Ask book.
+  const buyVwap = buyRole === 'MAKER' ? bidVwap : askVwap;
+  // MAKER sell competes on Ask book; TAKER sell consumes Bid book.
+  const sellVwap = sellRole === 'MAKER' ? askVwap : bidVwap;
+
+  return {
+    buyPrice: buyVwap.vwapPrice || (buyRole === 'MAKER' ? bidTop : askTop),
+    sellPrice: sellVwap.vwapPrice || (sellRole === 'MAKER' ? askTop : bidTop),
+    buyVwap,
+    sellVwap,
+    bidTop,
+    askTop,
   };
 }
 
@@ -469,9 +784,23 @@ export function planReverseGoal(input: ReverseGoalInput): ReverseGoalResult {
     buyRole = 'MAKER',
     sellRole = 'MAKER',
     isInterbank = false,
+    makerFeeRate,
+    interbankSenderOnly,
+    igtfPct,
+    networkFeeUsdt,
+    extraFixedFeeVes,
   } = input;
 
-  if (dailyTargetUsd <= 0 || availableCapitalUsdt <= 0 || buyPrice <= 0 || sellPrice <= 0) {
+  if (
+    !Number.isFinite(dailyTargetUsd) ||
+    !Number.isFinite(availableCapitalUsdt) ||
+    !Number.isFinite(buyPrice) ||
+    !Number.isFinite(sellPrice) ||
+    dailyTargetUsd <= 0 ||
+    availableCapitalUsdt <= 0 ||
+    buyPrice <= 0 ||
+    sellPrice <= 0
+  ) {
     throw new Error('All target, capital and price inputs must be positive numbers');
   }
 
@@ -484,6 +813,11 @@ export function planReverseGoal(input: ReverseGoalInput): ReverseGoalResult {
     sourceBank: bankCode,
     targetBank: bankCode,
     isInterbank,
+    makerFeeRate,
+    interbankSenderOnly,
+    igtfPct,
+    networkFeeUsdt,
+    extraFixedFeeVes,
   });
 
   const netGainPerCycleUsd = cycle.netGainUsd;
