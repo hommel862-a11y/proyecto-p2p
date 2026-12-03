@@ -114,6 +114,47 @@ describe('ledger-exporter', () => {
       const csv = operationsToCsv(opsWithQuotes, true);
       expect(csv).toContain('""comillas""');
     });
+
+    it('calcula PnL/Spread FIFO real, incluye columnas fiscales y neutraliza inyección de fórmulas CSV', () => {
+      const ops: Operation[] = [
+        {
+          ...mockOps[0],
+          id: 'buy-fifo',
+          type: 'buy',
+          timestamp: '2026-09-09T10:00:00Z',
+          vesAmount: 1000,
+          usdtAmount: 10,
+          price: 100,
+          fees: 0,
+          notes: '=CMD|" /C calc"!A0',
+          merchantNote: '+SUM(1,2)',
+          receiptReference: 'REF-9001',
+          bankAccountId: 'banesco-1',
+          payerName: '@MaliciousFormula',
+        },
+        {
+          ...mockOps[1],
+          id: 'sell-fifo',
+          type: 'sell',
+          timestamp: '2026-09-09T11:00:00Z',
+          vesAmount: 1050,
+          usdtAmount: 10,
+          price: 105,
+          fees: 10,
+          receiptReference: 'REF-9002',
+          bankAccountId: 'banesco-1',
+          payerName: 'Comercializadora Real',
+        },
+      ];
+      const csv = operationsToCsv(ops, true);
+      expect(csv).toContain('Referencia Bancaria,Cuenta Bancaria ID,Contraparte ID,Pagador / Titular');
+      expect(csv).toContain(`"'=CMD|"" /C calc""!A0"`);
+      expect(csv).toContain(`"'+SUM(1,2)"`);
+      expect(csv).toContain(`"'@MaliciousFormula"`);
+      // Real FIFO net PnL on sell-fifo: (105 - 100) * 10 - 10 fees = 40.00 VES (4.00% spread)
+      expect(csv).toContain('"4.00","40.00"');
+      expect(csv).toContain('"REF-9002"');
+    });
   });
 
   describe('accountsToCsv', () => {

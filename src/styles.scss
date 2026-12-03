@@ -2563,18 +2563,38 @@ button:disabled, .btn:disabled {
 
   .sidebar,
   .header-bar,
-  .mobile-bottom-nav {
+  .mobile-bottom-nav,
+  app-binance-operator-hud,
+  app-toast,
+  app-clipboard-payment-banner,
+  .mobile-drawer,
+  .mobile-drawer-backdrop {
     display: none !important;
   }
 
-  .modal-content {
+  .modal-content,
+  .compliance-modal-content {
     box-shadow: none !important;
     border: none !important;
     max-width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
     width: 100% !important;
+    overflow: visible !important;
     padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
+  }
+
+  .statement-table-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  .printable-statement tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   /* Hide everything inside modal except the printable statement */

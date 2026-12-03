@@ -642,6 +642,12 @@ export class McpService {
     historicalTradesCount?: number;
     disputeThresholdPct?: number;
     maxConcentrationPct?: number;
+    operations?: {
+      counterparty: string;
+      usdtAmount: number;
+      disputed?: boolean;
+      titularMismatch?: boolean;
+    }[];
   }) {
     return this.testTool('audit_counterparty_exposure', input);
   }

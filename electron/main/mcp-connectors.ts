@@ -561,7 +561,13 @@ export function attachElectronRuntimeBridge(
         }
       : undefined,
 
-    findBlacklistMatches: db ? (query: Record<string, string | undefined>) => db.findBlacklistMatches(query) : undefined,
+    findBlacklistMatches: db
+      ? (query: Record<string, string | undefined>) =>
+          db.findBlacklistMatches({
+            ...query,
+            alias: query['alias'] ?? query['binanceAlias'],
+          })
+      : undefined,
 
     listBankEvents: db ? (limit = 50) => db.listRecentInboundBankEvents(limit) : undefined,
 

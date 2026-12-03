@@ -8,6 +8,7 @@ import { verifyInboundTransferTool } from './verify_inbound_transfer.js';
 import { evaluateAccountSaturationTool } from './evaluate_account_saturation.js';
 import { dispatchOrderInstructionsTool } from './dispatch_order_instructions.js';
 import { checkCounterpartyBlacklistTool } from './check_counterparty_blacklist.js';
+import { auditCounterpartyExposureTool } from './audit_counterparty_exposure.js';
 
 /**
  * These tests assert the ABSENCE of a fabricated verdict.
@@ -335,6 +336,39 @@ describe('Fail-closed compliance verdicts', () => {
       const res = checkCounterpartyBlacklistTool.execute({ cedula: 'V-28999888' });
       expect(res.actionRequired).toMatch(/fixtures de prueba/);
       expect(JSON.stringify(res)).not.toMatch(/Pedro Fraude|Carlos Estafa|Mula Financiera/);
+    });
+  });
+
+  describe('audit_counterparty_exposure', () => {
+    it('fails closed with UNVERIFIED_NO_COUNTERPARTY_LEDGER when no real operations exist and never emits mock traders', () => {
+      const res = auditCounterpartyExposureTool.execute({
+        historicalTradesCount: 0,
+        disputeThresholdPct: 5,
+        maxConcentrationPct: 20,
+      });
+      expect(res.complianceVerdict).toBe('UNVERIFIED_NO_COUNTERPARTY_LEDGER');
+      expect(res.isSafeForInstitutionalTrading).toBeNull();
+      expect(res.uniqueCounterpartiesCount).toBeNull();
+      expect(JSON.stringify(res)).not.toMatch(/CaracasExchange_Pro|Rapipago_Express|TepuyTrader_Oficial/);
+    });
+
+    it('computes real concentration accurately from caller-supplied operations', () => {
+      const res = auditCounterpartyExposureTool.execute({
+        historicalTradesCount: 5,
+        disputeThresholdPct: 5,
+        maxConcentrationPct: 25,
+        operations: [
+          { counterparty: 'DeskAlpha', usdtAmount: 100 },
+          { counterparty: 'DeskBeta', usdtAmount: 100 },
+          { counterparty: 'DeskGamma', usdtAmount: 100 },
+          { counterparty: 'DeskDelta', usdtAmount: 100 },
+          { counterparty: 'DeskEpsilon', usdtAmount: 100 },
+        ],
+      });
+      expect(res.complianceVerdict).toBe('APPROVED_FOR_TRADING');
+      expect(res.isSafeForInstitutionalTrading).toBe(true);
+      expect(res.uniqueCounterpartiesCount).toBe(5);
+      expect(res.concentration.topCounterpartySharePct).toBe(20);
     });
   });
 });

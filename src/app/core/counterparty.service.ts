@@ -5,39 +5,7 @@ import { type Counterparty, normalizeName } from '@p2p/core';
 
 const CRM_STORAGE_KEY = 'p2p.counterparties';
 
-const DEFAULT_COUNTERPARTIES: Counterparty[] = [
-  {
-    id: 'cp-1',
-    alias: 'CriptoVzla_VIP',
-    realName: 'Juan Carlos Pérez González',
-    documentId: 'V-18452123',
-    phone: '0414-1234567',
-    bankAccounts: ['Banesco', 'Pago Móvil'],
-    reputation: 'TRUSTED',
-    notes: 'Comerciante verificado. Siempre transfiere desde cuenta bancaria propia.',
-    createdAt: '2026-01-15',
-  },
-  {
-    id: 'cp-2',
-    alias: 'CaracasExchange_Pro',
-    realName: 'María Alejandra Rodríguez',
-    documentId: 'V-21334556',
-    phone: '0412-9876543',
-    bankAccounts: ['Mercantil', 'BDV'],
-    reputation: 'VERIFIED',
-    notes: 'Pagos rápidos y puntuales.',
-    createdAt: '2026-02-10',
-  },
-  {
-    id: 'cp-3',
-    alias: 'Estafador_Reportado',
-    realName: 'Carlos Fraude Alerta',
-    documentId: 'V-19888999',
-    reputation: 'BLOCKED',
-    notes: 'BLOQUEADO: Intentó pagar con cuenta de un tercero (Triangulación detectada).',
-    createdAt: '2026-02-28',
-  },
-];
+const DEFAULT_COUNTERPARTIES: Counterparty[] = [];
 
 @Injectable({ providedIn: 'root' })
 export class CounterpartyService {

@@ -59,6 +59,7 @@ export interface McpRuntimeBridge {
     phone?: string;
     accountNumber?: string;
     binanceAlias?: string;
+    alias?: string;
   }) => McpRuntimeBlacklistMatch[];
   listBankEvents?: (limit?: number) => unknown[];
   getAuditSummary?: () => Record<string, unknown>;

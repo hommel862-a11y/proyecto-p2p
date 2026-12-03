@@ -662,14 +662,21 @@ describe('P2P MCP Server Suite', () => {
 
     it('audit_counterparty_exposure flags volume concentration and anti-triangulation alerts', () => {
       const audit = auditCounterpartyExposureTool.execute({
-        historicalTradesCount: 30,
+        historicalTradesCount: 4,
         maxConcentrationPct: 20.0,
+        operations: [
+          { counterparty: 'DeskConcentrated', usdtAmount: 4200 },
+          { counterparty: 'DeskRegular', usdtAmount: 2100 },
+          { counterparty: 'DeskTriangulation', usdtAmount: 1800, disputed: true, titularMismatch: true },
+          { counterparty: 'DeskSmall', usdtAmount: 950 },
+        ],
       });
 
-      expect(audit.totalTradesAudited).toBe(30);
-      expect(audit.uniqueCounterpartiesCount).toBeGreaterThan(0);
-      expect(audit.concentration.topCounterpartySharePct).toBeGreaterThan(0);
+      expect(audit.totalTradesAudited).toBe(4);
+      expect(audit.uniqueCounterpartiesCount).toBe(4);
+      expect(audit.concentration.topCounterpartySharePct).toBeGreaterThan(20);
       expect(audit.flaggedCounterpartiesCount).toBeGreaterThan(0);
+      expect(audit.complianceVerdict).toBe('BLOCKED_FRAUD_RISK');
       expect(audit.recommendations.length).toBeGreaterThan(0);
     });
 

@@ -13,6 +13,7 @@
 import type { Operation } from './log';
 import type { BankAccount } from './accounts';
 import { encryptBackupAES256 } from './backup-encryption';
+import { computeFifoAccounting } from './inventory-accounting';
 
 export type ExportFormat = 'csv' | 'json' | 'json-encrypted';
 export type ExportScope = 'operations' | 'accounts' | 'summary' | 'full';
@@ -68,8 +69,36 @@ export interface ExportedReport {
   summary?: InstitutionalMetrics;
 }
 
+const PLAIN_NUMBER_RE = /^[+-]?\d+(\.\d+)?$/;
+const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/;
+
 /**
- * Convierte operaciones a filas CSV
+ * Escapes double quotes and neutralizes spreadsheet formula injection (CWE-1236)
+ * without corrupting legitimate numeric cells (e.g. "-12.50" or "+1.25").
+ */
+export function sanitizeLedgerCsvCell(value: string | number | undefined | null): string {
+  const raw = value === undefined || value === null ? '' : String(value);
+  const neutralized =
+    FORMULA_TRIGGER_RE.test(raw) && !PLAIN_NUMBER_RE.test(raw) ? `'${raw}` : raw;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+function buildFifoClosingStats(
+  operations: Operation[],
+): Map<string, { grossPnlVes: number; costBasisVes: number }> {
+  const fifo = computeFifoAccounting(operations);
+  const closingStats = new Map<string, { grossPnlVes: number; costBasisVes: number }>();
+  for (const m of fifo.matches) {
+    const cur = closingStats.get(m.closingOpId) ?? { grossPnlVes: 0, costBasisVes: 0 };
+    cur.grossPnlVes += m.grossPnlVes;
+    cur.costBasisVes += m.matchedAmount * m.openingPriceVes;
+    closingStats.set(m.closingOpId, cur);
+  }
+  return closingStats;
+}
+
+/**
+ * Convierte operaciones a filas CSV con PnL/Spread FIFO real, columnas fiscales y sanitización anti-inyección.
  */
 export function operationsToCsv(operations: Operation[], includeHeaders = true): string {
   const headers = [
@@ -89,30 +118,51 @@ export function operationsToCsv(operations: Operation[], includeHeaders = true):
     'Operador Nombre',
     'Spread %',
     'PnL VES',
+    'Referencia Bancaria',
+    'Cuenta Bancaria ID',
+    'Contraparte ID',
+    'Pagador / Titular',
   ];
 
-  const rows = operations.map((op) => [
-    op.id,
-    op.timestamp,
-    op.type.toUpperCase(),
-    op.pair,
-    op.vesAmount.toFixed(2),
-    op.usdtAmount.toFixed(4),
-    op.price.toFixed(2),
-    op.merchantNote || '',
-    op.fees?.toFixed(2) || '0',
-    (op.fees ? op.fees / op.price : 0).toFixed(4) || '0',
-    (op.notes || '').replace(/"/g, '""'),
-    op.errorFree ? 'SI' : 'NO',
-    op.operatorId || '',
-    op.operatorName || '',
-    op.type === 'buy' || op.type === 'sell' ? calculateSpreadPct(op).toFixed(2) : '',
-    op.type === 'sell' ? calculateOpPnL(op).toFixed(2) : '',
-  ]);
+  // Build real FIFO PnL and weighted Spread % per closing operation
+  const closingStats = buildFifoClosingStats(operations);
+
+  const rows = operations.map((op) => {
+    const closed = closingStats.get(op.id);
+    const feesVes = Number.isFinite(op.fees) ? op.fees : 0;
+    const netPnlVes = closed ? closed.grossPnlVes - feesVes : null;
+    const spreadPct =
+      closed && closed.costBasisVes > 0
+        ? ((closed.grossPnlVes - feesVes) / closed.costBasisVes) * 100
+        : null;
+
+    return [
+      op.id,
+      op.timestamp,
+      op.type.toUpperCase(),
+      op.pair,
+      op.vesAmount.toFixed(2),
+      op.usdtAmount.toFixed(4),
+      op.price.toFixed(2),
+      op.merchantNote || '',
+      feesVes.toFixed(2),
+      (feesVes > 0 && op.price > 0 ? feesVes / op.price : 0).toFixed(4),
+      op.notes || '',
+      op.errorFree ? 'SI' : 'NO',
+      op.operatorId || '',
+      op.operatorName || '',
+      spreadPct !== null ? spreadPct.toFixed(2) : '',
+      netPnlVes !== null ? netPnlVes.toFixed(2) : '',
+      op.receiptReference || '',
+      op.bankAccountId || '',
+      op.counterpartyId || '',
+      op.payerName || '',
+    ];
+  });
 
   let csv = '';
   if (includeHeaders) csv += headers.join(',') + '\n';
-  csv += rows.map((r) => r.map((v) => `"${v}"`).join(',')).join('\n');
+  csv += rows.map((r) => r.map((v) => sanitizeLedgerCsvCell(v)).join(',')).join('\n');
   return csv;
 }
 
@@ -144,25 +194,8 @@ export function accountsToCsv(accounts: BankAccount[], includeHeaders = true): s
 
   let csv = '';
   if (includeHeaders) csv += headers.join(',') + '\n';
-  csv += rows.map((r) => r.map((v) => `"${v}"`).join(',')).join('\n');
+  csv += rows.map((r) => r.map((v) => sanitizeLedgerCsvCell(v)).join(',')).join('\n');
   return csv;
-}
-
-/**
- * Calcula spread % de una operación
- */
-function calculateSpreadPct(op: Operation): number {
-  if (!op.price || op.price <= 0) return 0;
-  // Simplified: spread vs reference price (would need market price in real impl)
-  return 0;
-}
-
-/**
- * Calcula PnL de una operación individual
- */
-function calculateOpPnL(op: Operation): number {
-  // Simplified PnL calculation
-  return op.vesAmount - op.usdtAmount * op.price;
 }
 
 /**
@@ -196,9 +229,21 @@ export function computeInstitutionalMetrics(
   let maxPnl = -Infinity;
   let minPnl = Infinity;
 
+  const closingStats = buildFifoClosingStats(filtered);
+  const opPnlVes = (op: Operation): number => {
+    const closed = closingStats.get(op.id);
+    if (!closed) return 0;
+    return closed.grossPnlVes - (op.fees || 0);
+  };
+  const opSpreadPct = (op: Operation): number => {
+    const closed = closingStats.get(op.id);
+    if (!closed || closed.costBasisVes <= 0) return 0;
+    return ((closed.grossPnlVes - (op.fees || 0)) / closed.costBasisVes) * 100;
+  };
+
   for (const op of filtered) {
     const opDate = op.timestamp.split('T')[0];
-    const pnlVes = calculateOpPnL(op);
+    const pnlVes = opPnlVes(op);
     const volumeVes = Math.abs(op.vesAmount);
     const volumeUsdt = Math.abs(op.usdtAmount);
     const feeVes = op.fees || 0;
@@ -213,7 +258,7 @@ export function computeInstitutionalMetrics(
 
     if (pnlVes > 0) winCount++;
 
-    const spread = calculateSpreadPct(op);
+    const spread = opSpreadPct(op);
     spreadWeightedSum += spread * volumeVes;
     spreadWeightedWeight += volumeVes;
 
@@ -275,8 +320,8 @@ export function computeInstitutionalMetrics(
   let peak = 0;
   let maxDrawdown = 0;
   let running = 0;
-  for (const op of filtered.sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
-    running += calculateOpPnL(op);
+  for (const op of [...filtered].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
+    running += opPnlVes(op);
     if (running > peak) peak = running;
     const dd = peak - running;
     if (dd > maxDrawdown) maxDrawdown = dd;
@@ -284,7 +329,7 @@ export function computeInstitutionalMetrics(
   const maxDrawdownPct = peak > 0 ? (maxDrawdown / peak) * 100 : 0;
 
   // Sharpe (simplified)
-  const returns = filtered.map((op) => calculateOpPnL(op));
+  const returns = filtered.map((op) => opPnlVes(op));
   const avgReturn = returns.reduce((a, b) => a + b, 0) / Math.max(1, returns.length);
   const stdDev = Math.sqrt(
     returns.reduce((sum, r) => sum + Math.pow(r - avgReturn, 2), 0) / Math.max(1, returns.length),
@@ -452,7 +497,7 @@ function metricsToCsv(metrics: InstitutionalMetrics, includeHeaders: boolean): s
   if (includeHeaders) csv += rows[0].join(',') + '\n';
   csv += rows
     .slice(1)
-    .map((r) => r.map((v) => `"${v}"`).join(','))
+    .map((r) => r.map((v) => sanitizeLedgerCsvCell(v)).join(','))
     .join('\n');
 
   // Add byBank, byOperator, byType sections
@@ -464,7 +509,7 @@ function metricsToCsv(metrics: InstitutionalMetrics, includeHeaders: boolean): s
     csv += `\n# ${section}\n`;
     csv += includeHeaders ? 'Clave,Volumen VES,Operaciones,PnL VES\n' : '';
     for (const [key, val] of Object.entries(data)) {
-      csv += `"${key}",${val.volumeVes.toFixed(2)},${val.count},${val.pnlVes.toFixed(2)}\n`;
+      csv += `${sanitizeLedgerCsvCell(key)},${val.volumeVes.toFixed(2)},${val.count},${val.pnlVes.toFixed(2)}\n`;
     }
   }
 

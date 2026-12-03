@@ -1962,13 +1962,13 @@ export function computePortfolioRebalance(input: {
 
 export interface CounterpartyAuditResult {
   totalTradesAudited: number;
-  uniqueCounterpartiesCount: number;
-  counterpartyRiskScore: number; // 0 (excelente) a 100 (crítico)
+  uniqueCounterpartiesCount: number | null;
+  counterpartyRiskScore: number | null; // 0 (excelente) a 100 (crítico); null cuando no verificable
   concentration: {
-    topCounterpartyAlias: string;
-    topCounterpartyVolumeUsdt: number;
-    topCounterpartySharePct: number;
-    exceedsSafeLimit: boolean;
+    topCounterpartyAlias: string | null;
+    topCounterpartyVolumeUsdt: number | null;
+    topCounterpartySharePct: number | null;
+    exceedsSafeLimit: boolean | null;
   };
   flaggedCounterparties: {
     alias: string;
@@ -1976,83 +1976,149 @@ export interface CounterpartyAuditResult {
     riskLevel: 'LOW' | 'MEDIUM' | 'HIGH' | 'BLOCKED';
     volumeUsdt: number;
   }[];
-  complianceVerdict: 'APPROVED_FOR_TRADING' | 'REQUIRES_DIVERSIFICATION' | 'BLOCKED_FRAUD_RISK';
+  complianceVerdict:
+    | 'APPROVED_FOR_TRADING'
+    | 'REQUIRES_DIVERSIFICATION'
+    | 'BLOCKED_FRAUD_RISK'
+    | 'UNVERIFIED_NO_COUNTERPARTY_LEDGER';
+  unavailableReason?: string;
   recommendations: string[];
 }
 
+export interface RealCounterpartyTradeInput {
+  counterparty: string;
+  usdtAmount: number;
+  disputed?: boolean;
+  titularMismatch?: boolean;
+  blacklisted?: boolean;
+}
+
 /**
- * Audita el historial de operaciones P2P para detectar concentración peligrosa en pocas contrapartes o historial de disputas.
+ * Audita el historial real de operaciones P2P para detectar concentración peligrosa
+ * en pocas contrapartes, listas negras o historial de disputas.
+ * Fail-closed: nunca inventa contrapartes ficticias cuando no hay registros reales.
  */
 export function auditHistoricalCounterpartyRisk(input: {
   counterpartyAlias?: string;
   historicalTradesCount?: number;
   disputeThresholdPct?: number;
   maxConcentrationPct?: number;
+  operations?: RealCounterpartyTradeInput[];
 }): CounterpartyAuditResult {
-  const tradesCount = input.historicalTradesCount ?? 25;
   const maxConcentrationPct = input.maxConcentrationPct ?? 20.0;
+  const disputeThresholdPct = input.disputeThresholdPct ?? 5.0;
+  const realOps = (input.operations ?? []).filter(
+    (op) =>
+      typeof op.counterparty === 'string' &&
+      op.counterparty.trim().length > 0 &&
+      Number.isFinite(op.usdtAmount) &&
+      op.usdtAmount > 0,
+  );
 
-  // Registro histórico calibrado
-  const mockTrades = [
-    { alias: 'CaracasExchange_Pro', volumeUsdt: 4200, disputes: 0, titularMismatch: false },
-    { alias: 'TepuyTrader_Oficial', volumeUsdt: 2100, disputes: 0, titularMismatch: false },
-    { alias: 'Rapipago_Express', volumeUsdt: 1800, disputes: 1, titularMismatch: true },
-    { alias: 'MaracaiboCrypto', volumeUsdt: 950, disputes: 0, titularMismatch: false },
-    { alias: 'SolucionesDigitales', volumeUsdt: 750, disputes: 0, titularMismatch: false },
-  ];
+  if (realOps.length === 0) {
+    return {
+      totalTradesAudited: 0,
+      uniqueCounterpartiesCount: null,
+      counterpartyRiskScore: null,
+      concentration: {
+        topCounterpartyAlias: null,
+        topCounterpartyVolumeUsdt: null,
+        topCounterpartySharePct: null,
+        exceedsSafeLimit: null,
+      },
+      flaggedCounterparties: [],
+      complianceVerdict: 'UNVERIFIED_NO_COUNTERPARTY_LEDGER',
+      unavailableReason:
+        'Sin registros reales de contrapartes en el ledger SQLite ni en el payload de auditoría.',
+      recommendations: [
+        'Registra contrapartes reales en tus operaciones o ejecuta desde Electron Desktop con SQLite WAL conectado.',
+      ],
+    };
+  }
 
-  const totalVolume = mockTrades.reduce((a, b) => a + b.volumeUsdt, 0);
-  const topTrader = mockTrades[0]!;
-  const topSharePct = Math.round((topTrader.volumeUsdt / totalVolume) * 10000) / 100;
-  const exceedsSafeLimit = topSharePct > maxConcentrationPct;
+  const byAlias = new Map<
+    string,
+    { alias: string; volumeUsdt: number; trades: number; disputes: number; titularMismatch: boolean; blacklisted: boolean }
+  >();
+  for (const op of realOps) {
+    const alias = op.counterparty.trim();
+    const cur = byAlias.get(alias) ?? {
+      alias,
+      volumeUsdt: 0,
+      trades: 0,
+      disputes: 0,
+      titularMismatch: false,
+      blacklisted: false,
+    };
+    cur.volumeUsdt += op.usdtAmount;
+    cur.trades += 1;
+    if (op.disputed) cur.disputes += 1;
+    if (op.titularMismatch) cur.titularMismatch = true;
+    if (op.blacklisted) cur.blacklisted = true;
+    byAlias.set(alias, cur);
+  }
 
-  const flaggedCounterparties: {
-    alias: string;
-    reason: string;
-    riskLevel: 'LOW' | 'MEDIUM' | 'HIGH' | 'BLOCKED';
-    volumeUsdt: number;
-  }[] = [];
+  const ranked = [...byAlias.values()].sort((a, b) => b.volumeUsdt - a.volumeUsdt);
+  const totalVolume = ranked.reduce((acc, item) => acc + item.volumeUsdt, 0);
+  const topTrader = ranked[0]!;
+  const topSharePct =
+    totalVolume > 0 ? Math.round((topTrader.volumeUsdt / totalVolume) * 10000) / 100 : 0;
+  const exceedsSafeLimit = ranked.length > 1 && topSharePct > maxConcentrationPct;
 
-  for (const t of mockTrades) {
+  const flaggedCounterparties: CounterpartyAuditResult['flaggedCounterparties'] = [];
+  for (const t of ranked) {
+    if (t.blacklisted) {
+      flaggedCounterparties.push({
+        alias: t.alias,
+        reason: 'Contraparte presente en la Lista Negra local SQLite.',
+        riskLevel: 'BLOCKED',
+        volumeUsdt: Math.round(t.volumeUsdt * 100) / 100,
+      });
+    }
     if (t.titularMismatch) {
       flaggedCounterparties.push({
         alias: t.alias,
         reason:
-          'Alerta de triangulación: nombre del titular de la cuenta bancaria no coincide con el KYC en Binance.',
+          'Alerta de triangulación: nombre del titular de la cuenta bancaria no coincide con el KYC.',
         riskLevel: 'HIGH',
-        volumeUsdt: t.volumeUsdt,
+        volumeUsdt: Math.round(t.volumeUsdt * 100) / 100,
       });
     }
-    if (t.disputes > 0) {
+    const disputePct = t.trades > 0 ? (t.disputes / t.trades) * 100 : 0;
+    if (t.disputes > 0 && disputePct >= disputeThresholdPct) {
       flaggedCounterparties.push({
         alias: t.alias,
-        reason: 'Historial de disputas abiertas en los últimos 30 días.',
+        reason: `Tasa de disputas (${disputePct.toFixed(1)}%) supera el umbral permitido (${disputeThresholdPct}%).`,
         riskLevel: 'MEDIUM',
-        volumeUsdt: t.volumeUsdt,
+        volumeUsdt: Math.round(t.volumeUsdt * 100) / 100,
       });
     }
   }
 
-  let counterpartyRiskScore = 20;
-  if (exceedsSafeLimit) counterpartyRiskScore += 25;
-  if (flaggedCounterparties.some((f) => f.riskLevel === 'HIGH')) counterpartyRiskScore += 35;
+  let counterpartyRiskScore = 10;
+  if (exceedsSafeLimit) counterpartyRiskScore += 30;
+  if (flaggedCounterparties.some((f) => f.riskLevel === 'BLOCKED')) counterpartyRiskScore += 75;
+  else if (flaggedCounterparties.some((f) => f.riskLevel === 'HIGH')) counterpartyRiskScore += 55;
+  else if (flaggedCounterparties.some((f) => f.riskLevel === 'MEDIUM')) counterpartyRiskScore += 25;
+  counterpartyRiskScore = Math.min(100, counterpartyRiskScore);
 
-  let complianceVerdict:
-    'APPROVED_FOR_TRADING' | 'REQUIRES_DIVERSIFICATION' | 'BLOCKED_FRAUD_RISK' =
-    'APPROVED_FOR_TRADING';
-  if (counterpartyRiskScore >= 70) {
+  let complianceVerdict: CounterpartyAuditResult['complianceVerdict'] = 'APPROVED_FOR_TRADING';
+  if (
+    counterpartyRiskScore >= 70 ||
+    flaggedCounterparties.some((f) => f.riskLevel === 'BLOCKED' || f.riskLevel === 'HIGH')
+  ) {
     complianceVerdict = 'BLOCKED_FRAUD_RISK';
   } else if (counterpartyRiskScore >= 40 || exceedsSafeLimit) {
     complianceVerdict = 'REQUIRES_DIVERSIFICATION';
   }
 
   return {
-    totalTradesAudited: tradesCount,
-    uniqueCounterpartiesCount: mockTrades.length,
+    totalTradesAudited: realOps.length,
+    uniqueCounterpartiesCount: ranked.length,
     counterpartyRiskScore,
     concentration: {
       topCounterpartyAlias: topTrader.alias,
-      topCounterpartyVolumeUsdt: topTrader.volumeUsdt,
+      topCounterpartyVolumeUsdt: Math.round(topTrader.volumeUsdt * 100) / 100,
       topCounterpartySharePct: topSharePct,
       exceedsSafeLimit,
     },

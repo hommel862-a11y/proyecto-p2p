@@ -1066,7 +1066,12 @@ export function simulateMcpTool(
       'referenceRate',
       'Cotizave `parallel` o get_parallel_rates',
     );
-    const hedgedPct = Number((args as any)?.hedgedPct ?? 50);
+    const hedgedPct = Number((args as any)?.hedgedPct ?? 0);
+    const rawScenarios = (args as any)?.devaluationScenariosPct;
+    const scenarioPcts: number[] =
+      Array.isArray(rawScenarios) && rawScenarios.length > 0
+        ? rawScenarios.map((v: unknown) => Number(v)).filter((n: number) => Number.isFinite(n) && n > 0)
+        : [10, 20, 35];
     if (refRead.value === null) {
       // Todo el stress test se cuelga de la tasa de conversión VES→USDT. Sin ella
       // no hay exposición, ni escenarios de devaluación, ni veredicto de
@@ -1090,7 +1095,7 @@ export function simulateMcpTool(
       const refRate = refRead.value;
       const vesExpUsdt = Math.round((vesCapital / refRate) * 100) / 100;
       const baseValUsdt = Math.round((usdtCapital + vesExpUsdt) * 100) / 100;
-      const scenarios = [5, 10, 20].map((d) => {
+      const scenarios = scenarioPcts.map((d) => {
         const newRate = Math.round(refRate * (1 + d / 100) * 100) / 100;
         const loss =
           Math.round(

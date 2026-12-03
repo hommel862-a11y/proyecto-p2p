@@ -212,9 +212,19 @@ export type RebalanceCapitalAllocationInput = z.infer<typeof RebalanceCapitalAll
 
 export const AuditCounterpartyExposureInputSchema = z.object({
   counterpartyAlias: z.string().optional(),
-  historicalTradesCount: z.number().int().min(5).max(500).default(25),
+  historicalTradesCount: z.number().int().min(0).max(5000).default(25),
   disputeThresholdPct: z.number().min(1).max(50).default(5.0),
   maxConcentrationPct: z.number().min(5).max(100).default(20.0),
+  operations: z
+    .array(
+      z.object({
+        counterparty: z.string(),
+        usdtAmount: z.number().nonnegative(),
+        disputed: z.boolean().optional(),
+        titularMismatch: z.boolean().optional(),
+      }),
+    )
+    .optional(),
 });
 export type AuditCounterpartyExposureInput = z.infer<typeof AuditCounterpartyExposureInputSchema>;
 
