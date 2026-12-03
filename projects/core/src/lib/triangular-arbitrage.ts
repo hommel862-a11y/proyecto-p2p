@@ -18,6 +18,9 @@ export interface CurrencyMetadata {
 
 export const SUPPORTED_CURRENCIES: Record<string, CurrencyMetadata> = {
   USDT: { symbol: 'USDT', name: 'Tether USD', type: 'CRYPTO', decimals: 2 },
+  USDC: { symbol: 'USDC', name: 'USD Coin', type: 'CRYPTO', decimals: 2 },
+  FDUSD: { symbol: 'FDUSD', name: 'First Digital USD', type: 'CRYPTO', decimals: 2 },
+  BTC: { symbol: 'BTC', name: 'Bitcoin', type: 'CRYPTO', decimals: 6 },
   VES: { symbol: 'VES', name: 'Bolívar Digital', type: 'FIAT', decimals: 2 },
   COP: { symbol: 'COP', name: 'Peso Colombiano', type: 'FIAT', decimals: 0 },
   USD: { symbol: 'USD', name: 'Dólar Estadounidense', type: 'FIAT', decimals: 2 },
@@ -77,6 +80,8 @@ export interface TriangularArbitrageResult {
   netProfit: number;
   roiPct: number;
   isProfitable: boolean;
+  isValidCycle?: boolean;
+  cycleValidationError?: string;
   totalDurationMinutes: number;
   projectedTurnoverHours: number;
   hourlyRoiPct: number;
@@ -86,6 +91,22 @@ export interface TriangularArbitrageResult {
   riskReasons: string[];
   steps: [StepSimulation, StepSimulation, StepSimulation];
   calculatedAt: string;
+}
+
+export interface NormalizedTriangularWaterfall {
+  currency: string;
+  grossProfit: number;
+  grossRoiPct: number;
+  platformFees: number;
+  bankingFees: number;
+  fixedFees: number;
+  totalFees: number;
+  netProfit: number;
+  netRoiPct: number;
+  platformFeePctShare: number;
+  bankingFeePctShare: number;
+  perLegTotalFees: [number, number, number];
+  bottleneckLegIndex: number;
 }
 
 export interface TriangularRoutePreset {
@@ -100,15 +121,15 @@ export interface TriangularRoutePreset {
  * Execute a step conversion deducting fees.
  */
 export function simulateLeg(amount: number, leg: ExchangeLeg): StepSimulation {
-  if (amount <= 0 || leg.price <= 0) {
+  if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(leg.price) || leg.price <= 0) {
     return {
       step: 1,
       fromCurrency: leg.fromCurrency,
       toCurrency: leg.toCurrency,
       platform: leg.platform,
       paymentMethod: leg.paymentMethod,
-      inputAmount: amount,
-      price: leg.price,
+      inputAmount: Number.isFinite(amount) ? Math.max(0, amount) : 0,
+      price: Number.isFinite(leg.price) ? Math.max(0, leg.price) : 0,
       percentageFeeAmount: 0,
       fixedFeeAmount: 0,
       bankingFeeAmount: 0,
@@ -142,7 +163,8 @@ export function simulateLeg(amount: number, leg: ExchangeLeg): StepSimulation {
         ? leg.fixedFee / leg.price
         : leg.fixedFee * leg.price;
 
-  const totalFeeInOutput = percentageFee + Math.max(0, fixedFee) + totalBankingFee;
+  const safeFixedFee = Math.max(0, Number.isFinite(fixedFee) ? fixedFee : 0);
+  const totalFeeInOutput = percentageFee + safeFixedFee + totalBankingFee;
   const netOutput = Math.max(0, grossConverted - totalFeeInOutput);
 
   return {
@@ -154,7 +176,7 @@ export function simulateLeg(amount: number, leg: ExchangeLeg): StepSimulation {
     inputAmount: roundMoney(amount, 4),
     price: roundMoney(leg.price, 4),
     percentageFeeAmount: roundMoney(percentageFee, 4),
-    fixedFeeAmount: roundMoney(fixedFee, 4),
+    fixedFeeAmount: roundMoney(safeFixedFee, 4),
     bankingFeeAmount: roundMoney(totalBankingFee, 4),
     outputAmount: roundMoney(netOutput, 4),
     effectiveRate: roundMoney(netOutput / amount, 6),
@@ -216,7 +238,16 @@ export function calculateTriangularArbitrage(
   initialAmount: number,
   legs: [ExchangeLeg, ExchangeLeg, ExchangeLeg],
 ): TriangularArbitrageResult {
-  const step1 = simulateLeg(initialAmount, legs[0]);
+  const safeInitial = Number.isFinite(initialAmount) && initialAmount > 0 ? initialAmount : 0;
+  const isContinuityValid =
+    legs[0].toCurrency === legs[1].fromCurrency &&
+    legs[1].toCurrency === legs[2].fromCurrency &&
+    legs[2].toCurrency === legs[0].fromCurrency;
+  const cycleValidationError = isContinuityValid
+    ? undefined
+    : `Ciclo discontinuo: ${legs[0].fromCurrency}→${legs[0].toCurrency}, ${legs[1].fromCurrency}→${legs[1].toCurrency}, ${legs[2].fromCurrency}→${legs[2].toCurrency}`;
+
+  const step1 = simulateLeg(safeInitial, legs[0]);
   step1.step = 1;
 
   const step2 = simulateLeg(step1.outputAmount, legs[1]);
@@ -226,8 +257,8 @@ export function calculateTriangularArbitrage(
   step3.step = 3;
 
   const finalAmount = step3.outputAmount;
-  const netProfit = roundMoney(finalAmount - initialAmount, 4);
-  const roiPct = initialAmount > 0 ? roundMoney((netProfit / initialAmount) * 100, 2) : 0;
+  const netProfit = roundMoney(finalAmount - safeInitial, 4);
+  const roiPct = safeInitial > 0 ? roundMoney((netProfit / safeInitial) * 100, 2) : 0;
   const totalDurationMinutes =
     legs[0].estimatedDurationMinutes +
     legs[1].estimatedDurationMinutes +
@@ -239,36 +270,47 @@ export function calculateTriangularArbitrage(
     totalDurationMinutes,
     currenciesInvolved,
   );
+  if (cycleValidationError) {
+    riskReasons.unshift(cycleValidationError);
+  }
 
   // -------------------------------------------------------------
-  // Breakeven price calculation for Leg 3:
-  // Target: find leg3 price where finalAmount equals initialAmount
+  // Breakeven price calculation for Leg 3 (handles fixedFeeCurrency in either fromCurrency or toCurrency):
   // -------------------------------------------------------------
   const leg3 = legs[2];
   const totalFeePctLeg3 = Math.max(0, leg3.feePct) + Math.max(0, leg3.bankingFeePct ?? 0);
   const feeFactorLeg3 = Math.max(0.000001, 1 - totalFeePctLeg3 / 100);
-  const totalFixedFeeLeg3 = leg3.fixedFee + (leg3.bankingFixedFee ?? 0);
+  const rawFixedLeg3 = Math.max(0, leg3.fixedFee) + Math.max(0, leg3.bankingFixedFee ?? 0);
+  const fixedInToCurrency = leg3.fixedFeeCurrency === leg3.toCurrency;
 
   let breakevenPriceLeg3 = 0;
   let slippageTolerancePct = 0;
 
-  if (step2.outputAmount > 0 && initialAmount > 0) {
-    const targetGross = initialAmount + totalFixedFeeLeg3;
-    if (leg3.isDivision) {
-      breakevenPriceLeg3 = roundMoney((step2.outputAmount * feeFactorLeg3) / targetGross, 4);
-      if (leg3.price > 0 && breakevenPriceLeg3 >= leg3.price) {
-        slippageTolerancePct = roundMoney(
-          ((breakevenPriceLeg3 - leg3.price) / leg3.price) * 100,
-          2,
-        );
-      }
-    } else {
-      breakevenPriceLeg3 = roundMoney(targetGross / (step2.outputAmount * feeFactorLeg3), 4);
-      if (leg3.price > 0 && leg3.price >= breakevenPriceLeg3) {
-        slippageTolerancePct = roundMoney(
-          ((leg3.price - breakevenPriceLeg3) / leg3.price) * 100,
-          2,
-        );
+  if (step2.outputAmount > 0 && safeInitial > 0) {
+    // If fixed fee is denominated in leg3.fromCurrency, it reduces effective input before conversion.
+    // Otherwise it is added in leg3.toCurrency (targetGross).
+    const effectiveInputLeg3 = fixedInToCurrency
+      ? step2.outputAmount * feeFactorLeg3
+      : Math.max(0, step2.outputAmount * feeFactorLeg3 - rawFixedLeg3);
+    const targetGross = fixedInToCurrency ? safeInitial + rawFixedLeg3 : safeInitial;
+
+    if (effectiveInputLeg3 > 0 && targetGross > 0) {
+      if (leg3.isDivision) {
+        breakevenPriceLeg3 = roundMoney(effectiveInputLeg3 / targetGross, 4);
+        if (leg3.price > 0 && breakevenPriceLeg3 >= leg3.price) {
+          slippageTolerancePct = roundMoney(
+            ((breakevenPriceLeg3 - leg3.price) / leg3.price) * 100,
+            2,
+          );
+        }
+      } else {
+        breakevenPriceLeg3 = roundMoney(targetGross / effectiveInputLeg3, 4);
+        if (leg3.price > 0 && leg3.price >= breakevenPriceLeg3) {
+          slippageTolerancePct = roundMoney(
+            ((leg3.price - breakevenPriceLeg3) / leg3.price) * 100,
+            2,
+          );
+        }
       }
     }
   }
@@ -281,21 +323,112 @@ export function calculateTriangularArbitrage(
     routeId,
     routeName,
     initialCurrency: legs[0].fromCurrency,
-    initialAmount: roundMoney(initialAmount, 2),
+    initialAmount: roundMoney(safeInitial, 2),
     finalAmount: roundMoney(finalAmount, 2),
     netProfit: roundMoney(netProfit, 2),
     roiPct,
-    isProfitable: netProfit > 0,
+    isProfitable: isContinuityValid && netProfit > 0,
+    isValidCycle: isContinuityValid,
+    cycleValidationError,
     totalDurationMinutes,
     projectedTurnoverHours,
     hourlyRoiPct,
     breakevenPriceLeg3,
     slippageTolerancePct,
-    riskLevel,
+    riskLevel: isContinuityValid ? riskLevel : 'CRITICAL',
     riskReasons,
     steps: [step1, step2, step3],
     calculatedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Converts every leg's platform, banking, and fixed fees into `result.initialCurrency`
+ * using forward gross conversion factors across remaining legs, preventing multi-currency
+ * raw-sum distortion (e.g. adding VES or COP fees directly onto USDT profit).
+ */
+export function computeNormalizedTriangularWaterfall(
+  result: TriangularArbitrageResult,
+  legs: readonly [ExchangeLeg, ExchangeLeg, ExchangeLeg],
+): NormalizedTriangularWaterfall {
+  const grossFactor = (leg: ExchangeLeg): number => {
+    if (!Number.isFinite(leg.price) || leg.price <= 0) return 0;
+    return leg.isDivision ? 1 / leg.price : leg.price;
+  };
+
+  const g1 = grossFactor(legs[0]);
+  const g2 = grossFactor(legs[1]);
+  const g3 = grossFactor(legs[2]);
+
+  // Forward multiplier from step[i].toCurrency into legs[2].toCurrency (initialCurrency)
+  const toInitialFactor: [number, number, number] = [g2 * g3, g3, 1];
+
+  let platformFees = 0;
+  let bankingFees = 0;
+  let fixedFees = 0;
+  const perLegTotalFees: [number, number, number] = [0, 0, 0];
+
+  for (let i = 0; i < 3; i++) {
+    const step = result.steps[i];
+    const factor = toInitialFactor[i];
+    const pFee = step.percentageFeeAmount * factor;
+    const bFee = step.bankingFeeAmount * factor;
+    const fFee = step.fixedFeeAmount * factor;
+    platformFees += pFee;
+    bankingFees += bFee;
+    fixedFees += fFee;
+    perLegTotalFees[i] = roundMoney(pFee + bFee + fFee, 2);
+  }
+
+  const totalFees = platformFees + bankingFees + fixedFees;
+  const grossFinal = result.initialAmount * g1 * g2 * g3;
+  const grossProfit =
+    g1 > 0 && g2 > 0 && g3 > 0 ? grossFinal - result.initialAmount : result.netProfit + totalFees;
+  const grossRoiPct = result.initialAmount > 0 ? (grossProfit / result.initialAmount) * 100 : 0;
+
+  let bottleneckLegIndex = 0;
+  for (let i = 1; i < 3; i++) {
+    if (perLegTotalFees[i] > perLegTotalFees[bottleneckLegIndex]) {
+      bottleneckLegIndex = i;
+    }
+  }
+
+  return {
+    currency: result.initialCurrency,
+    grossProfit: roundMoney(grossProfit, 2),
+    grossRoiPct: roundMoney(grossRoiPct, 2),
+    platformFees: roundMoney(platformFees, 2),
+    bankingFees: roundMoney(bankingFees, 2),
+    fixedFees: roundMoney(fixedFees, 2),
+    totalFees: roundMoney(totalFees, 2),
+    netProfit: result.netProfit,
+    netRoiPct: result.roiPct,
+    platformFeePctShare: totalFees > 0 ? Math.round((platformFees / totalFees) * 100) : 0,
+    bankingFeePctShare: totalFees > 0 ? Math.round((bankingFees / totalFees) * 100) : 0,
+    perLegTotalFees,
+    bottleneckLegIndex,
+  };
+}
+
+/**
+ * Resolves realistic annualized volatility (%) by asset class so stablecoin routes
+ * are not mispriced with BTC (55%) volatility during slippage risk evaluation.
+ */
+export function resolveTriangularAssetVolatility(currencies: readonly string[]): {
+  volatileAsset: string;
+  annualizedVolatilityPct: number;
+} {
+  const upper = currencies.map((c) => c.toUpperCase());
+  if (upper.includes('BTC')) return { volatileAsset: 'BTC', annualizedVolatilityPct: 55 };
+  if (upper.includes('ETH') || upper.includes('BNB')) {
+    return { volatileAsset: upper.includes('ETH') ? 'ETH' : 'BNB', annualizedVolatilityPct: 60 };
+  }
+  if (upper.includes('VES')) return { volatileAsset: 'VES', annualizedVolatilityPct: 18 };
+  if (upper.includes('COP') || upper.includes('BRL')) {
+    return { volatileAsset: upper.includes('COP') ? 'COP' : 'BRL', annualizedVolatilityPct: 12 };
+  }
+  if (upper.includes('EUR')) return { volatileAsset: 'EUR', annualizedVolatilityPct: 8 };
+  return { volatileAsset: 'STABLE', annualizedVolatilityPct: 1.5 };
 }
 
 /**
@@ -557,6 +690,108 @@ export const DEFAULT_TRIANGULAR_PRESETS: TriangularRoutePreset[] = [
         fixedFee: 0,
         fixedFeeCurrency: 'COP',
         estimatedDurationMinutes: 25,
+      },
+    ],
+  },
+  {
+    id: 'route-usdt-fdusd-ves',
+    name: 'USDT ➔ FDUSD (Spot 0%) ➔ VES (P2P) ➔ USDT',
+    description:
+      'Conversión Spot 0% comisión en FDUSD/USDT, liquidación P2P FDUSD/VES y recompra en USDT/VES.',
+    initialCurrency: 'USDT',
+    legs: [
+      {
+        id: 'leg-1',
+        fromCurrency: 'USDT',
+        toCurrency: 'FDUSD',
+        operationType: 'BUY_CRYPTO',
+        platform: 'Binance Spot',
+        paymentMethod: 'Spot Orderbook (FDUSDUSDT)',
+        price: 1.0,
+        isDivision: true,
+        feePct: 0.0,
+        fixedFee: 0,
+        fixedFeeCurrency: 'FDUSD',
+        estimatedDurationMinutes: 1,
+      },
+      {
+        id: 'leg-2',
+        fromCurrency: 'FDUSD',
+        toCurrency: 'VES',
+        operationType: 'SELL_CRYPTO',
+        platform: 'Binance P2P',
+        paymentMethod: 'Banesco / Pago Móvil',
+        price: 835.0,
+        isDivision: false,
+        feePct: 0.25,
+        fixedFee: 0,
+        fixedFeeCurrency: 'VES',
+        estimatedDurationMinutes: 8,
+      },
+      {
+        id: 'leg-3',
+        fromCurrency: 'VES',
+        toCurrency: 'USDT',
+        operationType: 'BUY_CRYPTO',
+        platform: 'Binance P2P',
+        paymentMethod: 'Banesco / Pago Móvil',
+        price: 820.0,
+        isDivision: true,
+        feePct: 0.25,
+        fixedFee: 0,
+        fixedFeeCurrency: 'USDT',
+        estimatedDurationMinutes: 8,
+      },
+    ],
+  },
+  {
+    id: 'route-usdt-eur-ves',
+    name: 'USDT ➔ EUR (Spot) ➔ VES (P2P EUR) ➔ USDT',
+    description:
+      'Arbitraje multidivisa usando Spot EUR/USDT y libros reales Binance P2P EUR/VES y USDT/VES.',
+    initialCurrency: 'USDT',
+    legs: [
+      {
+        id: 'leg-1',
+        fromCurrency: 'USDT',
+        toCurrency: 'EUR',
+        operationType: 'BUY_CRYPTO',
+        platform: 'Binance Spot',
+        paymentMethod: 'Spot Orderbook (EURUSDT)',
+        price: 1.08,
+        isDivision: true,
+        feePct: 0.1,
+        fixedFee: 0,
+        fixedFeeCurrency: 'EUR',
+        estimatedDurationMinutes: 1,
+      },
+      {
+        id: 'leg-2',
+        fromCurrency: 'EUR',
+        toCurrency: 'VES',
+        operationType: 'SELL_CRYPTO',
+        platform: 'Binance P2P',
+        paymentMethod: 'Banesco / Mercantil',
+        price: 910.0,
+        isDivision: false,
+        feePct: 0.25,
+        fixedFee: 0,
+        fixedFeeCurrency: 'VES',
+        estimatedDurationMinutes: 10,
+      },
+      {
+        id: 'leg-3',
+        fromCurrency: 'VES',
+        toCurrency: 'USDT',
+        operationType: 'BUY_CRYPTO',
+        platform: 'Binance P2P',
+        paymentMethod: 'Banesco / Mercantil',
+        price: 820.0,
+        isDivision: true,
+        feePct: 0.25,
+        fixedFee: 0,
+        fixedFeeCurrency: 'USDT',
+        estimatedDurationMinutes: 10,
       },
     ],
   },

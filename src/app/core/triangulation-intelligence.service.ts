@@ -77,6 +77,20 @@ const COP_PER_VES_SOURCE = 'derivado de copPerUsdt y binanceVesSell';
 const ZINLI_SOURCE = 'sin fuente: no hay mesa digital en vivo conectada';
 const BINANCE_SPOT_USDC_SOURCE = 'Binance Spot bookTicker (USDCUSDT)';
 const BINANCE_SPOT_EUR_SOURCE = 'Binance Spot bookTicker (EURUSDT)';
+const BINANCE_SPOT_FDUSD_SOURCE = 'Binance Spot bookTicker (FDUSDUSDT)';
+const BINANCE_SPOT_BTC_SOURCE = 'Binance Spot bookTicker (BTCUSDT)';
+const BINANCE_P2P_USDC_SOURCE = 'MCP get_binance_p2p_orderbook (USDC/VES)';
+const BINANCE_P2P_FDUSD_SOURCE = 'MCP get_binance_p2p_orderbook (FDUSD/VES)';
+const BINANCE_P2P_EUR_SOURCE = 'MCP get_binance_p2p_orderbook (EUR/VES)';
+
+export type LegFeedStatus = 'LIVE' | 'UNAVAILABLE' | 'MANUAL';
+
+export interface LegsLiveApplication {
+  legs: [ExchangeLeg, ExchangeLeg, ExchangeLeg];
+  legStatuses: [LegFeedStatus, LegFeedStatus, LegFeedStatus];
+  liveLegCount: number;
+  isFullyLive: boolean;
+}
 
 /**
  * Envuelve un número que viene de una fuente real. Un valor no finito o no
@@ -129,6 +143,14 @@ export interface LiveMarketRatesSnapshot {
   zinliUsdPerUsdt: LiveRate; // Venta digital Zinli/Wally
   spotUsdcUsdt: LiveRate; // Binance Spot USDC/USDT
   spotEurUsdt: LiveRate; // Binance Spot EUR/USDT
+  spotFdusdUsdt?: LiveRate; // Binance Spot FDUSD/USDT
+  spotBtcUsdt?: LiveRate; // Binance Spot BTC/USDT
+  binanceUsdcVesBuy?: LiveRate; // Binance P2P USDC/VES BID (lower)
+  binanceUsdcVesSell?: LiveRate; // Binance P2P USDC/VES ASK (higher)
+  binanceFdusdVesBuy?: LiveRate; // Binance P2P FDUSD/VES BID (lower)
+  binanceFdusdVesSell?: LiveRate; // Binance P2P FDUSD/VES ASK (higher)
+  binanceEurVesBuy?: LiveRate; // Binance P2P EUR/VES BID (lower)
+  binanceEurVesSell?: LiveRate; // Binance P2P EUR/VES ASK (higher)
   timestamp: string;
   /**
    * De qué reloj es `timestamp`. El snapshot es una MEZCLA: las piernas de
@@ -333,7 +355,22 @@ export class TriangulationIntelligenceService {
         ? vesStep.inputAmount
         : vesStep.outputAmount
       : 0;
-    const currentRate = vesStep && vesStep.price > 0 ? vesStep.price : 80;
+    const liveSnap = this.liveRates();
+    const currentRate =
+      vesStep && vesStep.price > 0
+        ? vesStep.price
+        : (liveSnap.binanceVesSell.value ?? liveSnap.parallelAvg.value ?? 0);
+
+    if (currentRate <= 0 || vesAmount <= 0) {
+      return {
+        needed: false,
+        shortUsdtAmount: 0,
+        fiatExposureAmount: 0,
+        fiatCurrency: 'VES',
+        hedgeRatioPct: 0,
+        reason: 'Sin tasa de referencia VES viva para dimensionar cobertura Delta-Neutral.',
+      };
+    }
 
     try {
       const proposal = evaluateDeltaHedge({
@@ -396,12 +433,12 @@ export class TriangulationIntelligenceService {
         'Oportunidad de alto rendimiento detectada: acelerar la ejecución en el tramo con mayor liquidez.';
     }
 
-    // Available liquidity from Binance P2P cache
+    // Available liquidity from Binance P2P cache (0 when unmeasured — never invent $15,000)
     const depth = this.binanceP2p.marketDepth();
     const orderbookLiquidityUsdt =
       depth && depth.buyOffers.length > 0
-        ? depth.buyOffers.reduce((acc, o) => acc + o.maxVes / Math.max(1, o.price), 0)
-        : 15000;
+        ? depth.buyOffers.reduce((acc, o) => acc + (o.surplusAmount ?? o.maxVes / Math.max(1, o.price)), 0)
+        : 0;
 
     return {
       executionAllowed: !isBlocked,
@@ -449,17 +486,22 @@ export class TriangulationIntelligenceService {
 
       if (p2pRes.success && p2pRes.result) {
         const data = p2pRes.result as Record<string, unknown>;
-        if (typeof data['topBuyPrice'] === 'number' && data['topBuyPrice'] > 0) {
+        const rawBuy = typeof data['topBuyPrice'] === 'number' && data['topBuyPrice'] > 0 ? data['topBuyPrice'] : null;
+        const rawSell = typeof data['topSellPrice'] === 'number' && data['topSellPrice'] > 0 ? data['topSellPrice'] : null;
+        // Canonical Bid/Ask normalization: binanceVesBuy = BID (lower), binanceVesSell = ASK (higher)
+        const canonicalBid = rawBuy !== null && rawSell !== null ? Math.min(rawBuy, rawSell) : rawBuy;
+        const canonicalAsk = rawBuy !== null && rawSell !== null ? Math.max(rawBuy, rawSell) : rawSell;
+        if (canonicalBid !== null) {
           binanceVesBuy = liveRate(
-            data['topBuyPrice'],
+            canonicalBid,
             'MCP get_binance_p2p_orderbook',
             BINANCE_P2P_SOURCE,
           );
           source = 'MCP_LIVE';
         }
-        if (typeof data['topSellPrice'] === 'number' && data['topSellPrice'] > 0) {
+        if (canonicalAsk !== null) {
           binanceVesSell = liveRate(
-            data['topSellPrice'],
+            canonicalAsk,
             'MCP get_binance_p2p_orderbook',
             BINANCE_P2P_SOURCE,
           );
@@ -467,7 +509,55 @@ export class TriangulationIntelligenceService {
         }
       }
 
-      // 1b. Herramienta MCP: Libro de órdenes Binance P2P COP (para corredores transfronterizos)
+      // 1b. Libros multi-activo reales: USDC/VES, FDUSD/VES, EUR/VES y COP/USDT
+      let binanceUsdcVesBuy = unavailableRate(BINANCE_P2P_USDC_SOURCE);
+      let binanceUsdcVesSell = unavailableRate(BINANCE_P2P_USDC_SOURCE);
+      let binanceFdusdVesBuy = unavailableRate(BINANCE_P2P_FDUSD_SOURCE);
+      let binanceFdusdVesSell = unavailableRate(BINANCE_P2P_FDUSD_SOURCE);
+      let binanceEurVesBuy = unavailableRate(BINANCE_P2P_EUR_SOURCE);
+      let binanceEurVesSell = unavailableRate(BINANCE_P2P_EUR_SOURCE);
+
+      const fetchPairBook = async (
+        asset: 'USDC' | 'FDUSD' | 'EUR',
+        expectedSrc: string,
+      ): Promise<{ bid: LiveRate; ask: LiveRate }> => {
+        try {
+          const r = await this.mcp.testTool('get_binance_p2p_orderbook', {
+            fiat: 'VES',
+            asset,
+            rows: 5,
+          });
+          this.mcpCallCount.update((c) => c + 1);
+          if (r.success && r.result) {
+            const d = r.result as Record<string, unknown>;
+            const b = typeof d['topBuyPrice'] === 'number' && d['topBuyPrice'] > 0 ? d['topBuyPrice'] : null;
+            const s = typeof d['topSellPrice'] === 'number' && d['topSellPrice'] > 0 ? d['topSellPrice'] : null;
+            const bidVal = b !== null && s !== null ? Math.min(b, s) : b;
+            const askVal = b !== null && s !== null ? Math.max(b, s) : s;
+            return {
+              bid: bidVal !== null ? liveRate(bidVal, `MCP ${asset}/VES`, expectedSrc) : unavailableRate(expectedSrc),
+              ask: askVal !== null ? liveRate(askVal, `MCP ${asset}/VES`, expectedSrc) : unavailableRate(expectedSrc),
+            };
+          }
+        } catch {
+          // fail-closed
+        }
+        return { bid: unavailableRate(expectedSrc), ask: unavailableRate(expectedSrc) };
+      };
+
+      const [usdcBook, fdusdBook, eurBook] = await Promise.all([
+        fetchPairBook('USDC', BINANCE_P2P_USDC_SOURCE),
+        fetchPairBook('FDUSD', BINANCE_P2P_FDUSD_SOURCE),
+        fetchPairBook('EUR', BINANCE_P2P_EUR_SOURCE),
+      ]);
+      binanceUsdcVesBuy = usdcBook.bid;
+      binanceUsdcVesSell = usdcBook.ask;
+      binanceFdusdVesBuy = fdusdBook.bid;
+      binanceFdusdVesSell = fdusdBook.ask;
+      binanceEurVesBuy = eurBook.bid;
+      binanceEurVesSell = eurBook.ask;
+
+      // 1c. Herramienta MCP: Libro de órdenes Binance P2P COP (para corredores transfronterizos)
       try {
         const copRes = await this.mcp.testTool('get_binance_p2p_orderbook', {
           fiat: 'COP',
@@ -478,10 +568,10 @@ export class TriangulationIntelligenceService {
         if (copRes.success && copRes.result) {
           const copData = copRes.result as Record<string, unknown>;
           const copPrice =
-            typeof copData['topSellPrice'] === 'number' && copData['topSellPrice'] > 0
-              ? copData['topSellPrice']
-              : typeof copData['topBuyPrice'] === 'number' && copData['topBuyPrice'] > 0
-                ? copData['topBuyPrice']
+            typeof copData['topBuyPrice'] === 'number' && copData['topBuyPrice'] > 0
+              ? copData['topBuyPrice']
+              : typeof copData['topSellPrice'] === 'number' && copData['topSellPrice'] > 0
+                ? copData['topSellPrice']
                 : null;
           if (copPrice) {
             copPerUsdt = liveRate(copPrice, 'MCP get_binance_p2p_orderbook (COP)', 'Binance P2P COP/USDT');
@@ -505,38 +595,41 @@ export class TriangulationIntelligenceService {
         }
       }
 
-      // 3. Herramienta MCP: Tasas Paralelas Consolidadas
+      // 3. Herramienta MCP: Tasas Paralelas Consolidadas (reads real summary.averageMid first)
       const parallelRes = await this.mcp.testTool('get_parallel_rates', {});
       this.mcpCallCount.update((c) => c + 1);
       if (parallelRes.success && parallelRes.result) {
         const data = parallelRes.result as Record<string, unknown>;
-        if (typeof data['average'] === 'number' && data['average'] > 0) {
-          parallelAvg = liveRate(data['average'], 'MCP get_parallel_rates', PARALLEL_SOURCE);
+        const summary = data['summary'] as Record<string, unknown> | undefined;
+        const avg =
+          typeof summary?.['averageMid'] === 'number' && summary['averageMid'] > 0
+            ? summary['averageMid']
+            : typeof data['average'] === 'number' && data['average'] > 0
+              ? data['average']
+              : null;
+        if (avg !== null) {
+          parallelAvg = liveRate(avg, 'MCP get_parallel_rates', PARALLEL_SOURCE);
           source = 'MCP_LIVE';
         }
       }
 
       // 4. Fallback/Complemento de BinanceP2pService si tiene datos en vivo en memoria
+      // Normalize Bid (lower) vs Ask (higher) so Angular Taker-oriented marketDepth never inverts Bid/Ask!
       const depth = this.binanceP2p.marketDepth();
       if (depth && depth.bestBuyPrice > 0 && depth.bestSellPrice > 0) {
-        binanceVesBuy = liveRate(depth.bestBuyPrice, 'BinanceP2pService', BINANCE_P2P_SOURCE);
-        binanceVesSell = liveRate(depth.bestSellPrice, 'BinanceP2pService', BINANCE_P2P_SOURCE);
+        const canonicalBid = Math.min(depth.bestBuyPrice, depth.bestSellPrice);
+        const canonicalAsk = Math.max(depth.bestBuyPrice, depth.bestSellPrice);
+        binanceVesBuy = liveRate(canonicalBid, 'BinanceP2pService', BINANCE_P2P_SOURCE);
+        binanceVesSell = liveRate(canonicalAsk, 'BinanceP2pService', BINANCE_P2P_SOURCE);
         source = 'MCP_LIVE';
       }
 
       // 5. Fallback/Complemento de CotizaveService si está conectado.
-      //
-      // Las claves tienen que ser las que produce `normalizeMarketKey` en
-      // `projects/core/src/lib/cotizave.ts`, que mapea el market `reference` del
-      // API a `'oficial'` y deja `parallel` tal cual. Este bloque leía
-      // `['paralelo']` y `['bcv']`, dos claves que el parser no puede emitir
-      // nunca: ambas lecturas daban `undefined`, el guard las descartaba en
-      // silencio, y para BCV y paralelo este "complemento" no había aportado
-      // nada en su vida. Con las claves reales, Cotizave sí puede complementar.
+      // Never overwrite an active live L2 Bid/Ask book with a Cotizave indicative mid.
       const cotizaveRates = this.cotizave.ratesByMarket();
       let usedCotizave = false;
       const binanceMid = cotizaveRates['binance']?.mid;
-      if (binanceMid != null && binanceMid > 0) {
+      if (binanceMid != null && binanceMid > 0 && binanceVesSell.value === null) {
         binanceVesSell = liveRate(binanceMid, 'Cotizave market `binance`', BINANCE_P2P_SOURCE);
         usedCotizave = true;
       }
@@ -581,7 +674,7 @@ export class TriangulationIntelligenceService {
             )
           : unavailableRate(COP_PER_VES_SOURCE, 'FALTA_COP_USDT_O_BINANCE_P2P');
 
-      // 7. Feed Binance Spot en vivo (USDC/USDT y EUR/USDT) vía SpotMarketService
+      // 7. Feed Binance Spot en vivo (executable askPrice when buying base asset, fallback midPrice)
       let spotUsdcUsdt = unavailableRate(
         BINANCE_SPOT_USDC_SOURCE,
         this.spotMarket.availability().reason || RATE_ABSENT,
@@ -590,40 +683,39 @@ export class TriangulationIntelligenceService {
         BINANCE_SPOT_EUR_SOURCE,
         this.spotMarket.availability().reason || RATE_ABSENT,
       );
+      let spotFdusdUsdt = unavailableRate(
+        BINANCE_SPOT_FDUSD_SOURCE,
+        this.spotMarket.availability().reason || RATE_ABSENT,
+      );
+      let spotBtcUsdt = unavailableRate(
+        BINANCE_SPOT_BTC_SOURCE,
+        this.spotMarket.availability().reason || RATE_ABSENT,
+      );
 
-      try {
-        const tickerUsdc = await this.spotMarket.fetchBookTicker('USDCUSDT');
-        if (tickerUsdc && tickerUsdc.midPrice > 0) {
-          spotUsdcUsdt = liveRate(
-            tickerUsdc.midPrice,
-            'Binance Spot bookTicker (USDCUSDT)',
-            BINANCE_SPOT_USDC_SOURCE,
-          );
-          if (source === 'FALLBACK') source = 'MCP_LIVE';
+      const fetchSpotAsk = async (
+        symbol: string,
+        expectedSrc: string,
+      ): Promise<LiveRate> => {
+        try {
+          const t = await this.spotMarket.fetchBookTicker(symbol);
+          const execPrice = t && t.askPrice > 0 ? t.askPrice : t && t.midPrice > 0 ? t.midPrice : 0;
+          if (execPrice > 0) {
+            if (source === 'FALLBACK') source = 'MCP_LIVE';
+            return liveRate(execPrice, `Binance Spot bookTicker (${symbol})`, expectedSrc);
+          }
+        } catch {
+          // fail-closed
         }
-      } catch {
-        // fail-closed: conserva unavailableRate
-      }
+        return unavailableRate(expectedSrc, this.spotMarket.availability().reason || RATE_ABSENT);
+      };
 
-      try {
-        const tickerEur = await this.spotMarket.fetchBookTicker('EURUSDT');
-        if (tickerEur && tickerEur.midPrice > 0) {
-          spotEurUsdt = liveRate(
-            tickerEur.midPrice,
-            'Binance Spot bookTicker (EURUSDT)',
-            BINANCE_SPOT_EUR_SOURCE,
-          );
-          if (source === 'FALLBACK') source = 'MCP_LIVE';
-        }
-      } catch {
-        // fail-closed: conserva unavailableRate
-      }
+      [spotUsdcUsdt, spotEurUsdt, spotFdusdUsdt, spotBtcUsdt] = await Promise.all([
+        fetchSpotAsk('USDCUSDT', BINANCE_SPOT_USDC_SOURCE),
+        fetchSpotAsk('EURUSDT', BINANCE_SPOT_EUR_SOURCE),
+        fetchSpotAsk('FDUSDUSDT', BINANCE_SPOT_FDUSD_SOURCE),
+        fetchSpotAsk('BTCUSDT', BINANCE_SPOT_BTC_SOURCE),
+      ]);
 
-      // El reloj del snapshot es el del DATO, no el del tick. Estampar `new Date()`
-      // acá convertía cada restore del disco en un número rec sticker de "recién
-      // cotizado", y es justamente el consumidor el que lo lee como timestamp de
-      // mercado. Un reloj de Cotizave adelantado (desincronización de máquina) no
-      // puede empujar el snapshot al futuro, así que se cae a `now` en ese caso.
       const cotizaveAt = usedCotizave ? this.cotizave.lastFetched() : null;
       const producedAt = cotizaveAt && cotizaveAt.getTime() < Date.now() ? cotizaveAt : new Date();
 
@@ -639,9 +731,15 @@ export class TriangulationIntelligenceService {
         zinliUsdPerUsdt,
         spotUsdcUsdt,
         spotEurUsdt,
+        spotFdusdUsdt,
+        spotBtcUsdt,
+        binanceUsdcVesBuy,
+        binanceUsdcVesSell,
+        binanceFdusdVesBuy,
+        binanceFdusdVesSell,
+        binanceEurVesBuy,
+        binanceEurVesSell,
         timestamp: producedAt.toLocaleTimeString(),
-        // El reloj se declara siempre, y no como opcional: cuando el snapshot
-        // mezcla fuentes, omitir la calificación es exactamente el defecto.
         timestampSource: producedAt === cotizaveAt && cotizaveAt !== null ? 'cotizave' : 'panel',
         ...this.snapshotProvenance(usedCotizave),
         source,
@@ -676,102 +774,130 @@ export class TriangulationIntelligenceService {
    * Es la diferencia entre una suposición explícita del operador y una tasa de
    * mercado que el snapshot nunca tuvo.
    */
+  applyLiveRatesWithProvenance(
+    legs: [ExchangeLeg, ExchangeLeg, ExchangeLeg],
+    rates: LiveMarketRatesSnapshot,
+    presetId?: string,
+  ): LegsLiveApplication {
+    const l1 = { ...legs[0] };
+    const l2 = { ...legs[1] };
+    const l3 = { ...legs[2] };
+    const legStatuses: [LegFeedStatus, LegFeedStatus, LegFeedStatus] = [
+      'UNAVAILABLE',
+      'UNAVAILABLE',
+      'UNAVAILABLE',
+    ];
+
+    /** Assigns live rate ONLY when present (NEVER fabricates *1.012 / *0.988 multipliers). */
+    const apply = (idx: 0 | 1 | 2, leg: ExchangeLeg, rate: LiveRate | undefined): void => {
+      if (rate && rate.value !== null && rate.value > 0) {
+        leg.price = rate.value;
+        legStatuses[idx] = 'LIVE';
+      } else {
+        legStatuses[idx] = 'UNAVAILABLE';
+      }
+    };
+
+    if (presetId === 'route-usdt-fdusd-ves' || (l1.fromCurrency === 'USDT' && l1.toCurrency === 'FDUSD')) {
+      apply(0, l1, rates.spotFdusdUsdt);
+      // Selling FDUSD for VES hits FDUSD/VES BID (lower executable)
+      apply(1, l2, rates.binanceFdusdVesBuy);
+      // Buying USDT with VES pays USDT/VES ASK (higher executable)
+      apply(2, l3, rates.binanceVesSell);
+    } else if (presetId === 'route-usdt-eur-ves' || (l1.fromCurrency === 'USDT' && l1.toCurrency === 'EUR')) {
+      apply(0, l1, rates.spotEurUsdt);
+      apply(1, l2, rates.binanceEurVesBuy);
+      apply(2, l3, rates.binanceVesSell);
+    } else if (
+      presetId === 'route-ves-usdt-cop' ||
+      (l1.fromCurrency === 'VES' && l2.toCurrency === 'COP')
+    ) {
+      apply(0, l1, rates.binanceVesSell);
+      apply(1, l2, rates.copPerUsdt);
+      apply(2, l3, rates.copPerVes);
+    } else if (
+      presetId === 'route-usdt-usd-ves' ||
+      (l1.fromCurrency === 'USDT' && l1.toCurrency === 'USD')
+    ) {
+      apply(0, l1, rates.zinliUsdPerUsdt);
+      apply(1, l2, rates.parallelAvg);
+      apply(2, l3, rates.binanceVesSell);
+    } else if (
+      presetId === 'route-usdt-usdc-ves' ||
+      (l1.fromCurrency === 'USDT' && l1.toCurrency === 'USDC' && l3.toCurrency === 'USDT')
+    ) {
+      apply(0, l1, rates.spotUsdcUsdt);
+      // Real USDC/VES book ONLY — never substitute USDT/VES or *1.012
+      apply(1, l2, rates.binanceUsdcVesBuy);
+      apply(2, l3, rates.binanceVesSell);
+    } else if (presetId === 'route-ves-transf-usdt-pm') {
+      // Real books ONLY — never fabricate *0.988 or *1.015
+      apply(0, l1, rates.binanceVesSell);
+      apply(1, l2, rates.spotUsdcUsdt);
+      apply(2, l3, rates.binanceUsdcVesBuy);
+    } else if (presetId === 'route-cop-nequi-usdt-ves') {
+      apply(0, l1, rates.copPerUsdt);
+      apply(1, l2, rates.binanceVesBuy);
+      apply(2, l3, rates.copPerVes);
+    } else {
+      const tuple: [ExchangeLeg, ExchangeLeg, ExchangeLeg] = [l1, l2, l3];
+      for (const idx of [0, 1, 2] as const) {
+        const leg = tuple[idx];
+        if (leg.fromCurrency === 'VES' && leg.toCurrency === 'USDT') {
+          apply(idx, leg, rates.binanceVesSell);
+        } else if (leg.fromCurrency === 'USDT' && leg.toCurrency === 'VES') {
+          apply(idx, leg, rates.binanceVesBuy);
+        } else if (leg.fromCurrency === 'USDC' && leg.toCurrency === 'VES') {
+          apply(idx, leg, rates.binanceUsdcVesBuy);
+        } else if (leg.fromCurrency === 'FDUSD' && leg.toCurrency === 'VES') {
+          apply(idx, leg, rates.binanceFdusdVesBuy);
+        } else if (leg.fromCurrency === 'EUR' && leg.toCurrency === 'VES') {
+          apply(idx, leg, rates.binanceEurVesBuy);
+        } else if (leg.fromCurrency === 'USD' && leg.toCurrency === 'VES') {
+          apply(idx, leg, rates.parallelAvg);
+        } else if (leg.fromCurrency === 'USDT' && leg.toCurrency === 'COP') {
+          apply(idx, leg, rates.copPerUsdt);
+        } else if (leg.fromCurrency === 'COP' && leg.toCurrency === 'VES') {
+          apply(idx, leg, rates.copPerVes);
+        } else if (
+          (leg.fromCurrency === 'USDT' && leg.toCurrency === 'USDC') ||
+          (leg.fromCurrency === 'USDC' && leg.toCurrency === 'USDT')
+        ) {
+          apply(idx, leg, rates.spotUsdcUsdt);
+        } else if (
+          (leg.fromCurrency === 'USDT' && leg.toCurrency === 'FDUSD') ||
+          (leg.fromCurrency === 'FDUSD' && leg.toCurrency === 'USDT')
+        ) {
+          apply(idx, leg, rates.spotFdusdUsdt);
+        } else if (
+          (leg.fromCurrency === 'EUR' && leg.toCurrency === 'USDT') ||
+          (leg.fromCurrency === 'USDT' && leg.toCurrency === 'EUR')
+        ) {
+          apply(idx, leg, rates.spotEurUsdt);
+        } else if (
+          (leg.fromCurrency === 'BTC' && leg.toCurrency === 'USDT') ||
+          (leg.fromCurrency === 'USDT' && leg.toCurrency === 'BTC')
+        ) {
+          apply(idx, leg, rates.spotBtcUsdt);
+        }
+      }
+    }
+
+    const liveLegCount = legStatuses.filter((s) => s === 'LIVE').length;
+    return {
+      legs: [l1, l2, l3],
+      legStatuses,
+      liveLegCount,
+      isFullyLive: liveLegCount === 3,
+    };
+  }
+
   applyLiveRatesToLegs(
     legs: [ExchangeLeg, ExchangeLeg, ExchangeLeg],
     rates: LiveMarketRatesSnapshot,
     presetId?: string,
   ): [ExchangeLeg, ExchangeLeg, ExchangeLeg] {
-    const l1 = { ...legs[0] };
-    const l2 = { ...legs[1] };
-    const l3 = { ...legs[2] };
-
-    /** Asigna el precio solo si la tasa existe; si no, conserva el del tramo. */
-    const apply = (leg: ExchangeLeg, rate: LiveRate): void => {
-      if (rate.value !== null) leg.price = rate.value;
-    };
-
-    if (
-      presetId === 'route-ves-usdt-cop' ||
-      (l1.fromCurrency === 'VES' && l2.toCurrency === 'COP')
-    ) {
-      // Tramo 1: VES -> USDT (Comprar USDT en P2P con VES: tasa sell/ask)
-      apply(l1, rates.binanceVesSell);
-      // Tramo 2: USDT -> COP (Venta de USDT recibiendo COP)
-      apply(l2, rates.copPerUsdt);
-      // Tramo 3: COP -> VES (Retorno de COP a VES vía mesa o giro directo)
-      apply(l3, rates.copPerVes);
-    } else if (
-      presetId === 'route-usdt-usd-ves' ||
-      (l1.fromCurrency === 'USDT' && l1.toCurrency === 'USD')
-    ) {
-      // Tramo 1: USDT -> USD (Zinli / Wally)
-      apply(l1, rates.zinliUsdPerUsdt);
-      // Tramo 2: USD -> VES (Remesa o cambio a paralelo)
-      apply(l2, rates.parallelAvg);
-      // Tramo 3: VES -> USDT (Recompra de USDT con VES en P2P)
-      apply(l3, rates.binanceVesSell);
-    } else if (
-      presetId === 'route-usdt-usdc-ves' ||
-      (l1.fromCurrency === 'USDT' && l1.toCurrency === 'USDC' && l3.toCurrency === 'USDT')
-    ) {
-      // Tramo 1: USDT -> USDC (Binance Spot)
-      apply(l1, rates.spotUsdcUsdt);
-      // Tramo 2: USDC -> VES (P2P USDC/VES con prima)
-      if (rates.binanceVesBuy.value !== null) {
-        l2.price = rates.binanceVesBuy.value;
-      } else if (rates.binanceVesSell.value !== null) {
-        l2.price = Math.round(rates.binanceVesSell.value * 1.012 * 100) / 100;
-      }
-      // Tramo 3: VES -> USDT (Recompra de USDT con VES en Binance P2P)
-      apply(l3, rates.binanceVesSell);
-    } else if (presetId === 'route-ves-transf-usdt-pm') {
-      // Tramo 1: VES (Transferencia) -> USDT (Binance P2P Maker con descuento ~1.2%)
-      if (rates.binanceVesSell.value !== null) {
-        l1.price = Math.round(rates.binanceVesSell.value * 0.988 * 100) / 100;
-      }
-      // Tramo 2: USDT -> USDC (Binance Spot)
-      apply(l2, rates.spotUsdcUsdt);
-      // Tramo 3: USDC -> VES (Venta Pago Móvil con prima express)
-      if (rates.binanceVesBuy.value !== null) {
-        l3.price = rates.binanceVesBuy.value;
-      } else if (rates.binanceVesSell.value !== null) {
-        l3.price = Math.round(rates.binanceVesSell.value * 1.015 * 100) / 100;
-      }
-    } else if (presetId === 'route-cop-nequi-usdt-ves') {
-      // Tramo 1: COP -> USDT (Comprar USDT en Nequi/Bancolombia)
-      apply(l1, rates.copPerUsdt);
-      // Tramo 2: USDT -> VES (Venta de USDT recibiendo Pago Móvil)
-      apply(l2, rates.binanceVesBuy);
-      // Tramo 3: VES -> COP (Mesa de liquidación / Retorno)
-      apply(l3, rates.copPerVes);
-    } else {
-      // Regla universal según las divisas de cada tramo
-      for (const leg of [l1, l2, l3]) {
-        if (leg.fromCurrency === 'VES' && leg.toCurrency === 'USDT') {
-          apply(leg, rates.binanceVesSell);
-        } else if (leg.fromCurrency === 'USDT' && leg.toCurrency === 'VES') {
-          apply(leg, rates.binanceVesBuy);
-        } else if (leg.fromCurrency === 'USD' && leg.toCurrency === 'VES') {
-          apply(leg, rates.parallelAvg);
-        } else if (leg.fromCurrency === 'USDT' && leg.toCurrency === 'COP') {
-          apply(leg, rates.copPerUsdt);
-        } else if (leg.fromCurrency === 'COP' && leg.toCurrency === 'VES') {
-          apply(leg, rates.copPerVes);
-        } else if (
-          (leg.fromCurrency === 'USDT' && leg.toCurrency === 'USDC') ||
-          (leg.fromCurrency === 'USDC' && leg.toCurrency === 'USDT')
-        ) {
-          apply(leg, rates.spotUsdcUsdt);
-        } else if (
-          (leg.fromCurrency === 'EUR' && leg.toCurrency === 'USDT') ||
-          (leg.fromCurrency === 'USDT' && leg.toCurrency === 'EUR')
-        ) {
-          apply(leg, rates.spotEurUsdt);
-        }
-      }
-    }
-
-    return [l1, l2, l3];
+    return this.applyLiveRatesWithProvenance(legs, rates, presetId).legs;
   }
 
   /**

@@ -3,6 +3,8 @@ import {
   simulateLeg,
   evaluateTriangularRisk,
   calculateTriangularArbitrage,
+  computeNormalizedTriangularWaterfall,
+  resolveTriangularAssetVolatility,
   DEFAULT_TRIANGULAR_PRESETS,
   type ExchangeLeg,
 } from './triangular-arbitrage';
@@ -266,6 +268,85 @@ describe('Triangular Arbitrage Domain Engine', () => {
       expect(res.recommendation).toBe('OPERAR');
       expect(res.netRiskAdjustedSpreadPct).toBeGreaterThan(2.0);
       expect(res.rationale).toContain('Margen triangular suficiente');
+    });
+  });
+
+  describe('FX-Normalized Fee Waterfall, Cycle Continuity & Asset Volatility', () => {
+    it('normalizes multi-currency leg fees (VES + USDT) into initialCurrency without raw-sum distortion', () => {
+      const legs: [ExchangeLeg, ExchangeLeg, ExchangeLeg] = [
+        {
+          id: 'l1',
+          fromCurrency: 'USDT',
+          toCurrency: 'USDC',
+          operationType: 'BUY_CRYPTO',
+          platform: 'Binance Spot',
+          paymentMethod: 'Spot',
+          price: 1.0,
+          isDivision: true,
+          feePct: 0,
+          fixedFee: 0,
+          fixedFeeCurrency: 'USDC',
+          estimatedDurationMinutes: 1,
+        },
+        {
+          id: 'l2',
+          fromCurrency: 'USDC',
+          toCurrency: 'VES',
+          operationType: 'SELL_CRYPTO',
+          platform: 'Binance P2P',
+          paymentMethod: 'Banesco',
+          price: 1000,
+          isDivision: false,
+          feePct: 0.35, // 3,500 VES (~3.57 USDT at 980)
+          fixedFee: 0,
+          fixedFeeCurrency: 'VES',
+          estimatedDurationMinutes: 8,
+        },
+        {
+          id: 'l3',
+          fromCurrency: 'VES',
+          toCurrency: 'USDT',
+          operationType: 'BUY_CRYPTO',
+          platform: 'Binance P2P',
+          paymentMethod: 'Banesco',
+          price: 980,
+          isDivision: true,
+          feePct: 0.35, // ~3.56 USDT
+          fixedFee: 0,
+          fixedFeeCurrency: 'USDT',
+          estimatedDurationMinutes: 8,
+        },
+      ];
+
+      const res = calculateTriangularArbitrage('t-norm', 'Norm Test', 1000, legs);
+      const wf = computeNormalizedTriangularWaterfall(res, legs);
+
+      expect(res.isValidCycle).toBe(true);
+      expect(wf.currency).toBe('USDT');
+      // Gross profit without fees: 1000 * 1000 / 980 - 1000 = +20.41 USDT (NOT +3,513 USDT!)
+      expect(wf.grossProfit).toBeCloseTo(20.41, 1);
+      expect(wf.totalFees).toBeCloseTo(7.13, 1);
+      expect(wf.grossProfit - wf.totalFees).toBeCloseTo(wf.netProfit, 1);
+    });
+
+    it('flags discontinuous cycles as invalid and CRITICAL', () => {
+      const brokenLegs: [ExchangeLeg, ExchangeLeg, ExchangeLeg] = [
+        { ...DEFAULT_TRIANGULAR_PRESETS[0].legs[0], fromCurrency: 'USDT', toCurrency: 'FDUSD', price: 1 },
+        { ...DEFAULT_TRIANGULAR_PRESETS[0].legs[1], fromCurrency: 'EUR', toCurrency: 'VES', price: 1000 },
+        { ...DEFAULT_TRIANGULAR_PRESETS[0].legs[2], fromCurrency: 'VES', toCurrency: 'USDT', price: 980 },
+      ];
+      const res = calculateTriangularArbitrage('t-broken', 'Broken', 1000, brokenLegs);
+      expect(res.isValidCycle).toBe(false);
+      expect(res.isProfitable).toBe(false);
+      expect(res.riskLevel).toBe('CRITICAL');
+      expect(res.cycleValidationError).toContain('Ciclo discontinuo');
+    });
+
+    it('resolves asset-class volatility instead of assuming BTC 55% for stablecoins', () => {
+      expect(resolveTriangularAssetVolatility(['USDT', 'FDUSD', 'USDC']).annualizedVolatilityPct).toBe(1.5);
+      expect(resolveTriangularAssetVolatility(['USDT', 'EUR', 'USD']).annualizedVolatilityPct).toBe(8);
+      expect(resolveTriangularAssetVolatility(['USDT', 'FDUSD', 'VES']).annualizedVolatilityPct).toBe(18);
+      expect(resolveTriangularAssetVolatility(['USDT', 'BTC', 'VES']).annualizedVolatilityPct).toBe(55);
     });
   });
 });

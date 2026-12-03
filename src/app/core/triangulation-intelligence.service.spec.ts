@@ -497,7 +497,7 @@ describe('TriangulationIntelligenceService — sin dato antes que dato inventado
     });
 
     const snapshot = await svc.fetchLiveMarketRates();
-    expect(snapshot.spotUsdcUsdt.value).toBe(0.9996);
+    expect(snapshot.spotUsdcUsdt.value).toBe(0.9997);
     expect(snapshot.spotUsdcUsdt.status).toBe('live');
 
     const [l1] = svc.applyLiveRatesToLegs(
@@ -506,6 +506,35 @@ describe('TriangulationIntelligenceService — sin dato antes que dato inventado
       'route-usdt-usdc-ves',
     );
 
-    expect(l1.price).toBe(0.9996);
+    expect(l1.price).toBe(0.9997);
+  });
+
+  it('normaliza orientación Bid/Ask real de BinanceP2pService (Ask > Bid) sin invertir spreads', async () => {
+    // Real Binance L2: bestBuyPrice = Ask (higher), bestSellPrice = Bid (lower)
+    marketDepth.set({ bestBuyPrice: 1004.58, bestSellPrice: 981.2 });
+
+    const snapshot = await svc.fetchLiveMarketRates();
+    expect(snapshot.binanceVesBuy.value).toBe(981.2);
+    expect(snapshot.binanceVesSell.value).toBe(1004.58);
+    expect(snapshot.binanceVesBuy.value!).toBeLessThan(snapshot.binanceVesSell.value!);
+  });
+
+  it('marca tramos sin libro real como UNAVAILABLE sin fabricar multiplicadores *1.012', async () => {
+    marketDepth.set({ bestBuyPrice: 1004.58, bestSellPrice: 981.2 });
+    const snapshot = await svc.fetchLiveMarketRates();
+
+    const applied = svc.applyLiveRatesWithProvenance(
+      [leg('USDT', 'USDC', 1.0), leg('USDC', 'VES', 835), leg('VES', 'USDT', 820)],
+      snapshot,
+      'route-usdt-usdc-ves',
+    );
+
+    // Without live USDC/VES book, Leg 2 must stay UNAVAILABLE and NOT invent 1004.58 * 1.012
+    expect(applied.legStatuses[1]).toBe('UNAVAILABLE');
+    expect(applied.legs[1].price).toBe(835);
+    expect(applied.isFullyLive).toBe(false);
+    // Leg 3 (VES -> USDT) uses canonical ASK (1004.58)
+    expect(applied.legStatuses[2]).toBe('LIVE');
+    expect(applied.legs[2].price).toBe(1004.58);
   });
 });
