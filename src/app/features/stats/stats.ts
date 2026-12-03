@@ -39,6 +39,7 @@ import {
   type FifoAccountingSummary,
   type ForensicOperationRecord,
   type SpreadDisciplineResult,
+  type DecisionSelfAudit,
 } from '@p2p/core';
 import { UiCard } from '../../shared/ui/ui-card';
 import { UiPanelHeader } from '../../shared/ui/ui-panel-header';
@@ -185,6 +186,16 @@ export class Stats {
   readonly mcpAuditing = signal<boolean>(false);
   readonly mcpAuditError = signal<string | null>(null);
 
+  // Decision Journal Self-Audit & SQLite/Evidence Vault Integrity
+  readonly journalSelfAudit = signal<DecisionSelfAudit | null>(null);
+  readonly journalAuditLoading = signal<boolean>(false);
+  readonly sqliteAudit = signal<{
+    operationsCount: number;
+    blacklistCount: number;
+    recentBankEventsCount: number;
+    totalMcpCalls: number;
+  } | null>(null);
+
   firstRender = true;
   dayAppliedFromParam = false;
   dayParamDate = '';
@@ -238,6 +249,7 @@ export class Stats {
       }
     }
     this.syncLiveCapitalToStress();
+    void this.refreshJournalAndIntegrity();
   }
 
   private readonly persistEffect = effect(() => {
@@ -783,6 +795,49 @@ export class Stats {
       this.toast?.error(msg);
     } finally {
       this.mcpAuditing.set(false);
+    }
+  }
+
+  async refreshJournalAndIntegrity(): Promise<void> {
+    this.journalAuditLoading.set(true);
+    try {
+      const tasks: Promise<unknown>[] = [];
+      if (this.journalService?.getSelfAudit) {
+        tasks.push(
+          this.journalService
+            .getSelfAudit()
+            .then((audit) => this.journalSelfAudit.set(audit))
+            .catch(() => undefined),
+        );
+      }
+      if (typeof this.mcpService.testTool === 'function') {
+        tasks.push(
+          this.mcpService
+            .testTool('sqlite_audit_summary', {}, 'StatsAudit')
+            .then((res) => {
+              if (res.success && res.result && typeof res.result === 'object') {
+                const raw = res.result as Record<string, unknown>;
+                const telemetry =
+                  raw['mcpTelemetry'] && typeof raw['mcpTelemetry'] === 'object'
+                    ? (raw['mcpTelemetry'] as Record<string, unknown>)
+                    : null;
+                this.sqliteAudit.set({
+                  operationsCount: Number(raw['operationsCount'] ?? 0),
+                  blacklistCount: Number(raw['blacklistCount'] ?? 0),
+                  recentBankEventsCount: Number(raw['recentBankEventsCount'] ?? 0),
+                  totalMcpCalls: Number(telemetry?.['totalCalls'] ?? 0),
+                });
+              }
+            })
+            .catch(() => undefined),
+        );
+      }
+      if (typeof this.mcpService.loadEvidenceVault === 'function') {
+        tasks.push(this.mcpService.loadEvidenceVault().catch(() => undefined));
+      }
+      await Promise.allSettled(tasks);
+    } finally {
+      this.journalAuditLoading.set(false);
     }
   }
 

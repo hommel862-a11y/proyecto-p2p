@@ -198,6 +198,12 @@
                     @if (driveOk) {
                       <span class="ocr-status-pill tone-cyan">En Drive</span>
                     }
+                    @if (imapVerifiedIds().has(rec.id)) {
+                      <span class="ocr-status-pill tone-emerald">IMAP ✓</span>
+                    }
+                    @if (vaultedReceiptIds().has(rec.id)) {
+                      <span class="ocr-status-pill tone-cyan">Vault SHA-256</span>
+                    }
                   </div>
                 </td>
                 <td class="ocr-col-actions">
@@ -252,6 +258,36 @@
                             (click)="generateCashReceipt(rec)"
                           >
                             Generar Recibo PDF
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="ocr-popover-item"
+                            [disabled]="verifyingImapId() === rec.id"
+                            (click)="verifyReceiptViaImap(rec)"
+                          >
+                            {{
+                              verifyingImapId() === rec.id
+                                ? 'Consultando IMAP...'
+                                : imapVerifiedIds().has(rec.id)
+                                  ? 'Re-verificar Correo IMAP'
+                                  : 'Verificar Correo IMAP (MCP)'
+                            }}
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="ocr-popover-item"
+                            [disabled]="vaultingReceiptId() === rec.id"
+                            (click)="archiveReceiptToEvidenceVault(rec)"
+                          >
+                            {{
+                              vaultingReceiptId() === rec.id
+                                ? 'Sellando SHA-256...'
+                                : vaultedReceiptIds().has(rec.id)
+                                  ? 'Re-sellar en Evidence Vault'
+                                  : 'Sellar en Evidence Vault SHA-256'
+                            }}
                           </button>
                           <button
                             type="button"

@@ -151,6 +151,10 @@ export class ReceiptScanner {
   readonly settledP2pReceiptIds = signal<Set<string>>(new Set());
   readonly driveBackedUpIds = signal<Set<string>>(new Set());
   readonly backingUpDriveId = signal<string | null>(null);
+  readonly imapVerifiedIds = signal<Set<string>>(new Set());
+  readonly verifyingImapId = signal<string | null>(null);
+  readonly vaultedReceiptIds = signal<Set<string>>(new Set());
+  readonly vaultingReceiptId = signal<string | null>(null);
 
   readonly selectedAudit = signal<FraudShieldAuditResult | null>(null);
   readonly selectedReceiptId = signal<string | null>(null);
@@ -1413,6 +1417,130 @@ export class ReceiptScanner {
       this.toast.error('Error de comunicación con Google Drive vía MCP.');
     } finally {
       this.backingUpDriveId.set(null);
+    }
+  }
+
+  /**
+   * Cross-checks the scanned receipt reference against real inbound bank emails in SQLite (IMAP).
+   * Fail-closed: never authorizes crypto release without an exact amount match in the bank email DB.
+   */
+  async verifyReceiptViaImap(record: BankReceiptRecord): Promise<void> {
+    this.openRowMenuId.set(null);
+    if (this.verifyingImapId() === record.id) return;
+    if (!this.mcpService) {
+      this.toast.error('Servicio MCP no disponible para verificación IMAP.');
+      return;
+    }
+    const ref = record.reference?.trim();
+    if (!ref || ref.length < 4) {
+      this.toast.warn('El comprobante no tiene una referencia bancaria válida (mín. 4 dígitos).');
+      return;
+    }
+
+    const bcv = this.finance360Service.currentBcvRate?.() ?? 0;
+    const amountVes = Math.max(0.01, this.estimateVesEquivalent(record, bcv) || record.amount || 0);
+    if (amountVes <= 0) {
+      this.toast.warn('Monto en VES inválido para conciliar contra correo bancario IMAP.');
+      return;
+    }
+
+    this.verifyingImapId.set(record.id);
+    try {
+      const response = await this.mcpService.testTool(
+        'verify_inbound_transfer',
+        {
+          referenceNumber: ref,
+          amountVes,
+          bankCode: record.bank || '0102',
+          senderCedula: record.payerId || undefined,
+        },
+        'ReceiptScanner',
+      );
+      const raw = (response.result ?? {}) as Record<string, unknown>;
+      const verdict = String(raw['verdict'] ?? '');
+      if (response.success && verdict === 'VERIFIED_BANK_EMAIL_MATCH') {
+        this.imapVerifiedIds.update((set) => new Set(set).add(record.id));
+        this.toast.success(
+          `Correo bancario IMAP confirmado para Ref #${ref} (${raw['matchedBank'] ?? record.bankDisplayName}).`,
+        );
+      } else if (verdict === 'AMOUNT_MISMATCH_IN_BANK_EVENT') {
+        this.toast.error(
+          `ALERTA MONTO: Ref #${ref} hallada en IMAP pero con monto distinto (${raw['observedBankAmountVes']} Bs). NO liberar cripto.`,
+        );
+      } else {
+        this.toast.warn(
+          String(
+            raw['blockingInstruction'] ??
+              response.error ??
+              `Sin coincidencia en correos IMAP para Ref #${ref}. Confirmá en tu portal bancario antes de liberar.`,
+          ),
+        );
+      }
+    } catch {
+      this.toast.error('Error al consultar verify_inbound_transfer vía MCP.');
+    } finally {
+      this.verifyingImapId.set(null);
+    }
+  }
+
+  /**
+   * Seals the scanned receipt metadata, image SHA-256 hash and Fraud Shield audit into Electron Evidence Vault.
+   */
+  async archiveReceiptToEvidenceVault(record: BankReceiptRecord): Promise<void> {
+    this.openRowMenuId.set(null);
+    if (this.vaultingReceiptId() === record.id) return;
+    if (!this.mcpService) {
+      this.toast.error('Servicio MCP no disponible para sellar en Evidence Vault.');
+      return;
+    }
+
+    const bcv = this.finance360Service.currentBcvRate?.() ?? 0;
+    const safeRef = (record.reference || record.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'receipt';
+    const filename = `receipt_${record.bank.toLowerCase()}_${safeRef}_${Date.now().toString(36)}.json`;
+
+    this.vaultingReceiptId.set(record.id);
+    try {
+      const response = await this.mcpService.testTool(
+        'export_evidence_dossier',
+        {
+          filename,
+          kind: 'dossier',
+          payload: {
+            receiptId: record.id,
+            reference: record.reference,
+            bank: record.bankDisplayName,
+            amount: record.amount,
+            amountVes: this.estimateVesEquivalent(record, bcv),
+            amountUsdt: this.estimateUsdEquivalent(record, bcv),
+            payerName: record.payerName ?? null,
+            payerId: record.payerId ?? null,
+            imageHash: this.imageHashByReceiptId().get(record.id) ?? null,
+            imapVerified: this.imapVerifiedIds().has(record.id),
+            fraudAudit: this.receiptAudits().get(record.id) ?? null,
+            archivedAt: new Date().toISOString(),
+          },
+        },
+        'ReceiptScanner',
+      );
+      const raw = (response.result ?? {}) as Record<string, unknown>;
+      const savedFile =
+        raw['file'] && typeof raw['file'] === 'object'
+          ? (raw['file'] as Record<string, unknown>)
+          : null;
+      if (response.success && raw['saved'] !== false) {
+        this.vaultedReceiptIds.update((set) => new Set(set).add(record.id));
+        const sha = typeof savedFile?.['sha256'] === 'string' ? ` (SHA-256 ${savedFile['sha256'].slice(0, 12)}…)` : '';
+        this.toast.success(`Comprobante Ref #${record.reference} sellado en Evidence Vault${sha}.`);
+        await this.mcpService.loadEvidenceVault?.();
+      } else {
+        this.toast.error(
+          String(raw['reason'] ?? response.error ?? 'Evidence Vault solo disponible en Electron Desktop.'),
+        );
+      }
+    } catch {
+      this.toast.error('Error al sellar comprobante en Evidence Vault.');
+    } finally {
+      this.vaultingReceiptId.set(null);
     }
   }
 

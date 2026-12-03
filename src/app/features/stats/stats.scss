@@ -16,105 +16,136 @@
 }
 
 :host-context([data-theme="apple-dark"]) {
-  --stats-surface: rgba(17, 17, 22, 0.88);
-  --stats-well: #14141a;
-  --stats-border: rgba(255, 255, 255, 0.08);
-  --stats-border-strong: rgba(255, 255, 255, 0.16);
-  --stats-muted: rgba(235, 235, 245, 0.62);
-  --stats-text: #ffffff;
+  --stats-surface: color-mix(in srgb, var(--panel) 88%, transparent);
+  --stats-well: color-mix(in srgb, var(--bg-0) 82%, var(--panel));
+  --stats-border: color-mix(in srgb, var(--text) 8%, transparent);
+  --stats-border-strong: color-mix(in srgb, var(--text) 16%, transparent);
+  --stats-muted: color-mix(in srgb, var(--text) 62%, transparent);
+  --stats-text: var(--text);
 
   .stats-hero {
-    background: rgba(17, 17, 22, 0.85);
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
-    border-color: rgba(255, 255, 255, 0.08);
-    border-left: 3px solid var(--gold, #ffd60a);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    border-color: color-mix(in srgb, var(--text) 8%, transparent);
+    border-left: 3px solid var(--gold);
+    box-shadow: var(--shadow-lg);
   }
 
   .stats-tabs-bar,
   .stats-period-bar {
-    background: #14141a;
-    border-color: rgba(255, 255, 255, 0.08);
+    background: var(--stats-well);
+    border-color: var(--stats-border);
 
     .btn-ghost.active,
     button.active {
-      background: #1c1c26;
-      border-color: rgba(255, 214, 10, 0.45);
-      color: var(--gold-strong, #ffe247);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      background: color-mix(in srgb, var(--panel-elevated) 92%, transparent);
+      border-color: color-mix(in srgb, var(--gold) 45%, transparent);
+      color: var(--gold-strong);
+      box-shadow: var(--shadow-sm);
     }
   }
 
   .stat-tile {
-    background: #14141a;
-    border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    background: var(--stats-well);
+    border-color: var(--stats-border);
+    box-shadow: var(--shadow-md);
 
     &:hover {
-      border-color: rgba(255, 214, 10, 0.35);
+      border-color: color-mix(in srgb, var(--gold) 35%, transparent);
     }
   }
 
   .stats-bento-card {
-    background: rgba(17, 17, 22, 0.86);
-    border-color: rgba(255, 255, 255, 0.08);
+    background: var(--stats-surface);
+    border-color: var(--stats-border);
   }
 
   .calendar-cell.day {
-    background: #14141a;
-    border-color: rgba(255, 255, 255, 0.08);
+    background: var(--stats-well);
+    border-color: var(--stats-border);
 
     &.heat-1 {
-      background: rgba(48, 209, 88, 0.08);
-      border-color: rgba(48, 209, 88, 0.25) !important;
+      background: color-mix(in srgb, var(--ok) 8%, transparent);
+      border-color: color-mix(in srgb, var(--ok) 25%, transparent) !important;
     }
     &.heat-2 {
-      background: rgba(48, 209, 88, 0.16);
-      border-color: rgba(48, 209, 88, 0.38) !important;
+      background: color-mix(in srgb, var(--ok) 16%, transparent);
+      border-color: color-mix(in srgb, var(--ok) 38%, transparent) !important;
     }
     &.heat-3 {
-      background: rgba(48, 209, 88, 0.24);
-      border-color: rgba(48, 209, 88, 0.55) !important;
+      background: color-mix(in srgb, var(--ok) 24%, transparent);
+      border-color: color-mix(in srgb, var(--ok) 55%, transparent) !important;
     }
     &.heat-4 {
-      background: rgba(255, 214, 10, 0.18);
-      border-color: var(--gold, #ffd60a) !important;
+      background: color-mix(in srgb, var(--gold) 18%, transparent);
+      border-color: var(--gold) !important;
     }
     &.loss {
-      background: rgba(255, 69, 58, 0.12);
-      border-color: rgba(255, 69, 58, 0.45) !important;
+      background: color-mix(in srgb, var(--danger) 12%, transparent);
+      border-color: color-mix(in srgb, var(--danger) 45%, transparent) !important;
     }
     &.selected {
-      background: rgba(255, 214, 10, 0.16) !important;
-      border-color: var(--gold, #ffd60a) !important;
-      box-shadow: 0 0 0 1px rgba(255, 214, 10, 0.45);
+      background: color-mix(in srgb, var(--gold) 16%, transparent) !important;
+      border-color: var(--gold) !important;
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
     }
   }
 
   .calendar-cell.empty {
-    background: rgba(255, 255, 255, 0.015);
-    border-color: rgba(255, 255, 255, 0.04);
+    background: color-mix(in srgb, var(--text) 2%, transparent);
+    border-color: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+}
+
+:host-context([data-theme="neon-pink"]) {
+  --stats-surface: color-mix(in srgb, var(--panel) 84%, transparent);
+  --stats-well: color-mix(in srgb, var(--bg-0) 76%, var(--panel));
+  --stats-border: color-mix(in srgb, var(--accent) 26%, transparent);
+  --stats-border-strong: color-mix(in srgb, var(--accent) 46%, transparent);
+  --stats-muted: var(--muted);
+  --stats-text: var(--text);
+
+  .stats-hero,
+  .stats-bento-card,
+  .stat-tile {
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border-color: var(--stats-border);
+    box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .stats-tabs-bar,
+  .stats-period-bar {
+    background: var(--stats-well);
+    border-color: var(--stats-border);
+
+    .btn-ghost.active,
+    button.active {
+      background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+      border-color: var(--stats-border-strong);
+      color: var(--accent);
+    }
   }
 }
 
 :host-context([data-theme="light"]) {
-  --stats-surface: rgba(255, 255, 255, 0.92);
-  --stats-well: #f1f5f9;
-  --stats-border: rgba(15, 23, 42, 0.1);
-  --stats-border-strong: rgba(15, 23, 42, 0.18);
-  --stats-muted: #475569;
-  --stats-text: #0f172a;
+  --stats-surface: color-mix(in srgb, var(--panel) 94%, transparent);
+  --stats-well: color-mix(in srgb, var(--bg-1) 82%, var(--panel));
+  --stats-border: color-mix(in srgb, var(--text) 10%, transparent);
+  --stats-border-strong: color-mix(in srgb, var(--text) 18%, transparent);
+  --stats-muted: var(--muted);
+  --stats-text: var(--text);
 
   .calendar-cell.empty {
-    background: rgba(15, 23, 42, 0.03);
-    border-color: rgba(15, 23, 42, 0.08);
+    background: color-mix(in srgb, var(--text) 3%, transparent);
+    border-color: color-mix(in srgb, var(--text) 8%, transparent);
   }
 
   .mcp-result-box,
   .flow-bar-track,
   .donut-empty-ring {
-    background: #f8fafc;
+    background: var(--stats-well);
   }
 }
 

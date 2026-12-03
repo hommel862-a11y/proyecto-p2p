@@ -232,8 +232,8 @@
             <svg class="flow-svg" viewBox="0 0 420 140" preserveAspectRatio="none" aria-label="Curva de PnL acumulado">
               <defs>
                 <linearGradient id="statsEquityGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#30d158" stop-opacity="0.35" />
-                  <stop offset="100%" stop-color="#30d158" stop-opacity="0.02" />
+                  <stop offset="0%" stop-color="var(--ok)" stop-opacity="0.35" />
+                  <stop offset="100%" stop-color="var(--ok)" stop-opacity="0.02" />
                 </linearGradient>
               </defs>
               @if (flowSeries().areaPath) {
@@ -243,14 +243,14 @@
                 <polyline
                   [attr.points]="flowSeries().polylinePoints"
                   fill="none"
-                  stroke="#30d158"
+                  stroke="var(--ok)"
                   stroke-width="2.5"
                   stroke-linecap="round"
                   stroke-linejoin="round"
                 />
               }
               @for (pt of flowSeries().points; track pt.period) {
-                <circle [attr.cx]="pt.svgX" [attr.cy]="pt.svgY" r="3" fill="#ffd60a" />
+                <circle [attr.cx]="pt.svgX" [attr.cy]="pt.svgY" r="3" fill="var(--gold)" />
               }
             </svg>
           </div>
@@ -289,7 +289,7 @@
                 cy="56"
                 r="42"
                 fill="none"
-                stroke="rgba(255,255,255,0.08)"
+                stroke="var(--stats-border)"
                 stroke-width="14"
               />
               @for (slice of bankBreakdown(); track slice.key) {
@@ -343,7 +343,7 @@
               <path
                 d="M 16 64 A 44 44 0 0 1 104 64"
                 fill="none"
-                stroke="rgba(255,255,255,0.1)"
+                stroke="var(--stats-border)"
                 stroke-width="10"
                 stroke-linecap="round"
                 pathLength="100"
@@ -351,7 +351,7 @@
               <path
                 d="M 16 64 A 44 44 0 0 1 104 64"
                 fill="none"
-                [attr.stroke]="(complianceTelemetry().compositeScore ?? 0) >= 75 ? '#30d158' : '#ff9f0a'"
+                [attr.stroke]="(complianceTelemetry().compositeScore ?? 0) >= 75 ? 'var(--ok)' : 'var(--warn)'"
                 stroke-width="10"
                 stroke-linecap="round"
                 pathLength="100"
@@ -857,6 +857,90 @@
             </div>
           </div>
         }
+      </app-ui-card>
+
+      <!-- Tool 3: Decision Journal Self-Audit & SQLite/SHA-256 Evidence Integrity -->
+      <app-ui-card variant="terminal">
+        <app-ui-panel-header icon="📒" title="Decision Journal & Integridad Forense">
+          <app-ui-chip
+            uiHeaderActions
+            [variant]="journalService?.availability?.degraded ? 'gold' : 'accent'"
+            class="font-mono"
+          >
+            {{ journalService?.availability?.degraded ? 'RAM (No persiste)' : 'SQLite WAL' }}
+          </app-ui-chip>
+        </app-ui-panel-header>
+
+        @if (journalSelfAudit(); as ja) {
+          <div class="mcp-result-box">
+            <div class="mcp-kv-row">
+              <span class="text-muted">Intentos Registrados:</span>
+              <strong class="font-mono">
+                {{ ja.verification.decisionsWithRecordedAttempt }} / {{ ja.verification.totalDecisions }}
+                ({{ (ja.verification.recordedAttemptRate * 100) | number:'1.1-1' }}%)
+              </strong>
+            </div>
+            <div class="mcp-kv-row">
+              <span class="text-muted">Exposición en Mercado Obsoleto:</span>
+              <strong class="font-mono" [class.negative]="ja.staleExposure.staleRate > 0.1">
+                {{ ja.staleExposure.decisionsOnStaleMarket }} / {{ ja.staleExposure.totalDecisions }}
+                ({{ (ja.staleExposure.staleRate * 100) | number:'1.1-1' }}%)
+              </strong>
+            </div>
+            @for (sideRow of ja.sides; track sideRow.side) {
+              <div class="mcp-kv-row">
+                <span class="text-muted">Spread {{ sideRow.side }} (Modelado / Real):</span>
+                <strong class="font-mono">
+                  {{ sideRow.medianModeledSpreadPct !== null ? (sideRow.medianModeledSpreadPct | number:'1.2-2') + '%' : 'N/D' }}
+                  /
+                  {{ sideRow.medianRealizedSpreadPct !== null ? (sideRow.medianRealizedSpreadPct | number:'1.2-2') + '%' : 'N/D' }}
+                </strong>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="mcp-result-box">
+            <p class="note">Sin decisiones auditadas todavía en el Decision Journal.</p>
+          </div>
+        }
+
+        <div class="mcp-result-box">
+          <div class="mcp-kv-row">
+            <span class="text-muted">SQLite Ledger / Lista Negra:</span>
+            <strong class="font-mono">
+              @if (sqliteAudit(); as sq) {
+                {{ sq.operationsCount }} ops · {{ sq.blacklistCount }} bloqueados
+              } @else {
+                Esperando puente Electron
+              }
+            </strong>
+          </div>
+          <div class="mcp-kv-row">
+            <span class="text-muted">Eventos Bancarios IMAP / Calls MCP:</span>
+            <strong class="font-mono">
+              @if (sqliteAudit(); as sq) {
+                {{ sq.recentBankEventsCount }} eventos · {{ sq.totalMcpCalls }} calls
+              } @else {
+                N/D
+              }
+            </strong>
+          </div>
+          <div class="mcp-kv-row">
+            <span class="text-muted">Bóveda Forense SHA-256:</span>
+            <strong class="font-mono">{{ mcpService.evidenceFiles().length }} dossieres sellados</strong>
+          </div>
+        </div>
+
+        <div class="mcp-action-row mcp-audit-actions">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm mcp-full-btn"
+            (click)="refreshJournalAndIntegrity()"
+            [disabled]="journalAuditLoading()"
+          >
+            {{ journalAuditLoading() ? 'Sincronizando...' : '↻ Actualizar Journal & Integridad SQLite' }}
+          </button>
+        </div>
       </app-ui-card>
     </div>
   }
