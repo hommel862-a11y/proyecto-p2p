@@ -146,15 +146,28 @@ describe('Electron preload bridge (secure IPC)', () => {
       calls.push({ channel, args });
       if (channel === 'p2p:db-save-order') return Promise.resolve(true);
       if (channel === 'p2p:killswitch-trigger') return Promise.resolve(true);
+      if (channel === 'p2p:killswitch-reset') {
+        return Promise.resolve({ ok: true, isTriggered: false });
+      }
       return Promise.resolve(null);
     });
 
     await api.db.saveOrder({ orderId: 'ORD-1' });
     await api.killswitch.trigger({ reason: 'Emergencia' });
+    const resetRes = await api.killswitch.reset?.({
+      confirmPhrase: 'CONFIRMAR-RESET',
+      source: 'RiskRulesUI',
+    });
 
+    expect(ALLOWED_CHANNELS as readonly string[]).toContain('p2p:killswitch-reset');
+    expect(resetRes).toEqual({ ok: true, isTriggered: false });
     expect(calls).toEqual([
       { channel: 'p2p:db-save-order', args: [{ orderId: 'ORD-1' }] },
       { channel: 'p2p:killswitch-trigger', args: [{ reason: 'Emergencia' }] },
+      {
+        channel: 'p2p:killswitch-reset',
+        args: [{ confirmPhrase: 'CONFIRMAR-RESET', source: 'RiskRulesUI' }],
+      },
     ]);
   });
 

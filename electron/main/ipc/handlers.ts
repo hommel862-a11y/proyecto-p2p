@@ -56,7 +56,7 @@ import { AgentSwarmOrchestrator } from '../agents/swarm-orchestrator';
 import { AgentDaemonScheduler } from '../agents/daemon-scheduler';
 import { parseStructuredDaemonHitlProposal } from '../ai-core/daemon-guardrails';
 import { getTreasurySnapshot, setTreasurySnapshot } from './treasury-snapshot';
-import { killswitchState, triggerKillswitch } from './killswitch-state';
+import { killswitchState, triggerKillswitch, resetKillswitch } from './killswitch-state';
 import {
   MonteCarloSimulator,
   type MonteCarloSimulationConfig,
@@ -1357,6 +1357,28 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('p2p:killswitch-status', () => {
     return { ...killswitchState };
   });
+
+  ipcMain.removeHandler('p2p:killswitch-reset');
+  ipcMain.handle(
+    'p2p:killswitch-reset',
+    (
+      _event: IpcMainInvokeEvent,
+      params: { confirmPhrase?: string; source?: string },
+    ): { ok: boolean; isTriggered: boolean; error?: string } => {
+      if (params?.confirmPhrase !== 'CONFIRMAR-RESET') {
+        return {
+          ok: false,
+          isTriggered: killswitchState.isTriggered,
+          error: 'Confirmación humana requerida: escribe exactamente "CONFIRMAR-RESET".',
+        };
+      }
+      resetKillswitch();
+      console.log(
+        `[Killswitch] Desarmado manualmente por operador (${params?.source ?? 'RiskRulesUI'}).`,
+      );
+      return { ok: true, isTriggered: false };
+    },
+  );
 
   // Bank accounts live only in renderer localStorage (`p2p.bank-accounts`), so this is the
   // single ingress that lets the main process audit against real limits instead of literals.

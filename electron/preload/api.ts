@@ -134,6 +134,12 @@ export function createP2PApi(ipc: IpcInvoke, onEvent?: IpcOn): P2PApi {
           reason?: string;
           source?: string;
         }>,
+      reset: (params: { confirmPhrase: string; source?: string }) =>
+        ipc('p2p:killswitch-reset', params ?? { confirmPhrase: '' }) as Promise<{
+          ok: boolean;
+          isTriggered: boolean;
+          error?: string;
+        }>,
     },
     // Publishes the renderer's real treasury state. Bank accounts never leave localStorage,
     // so this announcement is the only way the main process learns the real daily limits.
@@ -389,6 +395,7 @@ export const ALLOWED_CHANNELS = [
   'p2p:db-decision-journal',
   'p2p:killswitch-trigger',
   'p2p:killswitch-status',
+  'p2p:killswitch-reset',
   'p2p:treasury-announce',
   'copilot:send-message',
   'copilot:transcribe-audio',

@@ -417,3 +417,37 @@ describe('fetchBinanceP2pShared — caché seguro, aislamiento por payTypes y or
     expect(secondBody.transAmount).toBe(150000);
   });
 });
+
+describe('p2p:killswitch-reset — desarme controlado con frase exacta', () => {
+  beforeEach(() => {
+    registerIpcHandlers();
+  });
+
+  it('rechaza frases inválidas y solo desarma con CONFIRMAR-RESET', () => {
+    const trigger = ipcHandlers.get('p2p:killswitch-trigger');
+    const reset = ipcHandlers.get('p2p:killswitch-reset');
+    const status = ipcHandlers.get('p2p:killswitch-status');
+    expect(trigger).toBeDefined();
+    expect(reset).toBeDefined();
+    expect(status).toBeDefined();
+
+    trigger!(null, { reason: 'Test parada', source: 'Spec' });
+    expect((status!(null) as { isTriggered: boolean }).isTriggered).toBe(true);
+
+    const bad = reset!(null, { confirmPhrase: 'reset', source: 'Spec' }) as {
+      ok: boolean;
+      isTriggered: boolean;
+      error?: string;
+    };
+    expect(bad.ok).toBe(false);
+    expect(bad.isTriggered).toBe(true);
+
+    const good = reset!(null, { confirmPhrase: 'CONFIRMAR-RESET', source: 'Spec' }) as {
+      ok: boolean;
+      isTriggered: boolean;
+    };
+    expect(good.ok).toBe(true);
+    expect(good.isTriggered).toBe(false);
+    expect((status!(null) as { isTriggered: boolean }).isTriggered).toBe(false);
+  });
+});

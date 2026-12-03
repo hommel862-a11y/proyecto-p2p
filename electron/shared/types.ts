@@ -379,6 +379,10 @@ export interface P2PIpcChannels {
     request: void;
     response: { isTriggered: boolean; timestamp?: number; reason?: string; source?: string };
   };
+  'p2p:killswitch-reset': {
+    request: { confirmPhrase: string; source?: string };
+    response: { ok: boolean; isTriggered: boolean; error?: string };
+  };
   'p2p:treasury-announce': {
     request: TreasurySnapshotDto;
     response: boolean;
@@ -1510,6 +1514,11 @@ export interface ElectronAPI {
       reason?: string;
       source?: string;
     }>;
+    reset?(params: { confirmPhrase: string; source?: string }): Promise<{
+      ok: boolean;
+      isTriggered: boolean;
+      error?: string;
+    }>;
   };
   /**
    * Publish the real treasury state so the main process stops auditing against
@@ -1542,6 +1551,7 @@ export interface ElectronAPI {
       action: 'approve' | 'discard';
     }): Promise<EngramReviewResult>;
     getUsageSummary?(params?: { windowHours?: number }): Promise<CopilotUsageSummaryDto>;
+    runMonteCarlo?(params: Record<string, unknown>): Promise<Record<string, unknown>>;
     onAlphaOpportunity?(
       callback: (data: { plan: StrategyPlanCard; detectedAt: number }) => void,
     ): () => void;
