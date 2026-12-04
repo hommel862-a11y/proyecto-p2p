@@ -45,7 +45,7 @@ const OPS_KEY = 'p2p.operations';
     <section class="rem-tab-section" aria-label="Compliance Pre-Trade AML, CRM y Bitácora">
       <div class="rem-workspace-grid">
         <!-- Left Card: Pre-Trade AML & Inbound Bank Verification -->
-        <section class="rem-panel ai-glass-surface">
+        <section class="rem-panel ai-content-card">
           <header class="rem-panel-header">
             <div>
               <h2 class="rem-panel-title">Escudo Pre-Trade AML & Verificación Bancaria</h2>
@@ -168,7 +168,7 @@ const OPS_KEY = 'p2p.operations';
         </section>
 
         <!-- Right Card: CRM Linking & 1-Click HITL Settlement to Ledger -->
-        <section class="rem-panel ai-glass-surface">
+        <section class="rem-panel ai-content-card">
           <header class="rem-panel-header">
             <div>
               <h2 class="rem-panel-title">Liquidación 1-Click a Bitácora & CRM</h2>

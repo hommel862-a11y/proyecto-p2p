@@ -32,7 +32,7 @@ export interface McpFintechAuditState {
   template: `
     <section class="rem-tab-section" aria-label="Ruteo Fintech Payroll y Nóminas B2B">
       <div class="rem-kpi-grid">
-        <article class="rem-kpi-card ai-glass-surface">
+        <article class="rem-kpi-card ai-kpi-aura tone-emerald">
           <div class="rem-kpi-head">
             <span class="rem-kpi-label">PLATAFORMA ACTIVA</span>
             <span class="rem-badge is-live">{{ selectedPlatform() }}</span>
@@ -45,7 +45,7 @@ export interface McpFintechAuditState {
           </div>
         </article>
 
-        <article class="rem-kpi-card ai-glass-surface">
+        <article class="rem-kpi-card ai-kpi-aura tone-gold">
           <div class="rem-kpi-head">
             <span class="rem-kpi-label">COSTOS & PASARELA</span>
             <span class="rem-badge is-warn">EXPLICITO</span>
@@ -59,7 +59,12 @@ export interface McpFintechAuditState {
           </div>
         </article>
 
-        <article class="rem-kpi-card ai-glass-surface">
+        <article
+          class="rem-kpi-card ai-kpi-aura"
+          [class.tone-emerald]="selectedQuote().chargebackRiskTier === 'LOW'"
+          [class.tone-gold]="selectedQuote().chargebackRiskTier === 'MODERATE'"
+          [class.tone-danger]="selectedQuote().chargebackRiskTier === 'HIGH_HOLD_REQUIRED'"
+        >
           <div class="rem-kpi-head">
             <span class="rem-kpi-label">RIESGO CONTRACARGO</span>
             <span
@@ -79,7 +84,11 @@ export interface McpFintechAuditState {
           </div>
         </article>
 
-        <article class="rem-kpi-card ai-glass-surface">
+        <article
+          class="rem-kpi-card ai-kpi-aura"
+          [class.tone-violet]="liveVesRate() !== null"
+          [class.tone-danger]="liveVesRate() === null"
+        >
           <div class="rem-kpi-head">
             <span class="rem-kpi-label">LIQUIDACIÓN EN VES</span>
             <span
@@ -110,7 +119,7 @@ export interface McpFintechAuditState {
       </div>
 
       <!-- Platform & Parameters Controls -->
-      <section class="rem-panel ai-glass-surface">
+      <section class="rem-panel ai-content-card">
         <header class="rem-panel-header">
           <div>
             <h2 class="rem-panel-title">Ruteo Fintech Payroll (MCP route_fintech_payroll_settlement)</h2>
@@ -209,7 +218,7 @@ export interface McpFintechAuditState {
 
       <!-- Side-by-Side Rails Comparison & Client Proposal -->
       <div class="rem-workspace-grid">
-        <section class="rem-panel ai-glass-surface">
+        <section class="rem-panel ai-content-card">
           <header class="rem-panel-header">
             <div>
               <h2 class="rem-panel-title">Comparativa de Rieles de Liquidación</h2>
@@ -266,7 +275,7 @@ export interface McpFintechAuditState {
           </div>
         </section>
 
-        <section class="rem-panel ai-glass-surface">
+        <section class="rem-panel ai-content-card">
           <header class="rem-panel-header">
             <div>
               <h2 class="rem-panel-title">Propuesta Comercial Fintech</h2>

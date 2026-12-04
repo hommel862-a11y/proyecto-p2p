@@ -43,7 +43,11 @@ export interface CrossExchangeMcpReport {
     <section class="tri-tab-section" aria-label="Cross-Exchange y Cotizave">
       <!-- 4 Hero KPIs -->
       <div class="tri-kpi-grid">
-        <article class="tri-kpi-card ai-glass-surface">
+        <article
+          class="tri-kpi-card ai-kpi-aura"
+          [class.tone-emerald]="bestExecutableGap() !== null"
+          [class.tone-danger]="bestExecutableGap() === null"
+        >
           <div class="tri-kpi-head">
             <span class="tri-kpi-label">BRECHA EJECUTABLE</span>
             <span
@@ -70,7 +74,11 @@ export interface CrossExchangeMcpReport {
           </div>
         </article>
 
-        <article class="tri-kpi-card ai-glass-surface">
+        <article
+          class="tri-kpi-card ai-kpi-aura"
+          [class.tone-emerald]="(netTransferProfitUsd() ?? 0) > 0"
+          [class.tone-gold]="(netTransferProfitUsd() ?? 0) <= 0"
+        >
           <div class="tri-kpi-head">
             <span class="tri-kpi-label">UTILIDAD NETA TRAS RED</span>
             <span class="tri-badge" [class.is-live]="netTransferProfitUsd() !== null && netTransferProfitUsd()! > 0">
@@ -93,7 +101,7 @@ export interface CrossExchangeMcpReport {
           </div>
         </article>
 
-        <article class="tri-kpi-card ai-glass-surface">
+        <article class="tri-kpi-card ai-kpi-aura tone-violet">
           <div class="tri-kpi-head">
             <span class="tri-kpi-label">LINAJE COTIZAVE & VENUES</span>
             <span
@@ -113,7 +121,7 @@ export interface CrossExchangeMcpReport {
           </div>
         </article>
 
-        <article class="tri-kpi-card ai-glass-surface">
+        <article class="tri-kpi-card ai-kpi-aura tone-gold">
           <div class="tri-kpi-head">
             <span class="tri-kpi-label">PRESIÓN L2 & COBERTURA</span>
             <span
@@ -138,7 +146,7 @@ export interface CrossExchangeMcpReport {
       </div>
 
       <!-- Controls Bar: Network Transfer Fee + Sync & Credentials Toggle -->
-      <section class="tri-panel ai-glass-surface">
+      <section class="tri-panel ai-content-card">
         <header class="tri-panel-header">
           <div>
             <h2 class="tri-panel-title">Matriz Única Cross-Exchange & Cotizave (Cero Precios Demo)</h2>
@@ -392,7 +400,7 @@ export interface CrossExchangeMcpReport {
       </section>
 
       <!-- Clean Bridge Strip to Remittances -->
-      <footer class="tri-bridge-strip ai-glass-surface">
+      <footer class="tri-bridge-strip ai-liquid-glass">
         <span>¿Necesitas emitir una cotización comercial para clientes por WhatsApp?</span>
         <button type="button" class="tri-link-cta" (click)="openRemittances()">
           Ir al Módulo de Remesas →

@@ -1,6 +1,6 @@
 <div class="tri-hub" data-feature="triangulation-institutional-hub">
-  <!-- Command Ribbon -->
-  <header class="tri-command-ribbon ai-glass-surface">
+  <!-- Command Ribbon (Layer 1: Spatial Liquid Glass) -->
+  <header class="tri-command-ribbon ai-liquid-glass">
     <div class="tri-ribbon-brand">
       <div class="tri-brand-emblem" aria-hidden="true">△</div>
       <div class="tri-brand-meta">
@@ -23,7 +23,7 @@
             [class.is-live]="liveP2pBooksCount() > 0"
             [class.is-blocked]="liveP2pBooksCount() === 0"
           >
-            P2P L2: <strong class="mono">{{ liveP2pBooksCount() }}/4 libros</strong>
+            P2P L2: <strong class="mono">{{ liveP2pBooksCount() }}/4</strong>
           </span>
 
           <span
@@ -35,17 +35,13 @@
           >
             BCV: <strong>{{ bcvPhaseLabel() }}</strong>
           </span>
-
-          <span class="tri-pill is-muted">
-            MCP Fail-Closed
-          </span>
         </div>
       </div>
     </div>
 
     <div class="tri-ribbon-actions">
-      <label class="tri-capital-box">
-        <span class="tri-capital-label">Capital ({{ activePreset().initialCurrency }})</span>
+      <label class="tri-capital-inline">
+        <span class="tri-capital-label">{{ activePreset().initialCurrency }}</span>
         <input
           type="number"
           class="tri-input mono tri-capital-input"
@@ -63,7 +59,7 @@
         [class.is-active]="autoSync()"
         (click)="toggleAutoSync()"
       >
-        {{ autoSync() ? 'Auto-Sync 30s: ON' : 'Auto-Sync 30s' }}
+        {{ autoSync() ? 'Auto 30s: ON' : 'Auto 30s' }}
       </button>
 
       <button
@@ -72,7 +68,7 @@
         (click)="syncRatesWithMcp(false)"
         [disabled]="intelligence.isSyncingMarket()"
       >
-        {{ intelligence.isSyncingMarket() ? 'Sincronizando...' : 'Sincronizar Mercado' }}
+        {{ intelligence.isSyncingMarket() ? 'Sincronizando...' : 'Sincronizar' }}
       </button>
 
       <button
@@ -86,8 +82,8 @@
     </div>
   </header>
 
-  <!-- 3-Tab Institutional Navigation -->
-  <nav class="tri-tab-bar ai-glass-surface" role="tablist" aria-label="Módulos de Triangulación">
+  <!-- 3-Tab Institutional Navigation (Layer 1: Spatial Liquid Glass) -->
+  <nav class="tri-tab-bar ai-liquid-glass" role="tablist" aria-label="Módulos de Triangulación">
     <button
       type="button"
       role="tab"
@@ -122,9 +118,13 @@
 
   <!-- TAB 1: RUTAS TRIANGULARES 3X (HERO) -->
   @if (activeTab() === 'routes') {
-    <!-- 4 Hero Bento KPIs -->
+    <!-- 4 Hero Bento KPIs (Localized Radial Auras) -->
     <section class="tri-kpi-grid" aria-label="Indicadores Principales de Triangulación">
-      <article class="tri-kpi-card ai-glass-surface">
+      <article
+        class="tri-kpi-card ai-kpi-aura"
+        [class.tone-emerald]="goldenRouteRow()?.isFullyLive"
+        [class.tone-gold]="!goldenRouteRow()?.isFullyLive"
+      >
         <div class="tri-kpi-head">
           <span class="tri-kpi-label">MEJOR RUTA EJECUTABLE</span>
           @if (goldenRouteRow(); as golden) {
@@ -149,7 +149,11 @@
         </div>
       </article>
 
-      <article class="tri-kpi-card ai-glass-surface">
+      <article
+        class="tri-kpi-card ai-kpi-aura"
+        [class.tone-emerald]="calculationResult().isProfitable"
+        [class.tone-danger]="!calculationResult().isProfitable"
+      >
         <div class="tri-kpi-head">
           <span class="tri-kpi-label">UTILIDAD NETA CICLO</span>
           <span
@@ -174,7 +178,11 @@
         </div>
       </article>
 
-      <article class="tri-kpi-card ai-glass-surface">
+      <article
+        class="tri-kpi-card ai-kpi-aura"
+        [class.tone-violet]="slippageGuard().recommendation === 'OPERAR'"
+        [class.tone-danger]="slippageGuard().recommendation === 'NO_OPERAR_RIESGO_VOLATILIDAD'"
+      >
         <div class="tri-kpi-head">
           <span class="tri-kpi-label">RIESGO DE TRÁNSITO 3P</span>
           <span
@@ -189,12 +197,17 @@
           VaR 95%: {{ slippageGuard().worstCaseSlippagePct | number: '1.2-2' }}%
         </div>
         <div class="tri-kpi-sub">
-          Clase {{ routeVolatility().volatileAsset }} ({{ routeVolatility().annualizedVolatilityPct }}% vol. anual) ·
-          Tránsito {{ settlementMinutes() }} min
+          Clase {{ routeVolatility().volatileAsset }} ({{ routeVolatility().annualizedVolatilityPct }}% vol.) ·
+          {{ settlementMinutes() }} min
         </div>
       </article>
 
-      <article class="tri-kpi-card ai-glass-surface">
+      <article
+        class="tri-kpi-card ai-kpi-aura"
+        [class.tone-emerald]="institutionalVerdict().tone === 'live'"
+        [class.tone-gold]="institutionalVerdict().tone === 'warn'"
+        [class.tone-danger]="institutionalVerdict().tone === 'danger' || institutionalVerdict().tone === 'blocked'"
+      >
         <div class="tri-kpi-head">
           <span class="tri-kpi-label">VEREDICTO INSTITUCIONAL</span>
           <span
@@ -218,7 +231,7 @@
 
     @if (mcpRiskAudit(); as audit) {
       <section
-        class="tri-callout ai-glass-surface"
+        class="tri-callout ai-content-card"
         [class.is-live]="audit.approved && !audit.degraded"
         [class.is-warn]="audit.degraded"
         [class.is-danger]="!audit.approved"
@@ -233,59 +246,69 @@
 
     <!-- Main 2-Column Institutional Workspace -->
     <div class="tri-workspace-grid">
-      <!-- LEFT COLUMN: Radar de Corredores 3X -->
-      <section class="tri-panel ai-glass-surface">
+      <!-- LEFT COLUMN: Compact 4-Column Radar de Corredores 3X -->
+      <section class="tri-panel ai-content-card">
         <header class="tri-panel-header">
           <div>
             <h2 class="tri-panel-title">Radar de Corredores 3X</h2>
             <p class="tri-panel-subtitle">
-              Evaluación simultánea con trazabilidad real por tramo. Las rutas sin feed vivo se bloquean explícitamente.
+              Trazabilidad real por tramo. Las rutas sin feed vivo se marcan explícitamente.
             </p>
           </div>
-          <span class="tri-badge is-muted">{{ scannedRouteRows().length }} corredores</span>
+          <span class="tri-badge is-muted">{{ scannedRouteRows().length }} rutas</span>
         </header>
 
-        <div class="tri-corridor-list">
-          @for (row of scannedRouteRows(); track row.preset.id) {
-            <button
-              type="button"
-              class="tri-corridor-row"
-              [class.is-selected]="row.preset.id === selectedPresetId()"
-              [class.is-golden]="row.preset.id === goldenRouteId() && row.isFullyLive"
-              (click)="onSelectPreset(row.preset.id)"
-            >
-              <div class="tri-corridor-main">
-                <div class="tri-corridor-title-row">
-                  <strong>{{ row.preset.name }}</strong>
-                  @if (row.preset.id === goldenRouteId() && row.isFullyLive) {
-                    <span class="tri-badge is-live">GOLDEN</span>
-                  }
-                </div>
-                <span class="tri-cell-sub">{{ row.preset.description }}</span>
-              </div>
-
-              <div class="tri-corridor-metrics">
-                <span
-                  class="tri-badge"
-                  [class.is-live]="row.isFullyLive"
-                  [class.is-warn]="!row.isFullyLive && row.liveLegCount > 0"
-                  [class.is-blocked]="row.liveLegCount === 0"
+        <div class="tri-table-wrap">
+          <table class="tri-table tri-radar-table">
+            <thead>
+              <tr>
+                <th>Corredor</th>
+                <th>Estado</th>
+                <th>Spread Neto</th>
+                <th>Horario</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of scannedRouteRows(); track row.preset.id) {
+                <tr
+                  class="tri-radar-row"
+                  [class.is-selected]="row.preset.id === selectedPresetId()"
+                  [class.is-golden]="row.preset.id === goldenRouteId() && row.isFullyLive"
+                  (click)="onSelectPreset(row.preset.id)"
                 >
-                  {{ row.isFullyLive ? '3/3 VIVO' : row.liveLegCount > 0 ? row.liveLegCount + '/3 PARCIAL' : 'SIN FEED' }}
-                </span>
-                <span
-                  class="tri-corridor-roi mono"
-                  [class.is-positive]="row.result.roiPct > 0"
-                  [class.is-negative]="row.result.roiPct < 0"
-                >
-                  {{ row.result.roiPct >= 0 ? '+' : '' }}{{ row.result.roiPct | number: '1.2-2' }}%
-                </span>
-                <span class="tri-cell-sub mono">
-                  {{ row.result.hourlyRoiPct | number: '1.2-2' }}%/h · {{ row.result.totalDurationMinutes }}m
-                </span>
-              </div>
-            </button>
-          }
+                  <td>
+                    <div class="tri-corridor-title-row">
+                      <strong>{{ row.preset.name }}</strong>
+                      @if (row.preset.id === goldenRouteId() && row.isFullyLive) {
+                        <span class="tri-badge is-live">GOLDEN</span>
+                      }
+                    </div>
+                    <div class="tri-cell-sub">{{ row.preset.initialCurrency }} · {{ row.result.totalDurationMinutes }}m</div>
+                  </td>
+                  <td>
+                    <span
+                      class="tri-badge"
+                      [class.is-live]="row.isFullyLive"
+                      [class.is-warn]="!row.isFullyLive && row.liveLegCount > 0"
+                      [class.is-blocked]="row.liveLegCount === 0"
+                    >
+                      {{ row.isFullyLive ? '3/3 VIVO' : row.liveLegCount > 0 ? row.liveLegCount + '/3' : 'SIN FEED' }}
+                    </span>
+                  </td>
+                  <td
+                    class="mono tri-corridor-roi"
+                    [class.is-positive]="row.result.roiPct > 0"
+                    [class.is-negative]="row.result.roiPct < 0"
+                  >
+                    {{ row.result.roiPct >= 0 ? '+' : '' }}{{ row.result.roiPct | number: '1.2-2' }}%
+                  </td>
+                  <td class="mono tri-cell-sub">
+                    {{ row.result.hourlyRoiPct | number: '1.2-2' }}%/h
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
         </div>
 
         <!-- Quick Capital Presets -->
@@ -309,7 +332,7 @@
       <!-- RIGHT COLUMN: Flujo 3 Piernas + Cascada Normalizada & What-If -->
       <div class="tri-right-stack">
         <!-- Flujo 3 Piernas & Plan de Vuelo -->
-        <section class="tri-panel ai-glass-surface">
+        <section class="tri-panel ai-content-card">
           <header class="tri-panel-header">
             <div>
               <h2 class="tri-panel-title">Flujo 3 Piernas & Plan de Vuelo</h2>
@@ -319,7 +342,7 @@
             </div>
             <div class="tri-inline-actions">
               <button type="button" class="tri-btn tri-btn-secondary" (click)="applyLivePricesToCurrentRoute()">
-                Aplicar Precios En Vivo
+                Precios En Vivo
               </button>
               <button type="button" class="tri-btn tri-btn-secondary" (click)="copyCycleSummary()">
                 Copiar Plan
@@ -436,12 +459,12 @@
         </section>
 
         <!-- Cascada de Costos Normalizada & Parámetros Tácticos -->
-        <section class="tri-panel ai-glass-surface">
+        <section class="tri-panel ai-content-card">
           <header class="tri-panel-header">
             <div>
               <h2 class="tri-panel-title">Cascada de Costos Normalizada ({{ feeWaterfall().currency }})</h2>
               <p class="tri-panel-subtitle">
-                Todos los costos de los 3 tramos convertidos exactamente a {{ feeWaterfall().currency }} mediante tasa efectiva sin mezclar divisas.
+                Desglose exacto en {{ feeWaterfall().currency }} mediante tasa efectiva sin mezclar divisas.
               </p>
             </div>
             <div class="tri-inline-actions">
@@ -468,6 +491,7 @@
             </div>
           </header>
 
+          <!-- Visual Waterfall Bars (Zero Inline Styles — Native Progress Meters) -->
           <div class="tri-waterfall-grid">
             <div class="tri-wf-cell">
               <span class="tri-kpi-label">UTILIDAD BRUTA</span>
@@ -475,6 +499,7 @@
                 {{ feeWaterfall().grossProfit >= 0 ? '+' : '' }}{{ feeWaterfall().grossProfit | number: '1.2-2' }}
                 {{ feeWaterfall().currency }}
               </strong>
+              <progress class="tri-wf-bar is-accent" [value]="100" max="100"></progress>
               <span class="tri-cell-sub mono">ROI Bruto {{ feeWaterfall().grossRoiPct | number: '1.2-2' }}%</span>
             </div>
 
@@ -483,6 +508,7 @@
               <strong class="mono is-negative">
                 -{{ feeWaterfall().platformFees | number: '1.2-2' }} {{ feeWaterfall().currency }}
               </strong>
+              <progress class="tri-wf-bar is-danger" [value]="feeWaterfall().platformFeePctShare" max="100"></progress>
               <span class="tri-cell-sub mono">{{ feeWaterfall().platformFeePctShare }}% de los costos</span>
             </div>
 
@@ -491,6 +517,7 @@
               <strong class="mono is-negative">
                 -{{ feeWaterfall().bankingFees | number: '1.2-2' }} {{ feeWaterfall().currency }}
               </strong>
+              <progress class="tri-wf-bar is-warn" [value]="feeWaterfall().bankingFeePctShare" max="100"></progress>
               <span class="tri-cell-sub mono">{{ feeWaterfall().bankingFeePctShare }}% de los costos</span>
             </div>
 
@@ -499,7 +526,12 @@
               <strong class="mono is-negative">
                 -{{ feeWaterfall().fixedFees | number: '1.2-2' }} {{ feeWaterfall().currency }}
               </strong>
-              <span class="tri-cell-sub mono">Total costos: {{ feeWaterfall().totalFees | number: '1.2-2' }}</span>
+              <progress
+                class="tri-wf-bar is-warn"
+                [value]="100 - feeWaterfall().platformFeePctShare - feeWaterfall().bankingFeePctShare"
+                max="100"
+              ></progress>
+              <span class="tri-cell-sub mono">Total: {{ feeWaterfall().totalFees | number: '1.2-2' }}</span>
             </div>
 
             <div class="tri-wf-cell is-net">
@@ -512,6 +544,13 @@
                 {{ feeWaterfall().netProfit >= 0 ? '+' : '' }}{{ feeWaterfall().netProfit | number: '1.2-2' }}
                 {{ feeWaterfall().currency }}
               </strong>
+              <progress
+                class="tri-wf-bar"
+                [class.is-accent]="feeWaterfall().netProfit >= 0"
+                [class.is-danger]="feeWaterfall().netProfit < 0"
+                [value]="feeWaterfall().netProfit > 0 ? 100 : 25"
+                max="100"
+              ></progress>
               <span class="tri-cell-sub mono">ROI Neto {{ feeWaterfall().netRoiPct | number: '1.2-2' }}%</span>
             </div>
           </div>
@@ -537,8 +576,8 @@
       </div>
     </div>
 
-    <!-- Bottom Bridge Strip to Remittances (Replaces Deleted WhatsApp Modal) -->
-    <footer class="tri-bridge-strip ai-glass-surface">
+    <!-- Bottom Bridge Strip to Remittances -->
+    <footer class="tri-bridge-strip ai-liquid-glass">
       <span>¿Necesitas enviar una cotización comercial de remesa a un cliente por WhatsApp?</span>
       <button type="button" class="tri-link-cta" (click)="openRemittances()">
         Abrir Módulo de Remesas →
@@ -554,7 +593,7 @@
         [capitalUsd]="capitalUsdNormalized()"
       />
     } @placeholder {
-      <div class="tri-panel ai-glass-surface tri-empty-state">
+      <div class="tri-panel ai-content-card tri-empty-state">
         Cargando escáner de arbitraje sintético de stablecoins...
       </div>
     }
@@ -568,7 +607,7 @@
         [capitalUsd]="capitalUsdNormalized()"
       />
     } @placeholder {
-      <div class="tri-panel ai-glass-surface tri-empty-state">
+      <div class="tri-panel ai-content-card tri-empty-state">
         Cargando matriz Cross-Exchange & Cotizave...
       </div>
     }

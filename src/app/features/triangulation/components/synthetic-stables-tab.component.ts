@@ -46,7 +46,7 @@ export interface McpSyntheticAuditView {
     <section class="tri-tab-section" aria-label="Arbitraje Sintético de Stablecoins">
       <!-- Top Peg Monitor Strip -->
       <div class="tri-kpi-grid">
-        <article class="tri-kpi-card ai-glass-surface">
+        <article class="tri-kpi-card ai-kpi-aura tone-emerald">
           <div class="tri-kpi-head">
             <span class="tri-kpi-label">PARIDAD SPOT USDC/USDT</span>
             <span
@@ -65,7 +65,7 @@ export interface McpSyntheticAuditView {
           </div>
         </article>
 
-        <article class="tri-kpi-card ai-glass-surface">
+        <article class="tri-kpi-card ai-kpi-aura tone-violet">
           <div class="tri-kpi-head">
             <span class="tri-kpi-label">PARIDAD SPOT FDUSD/USDT</span>
             <span
@@ -84,7 +84,12 @@ export interface McpSyntheticAuditView {
           </div>
         </article>
 
-        <article class="tri-kpi-card ai-glass-surface">
+        <article
+          class="tri-kpi-card ai-kpi-aura"
+          [class.tone-emerald]="depegView().severity === 'NORMAL'"
+          [class.tone-gold]="depegView().severity === 'WARNING'"
+          [class.tone-danger]="depegView().severity === 'CRITICAL' || depegView().severity === 'NO_FEED'"
+        >
           <div class="tri-kpi-head">
             <span class="tri-kpi-label">MONITOR DEPEG USDT</span>
             <span
@@ -107,7 +112,12 @@ export interface McpSyntheticAuditView {
           <div class="tri-kpi-sub">{{ depegView().message }}</div>
         </article>
 
-        <article class="tri-kpi-card ai-glass-surface">
+        <article
+          class="tri-kpi-card ai-kpi-aura"
+          [class.tone-emerald]="actionableCount() > 0"
+          [class.tone-gold]="opportunities().length > 0 && actionableCount() === 0"
+          [class.tone-danger]="opportunities().length === 0"
+        >
           <div class="tri-kpi-head">
             <span class="tri-kpi-label">CURVAS MEDIDAS</span>
             <span
@@ -133,7 +143,7 @@ export interface McpSyntheticAuditView {
       </div>
 
       <!-- Explicit Friction Controls & MCP Scan CTA -->
-      <section class="tri-panel ai-glass-surface">
+      <section class="tri-panel ai-content-card">
         <header class="tri-panel-header">
           <div>
             <h2 class="tri-panel-title">Parámetros de Fricción Explícita & Auditoría MCP</h2>
@@ -222,7 +232,7 @@ export interface McpSyntheticAuditView {
       </section>
 
       <!-- Measured Curves Table -->
-      <section class="tri-panel ai-glass-surface">
+      <section class="tri-panel ai-content-card">
         <header class="tri-panel-header">
           <div>
             <h2 class="tri-panel-title">Curvas Sintéticas Stables vs P2P VES</h2>

@@ -1,6 +1,6 @@
 <div class="rem-hub" data-feature="remittances-institutional-hub">
-  <!-- Command Ribbon -->
-  <header class="rem-command-ribbon ai-glass-surface">
+  <!-- Command Ribbon (Layer 1: Spatial Liquid Glass) -->
+  <header class="rem-command-ribbon ai-liquid-glass">
     <div class="rem-ribbon-brand">
       <div class="rem-brand-emblem" aria-hidden="true">⇄</div>
       <div class="rem-brand-meta">
@@ -41,17 +41,15 @@
           </span>
 
           <span class="rem-pill is-muted">
-            IGTF 3%: <strong>{{ igtfEnabled() ? 'ACTIVO' : 'OFF' }}</strong>
+            IGTF: <strong>{{ igtfEnabled() ? '3% ON' : 'OFF' }}</strong>
           </span>
-
-          <span class="rem-pill is-muted">MCP Fail-Closed</span>
         </div>
       </div>
     </div>
 
     <div class="rem-ribbon-actions">
-      <label class="rem-compact-field">
-        <span class="rem-compact-label">Validez (min)</span>
+      <label class="rem-compact-inline">
+        <span class="rem-compact-label">Validez</span>
         <input
           type="number"
           class="rem-input mono rem-compact-input"
@@ -60,6 +58,7 @@
           [ngModel]="validityMinutes()"
           (ngModelChange)="validityMinutes.set(clampValidityMinutes($event))"
         />
+        <span class="rem-compact-unit">min</span>
       </label>
 
       <button
@@ -68,7 +67,7 @@
         [class.is-active]="igtfEnabled()"
         (click)="igtfEnabled.set(!igtfEnabled())"
       >
-        IGTF 3%: {{ igtfEnabled() ? 'ON' : 'OFF' }}
+        IGTF 3%
       </button>
 
       <button
@@ -77,7 +76,7 @@
         (click)="syncLiveMarkets()"
         [disabled]="isSyncingMarket()"
       >
-        {{ isSyncingMarket() ? 'Sincronizando...' : 'Sincronizar Mercado' }}
+        {{ isSyncingMarket() ? 'Sincronizando...' : 'Sincronizar' }}
       </button>
 
       <button
@@ -90,8 +89,8 @@
     </div>
   </header>
 
-  <!-- 4-Tab Institutional Navigation -->
-  <nav class="rem-tab-bar ai-glass-surface" role="tablist" aria-label="Módulos de Remesas">
+  <!-- 4-Tab Institutional Navigation (Layer 1: Spatial Liquid Glass) -->
+  <nav class="rem-tab-bar ai-liquid-glass" role="tablist" aria-label="Módulos de Remesas">
     <button
       type="button"
       role="tab"
@@ -138,9 +137,9 @@
   <!-- TAB 1: CONVERSOR DUAL USD ⇄ VES                                        -->
   <!-- ====================================================================== -->
   @if (activeTab() === 'USD_VES_DUAL') {
-    <!-- 4 Hero Bento KPIs -->
+    <!-- 4 Hero Bento KPIs (Localized Radial Auras) -->
     <section class="rem-kpi-grid" aria-label="Indicadores Conversor Dual USD VES">
-      <article class="rem-kpi-card ai-glass-surface">
+      <article class="rem-kpi-card ai-kpi-aura tone-emerald">
         <div class="rem-kpi-head">
           <span class="rem-kpi-label">TASA CLIENTE EFECTIVA</span>
           <span class="rem-badge is-live">MARGEN {{ usdVesDeskMarginPct() | number: '1.1-2' }}%</span>
@@ -157,7 +156,7 @@
         </div>
       </article>
 
-      <article class="rem-kpi-card ai-glass-surface">
+      <article class="rem-kpi-card ai-kpi-aura tone-gold">
         <div class="rem-kpi-head">
           <span class="rem-kpi-label">BRECHA BCV VS P2P</span>
           <span
@@ -165,7 +164,7 @@
             [class.is-warn]="usdVesConversion().exchangeGapPct !== null"
             [class.is-blocked]="usdVesConversion().exchangeGapPct === null"
           >
-            {{ usdVesConversion().exchangeGapPct !== null ? 'DESACOPLE MEDIDO' : 'SIN PAR COMPLETO' }}
+            {{ usdVesConversion().exchangeGapPct !== null ? 'DESACOPLE VIVO' : 'SIN PAR' }}
           </span>
         </div>
         <div class="rem-kpi-value mono">
@@ -181,7 +180,7 @@
         </div>
       </article>
 
-      <article class="rem-kpi-card ai-glass-surface">
+      <article class="rem-kpi-card ai-kpi-aura tone-violet">
         <div class="rem-kpi-head">
           <span class="rem-kpi-label">UTILIDAD NETA MESA</span>
           <span class="rem-badge is-live">{{ igtfEnabled() ? 'MARGEN + IGTF' : 'SPREAD NETO' }}</span>
@@ -194,7 +193,11 @@
         </div>
       </article>
 
-      <article class="rem-kpi-card ai-glass-surface">
+      <article
+        class="rem-kpi-card ai-kpi-aura"
+        [class.tone-emerald]="usdVesHasUsableRates()"
+        [class.tone-danger]="!usdVesHasUsableRates()"
+      >
         <div class="rem-kpi-head">
           <span class="rem-kpi-label">ESTADO FEED & COTIZACIÓN</span>
           <span
@@ -224,32 +227,67 @@
 
     <div class="rem-workspace-grid">
       <!-- Left: Dual Converter Controls -->
-      <section class="rem-panel ai-glass-surface">
+      <section class="rem-panel ai-content-card">
         <header class="rem-panel-header">
           <div>
-            <h2 class="rem-panel-title">Conversor Dual USD ⇄ VES (Cero Tasas Inventadas)</h2>
+            <h2 class="rem-panel-title">Cotizador Dual USD ⇄ VES & Fricción Explícita</h2>
             <p class="rem-panel-subtitle">
-              Compara BCV oficial, Binance P2P ejecutable y tasa comercial de mesa. Si falta feed en vivo, puedes ingresar tasa manual explícita.
+              Compara BCV oficial, Binance P2P ejecutable y tasa comercial de mesa sin tasas inventadas.
             </p>
           </div>
           <button type="button" class="rem-btn rem-btn-secondary" (click)="toggleUsdVesDirection()">
-            Invertir ({{ usdVesDirection() === 'USD_TO_VES' ? 'USD → VES' : 'VES → USD' }})
+            ⇄ Invertir ({{ usdVesDirection() === 'USD_TO_VES' ? 'USD → VES' : 'VES → USD' }})
           </button>
         </header>
 
-        <div class="rem-controls-grid rem-controls-2col">
-          <label class="rem-field">
-            <span class="rem-field-label">Monto en {{ usdVesConversion().fromCurrency }}</span>
+        <!-- Bidirectional Recessed Exchange Summary -->
+        <div class="rem-swap-strip">
+          <div class="rem-swap-box">
+            <span class="rem-kpi-label">CLIENTE ENVÍA ({{ usdVesConversion().fromCurrency }})</span>
             <input
               type="number"
-              class="rem-input mono"
+              class="rem-swap-input mono"
               min="0"
               step="10"
+              aria-label="Monto cliente envía"
               [ngModel]="usdVesAmount()"
               (ngModelChange)="usdVesAmount.set(clampAmount($event))"
             />
-          </label>
+          </div>
+          <button
+            type="button"
+            class="rem-swap-icon"
+            aria-label="Invertir sentido de conversión"
+            (click)="toggleUsdVesDirection()"
+          >
+            ⇄
+          </button>
+          <div class="rem-swap-box is-receive">
+            <span class="rem-kpi-label">RECIBE NETO ({{ usdVesConversion().toCurrency }})</span>
+            <div class="rem-swap-output mono">
+              @if (usdVesDeskLine(); as desk) {
+                {{ desk.result | number: '1.2-2' }}
+              } @else {
+                --
+              }
+            </div>
+          </div>
+        </div>
 
+        <div class="rem-chip-row">
+          @for (amt of usdVesQuickAmounts(); track amt) {
+            <button
+              type="button"
+              class="rem-chip mono"
+              [class.is-active]="usdVesAmount() === amt"
+              (click)="setUsdVesAmount(amt)"
+            >
+              {{ amt | number: '1.0-0' }} {{ usdVesConversion().fromCurrency }}
+            </button>
+          }
+        </div>
+
+        <div class="rem-controls-grid rem-controls-2col">
           <label class="rem-field">
             <span class="rem-field-label">Margen de Mesa (%)</span>
             <input
@@ -300,7 +338,7 @@
             />
           </label>
 
-          <label class="rem-field">
+          <label class="rem-field rem-field-span2">
             <span class="rem-field-label">Teléfono / WhatsApp de Contacto</span>
             <input
               type="text"
@@ -310,19 +348,6 @@
               (ngModelChange)="contactNumber.set($event)"
             />
           </label>
-        </div>
-
-        <div class="rem-chip-row">
-          @for (amt of usdVesQuickAmounts(); track amt) {
-            <button
-              type="button"
-              class="rem-chip mono"
-              [class.is-active]="usdVesAmount() === amt"
-              (click)="setUsdVesAmount(amt)"
-            >
-              {{ amt | number: '1.0-0' }} {{ usdVesConversion().fromCurrency }}
-            </button>
-          }
         </div>
 
         <!-- Comparison Lines -->
@@ -350,18 +375,75 @@
         }
       </section>
 
-      <!-- Right: Client Ticket Preview & Dispatch -->
-      <section class="rem-panel ai-glass-surface">
+      <!-- Right: Structured Institutional Client Ticket Card & Dispatch -->
+      <section class="rem-panel ai-content-card">
         <header class="rem-panel-header">
           <div>
-            <h2 class="rem-panel-title">Ticket Comercial Cliente & Despacho</h2>
+            <h2 class="rem-panel-title">Vista Previa Ticket Cliente & Despacho</h2>
             <p class="rem-panel-subtitle">
-              Incluye sello dinámico de vencimiento, política anti-terceros y despacho directo.
+              {{ deskName() || 'Mesa P2P' }} · Validez {{ validityMinutes() }} min
             </p>
           </div>
+          <span class="rem-badge is-live">COTIZACIÓN OFICIAL · MESA FX</span>
         </header>
 
-        <pre class="rem-ticket-preview">{{ usdVesWhatsAppMessage() }}</pre>
+        <div class="rem-ticket-card">
+          <div class="rem-ticket-rows">
+            <div class="rem-ticket-row">
+              <span>Operación</span>
+              <strong>{{ usdVesDirection() === 'USD_TO_VES' ? 'USD ➔ VES' : 'VES ➔ USD' }}</strong>
+            </div>
+            <div class="rem-ticket-row">
+              <span>Monto enviado</span>
+              <strong class="mono">{{ usdVesAmount() | number: '1.2-2' }} {{ usdVesConversion().fromCurrency }}</strong>
+            </div>
+            @if (usdVesBcvLine(); as bcv) {
+              <div class="rem-ticket-row">
+                <span>Ref. BCV Oficial</span>
+                <span class="mono">{{ bcv.rate | number: '1.2-2' }} Bs ({{ bcv.result | number: '1.2-2' }} {{ usdVesConversion().toCurrency }})</span>
+              </div>
+            }
+            @if (usdVesP2pLine(); as p2p) {
+              <div class="rem-ticket-row">
+                <span>Ref. Binance P2P</span>
+                <span class="mono">{{ p2p.rate | number: '1.2-2' }} Bs ({{ p2p.result | number: '1.2-2' }} {{ usdVesConversion().toCurrency }})</span>
+              </div>
+            }
+            @if (usdVesDeskLine(); as desk) {
+              <div class="rem-ticket-row">
+                <span>Tasa Efectiva Aplicada</span>
+                <strong class="mono">{{ desk.rate | number: '1.2-4' }} Bs/USD</strong>
+              </div>
+            }
+            @if (contactNumber().trim()) {
+              <div class="rem-ticket-row">
+                <span>Contacto Mesa</span>
+                <span class="mono">{{ contactNumber() }}</span>
+              </div>
+            }
+          </div>
+
+          <div class="rem-ticket-payout">
+            <span class="rem-kpi-label">RECIBES NETO GARANTIZADO</span>
+            <strong class="mono">
+              @if (usdVesDeskLine(); as desk) {
+                {{ desk.result | number: '1.2-2' }} {{ usdVesConversion().toCurrency }}
+              } @else {
+                SIN FEED
+              }
+            </strong>
+          </div>
+
+          <div class="rem-anti-third-banner">
+            <strong>Verificación Anti-Terceros:</strong>
+            Solo se aceptan transferencias desde cuentas del titular verificado. Cero pagos de terceros.
+          </div>
+        </div>
+
+        <details class="rem-raw-details">
+          <summary>Ver texto formateado para WhatsApp / Telegram</summary>
+          <pre class="rem-ticket-preview">{{ usdVesWhatsAppMessage() }}</pre>
+        </details>
 
         <div class="rem-inline-actions">
           <button
@@ -399,9 +481,9 @@
   <!-- TAB 2: CORREDORES LATAM & EUROPA                                       -->
   <!-- ====================================================================== -->
   @if (activeTab() === 'CORRIDORS') {
-    <!-- 4 Hero KPIs -->
+    <!-- 4 Hero KPIs (Localized Radial Auras) -->
     <section class="rem-kpi-grid" aria-label="Indicadores Corredor Internacional">
-      <article class="rem-kpi-card ai-glass-surface">
+      <article class="rem-kpi-card ai-kpi-aura tone-emerald">
         <div class="rem-kpi-head">
           <span class="rem-kpi-label">TASA CLIENTE EFECTIVA</span>
           <span class="rem-badge is-live">{{ activeCorridor().originCurrency }} ➔ {{ activeCorridor().destCurrency }}</span>
@@ -410,7 +492,11 @@
         <div class="rem-kpi-sub">{{ activeCorridor().paymentMethod }} → {{ activeCorridor().destPaymentMethod }}</div>
       </article>
 
-      <article class="rem-kpi-card ai-glass-surface">
+      <article
+        class="rem-kpi-card ai-kpi-aura"
+        [class.tone-emerald]="quote().isValid"
+        [class.tone-danger]="!quote().isValid"
+      >
         <div class="rem-kpi-head">
           <span class="rem-kpi-label">ENTREGA NETA CLIENTE</span>
           <span
@@ -429,7 +515,7 @@
         </div>
       </article>
 
-      <article class="rem-kpi-card ai-glass-surface">
+      <article class="rem-kpi-card ai-kpi-aura tone-violet">
         <div class="rem-kpi-head">
           <span class="rem-kpi-label">UTILIDAD MESA</span>
           <span class="rem-badge is-live">MARGEN {{ operatorMarginPct() }}%</span>
@@ -442,7 +528,7 @@
         </div>
       </article>
 
-      <article class="rem-kpi-card ai-glass-surface">
+      <article class="rem-kpi-card ai-kpi-aura tone-gold">
         <div class="rem-kpi-head">
           <span class="rem-kpi-label">FRICCIÓN TOTAL ORIGEN</span>
           <span class="rem-badge is-warn">{{ igtfEnabled() ? 'BANCO + IGTF 3%' : 'BANCO + FIJO' }}</span>
@@ -457,7 +543,7 @@
     </section>
 
     <!-- Corridor Selector Strip -->
-    <section class="rem-panel ai-glass-surface">
+    <section class="rem-panel ai-liquid-glass rem-corridor-bar">
       <div class="rem-chip-row" role="group" aria-label="Selector de Corredor Internacional">
         @for (c of corridors; track c.id) {
           <button
@@ -474,7 +560,7 @@
 
     <div class="rem-workspace-grid">
       <!-- Left: Corridor Parameters & Live Rate Inputs -->
-      <section class="rem-panel ai-glass-surface">
+      <section class="rem-panel ai-content-card">
         <header class="rem-panel-header">
           <div>
             <h2 class="rem-panel-title">{{ activeCorridor().name }}</h2>
@@ -624,16 +710,55 @@
         }
       </section>
 
-      <!-- Right: Corridor Ticket Preview & Actions -->
-      <section class="rem-panel ai-glass-surface">
+      <!-- Right: Structured Corridor Ticket Card & Actions -->
+      <section class="rem-panel ai-content-card">
         <header class="rem-panel-header">
           <div>
-            <h2 class="rem-panel-title">Vista Previa Ticket WhatsApp / Telegram</h2>
+            <h2 class="rem-panel-title">Ticket Comercial de Corredor</h2>
             <p class="rem-panel-subtitle">Puente USDT base: {{ quote().cryptoBaseUsdt | number: '1.2-2' }} USDT</p>
           </div>
+          <span class="rem-badge is-live">REMESA EXPRESS</span>
         </header>
 
-        <pre class="rem-ticket-preview">{{ formattedMessage() }}</pre>
+        <div class="rem-ticket-card">
+          <div class="rem-ticket-rows">
+            <div class="rem-ticket-row">
+              <span>Corredor</span>
+              <strong>{{ activeCorridor().paymentMethod }} ➔ {{ activeCorridor().destPaymentMethod }}</strong>
+            </div>
+            <div class="rem-ticket-row">
+              <span>Monto a enviar</span>
+              <strong class="mono">{{ quote().grossOriginAmount | number: '1.2-2' }} {{ quote().originCurrency }}</strong>
+            </div>
+            <div class="rem-ticket-row">
+              <span>Tasa preferencial</span>
+              <strong class="mono">{{ formattedQuoteRateText() }}</strong>
+            </div>
+            <div class="rem-ticket-row">
+              <span>Fricción origen (Banco + IGTF)</span>
+              <span class="mono is-negative">-{{ (quote().bankingFeeTotal + quote().igtfFeeTotal) | number: '1.2-2' }} {{ quote().originCurrency }}</span>
+            </div>
+            <div class="rem-ticket-row">
+              <span>Validez cotización</span>
+              <span class="mono">{{ validityMinutes() }} minutos</span>
+            </div>
+          </div>
+
+          <div class="rem-ticket-payout">
+            <span class="rem-kpi-label">RECIBES NETO EN DESTINO</span>
+            <strong class="mono">{{ quote().destPayoutAmount | number: '1.2-2' }} {{ quote().destCurrency }}</strong>
+          </div>
+
+          <div class="rem-anti-third-banner">
+            <strong>Política Anti-Terceros:</strong>
+            Solo se procesan transferencias desde cuentas del titular verificado.
+          </div>
+        </div>
+
+        <details class="rem-raw-details">
+          <summary>Ver texto formateado para WhatsApp / Telegram</summary>
+          <pre class="rem-ticket-preview">{{ formattedMessage() }}</pre>
+        </details>
 
         <div class="rem-inline-actions">
           <button
@@ -674,7 +799,7 @@
     @defer (on immediate) {
       <app-fintech-payroll-tab [liveVesRate]="effectiveP2pSellRate()" />
     } @placeholder {
-      <div class="rem-panel ai-glass-surface rem-empty-state">
+      <div class="rem-panel ai-content-card rem-empty-state">
         Cargando ruteador Fintech Payroll (PayPal / Wise / Deel / Payoneer / Stripe)...
       </div>
     }
@@ -690,7 +815,7 @@
         (settled)="onRemittanceSettled($event)"
       />
     } @placeholder {
-      <div class="rem-panel ai-glass-surface rem-empty-state">
+      <div class="rem-panel ai-content-card rem-empty-state">
         Cargando escudo pre-trade AML y liquidador de Bitácora...
       </div>
     }

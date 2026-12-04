@@ -143,27 +143,34 @@
 
   .tri-ribbon-actions {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     flex-wrap: wrap;
     gap: 8px;
   }
 
-  .tri-capital-box {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
+  .tri-capital-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--bg-0) 60%, var(--panel));
+    border: 1px solid var(--line-strong);
   }
 
   .tri-capital-label {
     font-size: 0.7rem;
-    font-weight: 600;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--muted);
   }
 
   .tri-capital-input {
-    width: 120px;
+    width: 92px;
+    padding: 4px 6px;
+    border: none;
+    background: transparent;
   }
 
   // ─── 3-Tab Navigation Bar ───
@@ -641,8 +648,13 @@
 
   .tri-leg-inputs {
     display: grid;
-    grid-template-columns: 1.4fr 1fr 1fr;
-    gap: 6px;
+    grid-template-columns: 1.35fr 1fr 1fr;
+    gap: 5px;
+
+    .tri-input {
+      padding: 5px 6px;
+      font-size: 0.76rem;
+    }
   }
 
   .tri-mini-field {
@@ -656,6 +668,72 @@
   .tri-settled-note {
     font-size: 0.78rem;
     color: var(--accent);
+  }
+
+  // ─── Radar Table & Waterfall Visual Bars ───
+  .tri-radar-table {
+    tbody tr.tri-radar-row {
+      cursor: pointer;
+      transition: background 150ms ease;
+
+      &:hover {
+        background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+      }
+
+      &.is-selected {
+        background: color-mix(in srgb, var(--accent) 13%, var(--panel-2));
+        box-shadow: inset 3px 0 0 var(--accent);
+      }
+
+      &.is-golden {
+        box-shadow: inset 3px 0 0 var(--gold);
+      }
+    }
+  }
+
+  .tri-wf-bar {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    appearance: none;
+    border: none;
+    background: color-mix(in srgb, var(--bg-0) 65%, var(--panel));
+
+    &::-webkit-progress-bar {
+      background: color-mix(in srgb, var(--bg-0) 65%, var(--panel));
+      border-radius: 999px;
+    }
+
+    &.is-accent::-webkit-progress-value {
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    &.is-warn::-webkit-progress-value {
+      background: var(--warn);
+      border-radius: 999px;
+    }
+
+    &.is-danger::-webkit-progress-value {
+      background: var(--danger);
+      border-radius: 999px;
+    }
+
+    &.is-accent::-moz-progress-bar {
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    &.is-warn::-moz-progress-bar {
+      background: var(--warn);
+      border-radius: 999px;
+    }
+
+    &.is-danger::-moz-progress-bar {
+      background: var(--danger);
+      border-radius: 999px;
+    }
   }
 
   // ─── Normalized Fee Waterfall ───
