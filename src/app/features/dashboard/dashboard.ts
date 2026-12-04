@@ -77,6 +77,8 @@ import {
   type DashboardSectionId,
   type WorkflowRailNodeId,
 } from './services/dashboard-layout.service';
+import { PlatformCapabilityService } from '../../core/platform-capability.service';
+import { MobileDashboardViewComponent } from './components/mobile-dashboard-view.component';
 
 export interface McpVolatilityForecastDto {
   windowHours?: number;
@@ -156,6 +158,7 @@ export interface AlphaPulseStatus {
     KpiBentoStripComponent,
     L2RadarGaugeComponent,
     SankeyRailsFlowComponent,
+    MobileDashboardViewComponent,
     ...FORMAT_PIPES,
   ],
   templateUrl: './dashboard.html',
@@ -163,6 +166,7 @@ export interface AlphaPulseStatus {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Dashboard implements OnInit, OnDestroy {
+  readonly platform = inject(PlatformCapabilityService, { optional: true });
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly storage = inject(StorageService);

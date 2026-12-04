@@ -1,3 +1,6 @@
+@if (platform?.isMobileMode()) {
+  <app-mobile-remittances-view />
+} @else {
 <div class="rem-hub" data-feature="remittances-institutional-hub">
   <!-- Command Ribbon (Layer 1: Spatial Liquid Glass) -->
   <header class="rem-command-ribbon ai-liquid-glass">
@@ -821,3 +824,4 @@
     }
   }
 </div>
+}

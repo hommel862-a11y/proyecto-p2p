@@ -33,6 +33,8 @@ import {
   ComplianceLedgerTabComponent,
   type RemittanceSettlementDraft,
 } from './components/compliance-ledger-tab.component';
+import { PlatformCapabilityService } from '../../core/platform-capability.service';
+import { MobileRemittancesViewComponent } from './components/mobile-remittances-view.component';
 
 export type RemittanceWorkspaceTab =
   | 'USD_VES_DUAL'
@@ -50,6 +52,7 @@ export type RateFeedProvenance = 'LIVE' | 'MANUAL' | 'REFERENCE' | 'UNAVAILABLE'
     FormsModule,
     FintechPayrollTabComponent,
     ComplianceLedgerTabComponent,
+    MobileRemittancesViewComponent,
   ],
   templateUrl: './remittances.component.html',
   styleUrl: './remittances.component.scss',
@@ -57,6 +60,7 @@ export type RateFeedProvenance = 'LIVE' | 'MANUAL' | 'REFERENCE' | 'UNAVAILABLE'
   encapsulation: ViewEncapsulation.None,
 })
 export class RemittancesComponent {
+  readonly platform = inject(PlatformCapabilityService, { optional: true });
   private readonly binanceService = inject(BinanceP2pService);
   private readonly cotizaveService = inject(CotizaveService, { optional: true });
   private readonly toastService = inject(ToastService);

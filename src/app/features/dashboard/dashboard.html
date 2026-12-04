@@ -1,3 +1,6 @@
+@if (platform?.isMobileMode()) {
+  <app-mobile-dashboard-view />
+} @else {
 <section class="apple-desk-panel specular-glass-workspace">
   <!-- Refractive Spatial Aurora Canvas (Makes Specular Liquid Glass refract real living light) -->
   <div class="spatial-aurora-canvas" aria-hidden="true">
@@ -1957,3 +1960,4 @@
     </div>
   }
 </section>
+}

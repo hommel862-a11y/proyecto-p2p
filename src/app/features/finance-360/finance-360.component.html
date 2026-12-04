@@ -1,4 +1,7 @@
 <div class="f360-shell">
+  @if (platform.isMobileMode()) {
+    <app-mobile-finance-360-view (quickAction)="handleQuickAction($event)" />
+  } @else {
   <app-f360-command-header
     [activeScope]="financeService.scope()"
     [activeTab]="activeTab()"
@@ -153,6 +156,7 @@
       }
     }
   </main>
+  }
 
   <!-- Mobile 9:16 Contextual Floating Action Button (Safely above .mobile-bottom-nav) -->
   <div class="f360-mobile-fab-wrap" data-testid="f360-mobile-fab-wrap">

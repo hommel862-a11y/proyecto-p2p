@@ -106,6 +106,7 @@ export class App {
     this.listenThemeToggle();
     this.listenInputFocus();
     this.listenRouteForSidebarTab();
+    this.listenMobileVoiceTrigger();
   }
 
   setSidebarToolsTab(tab: SidebarToolsTab): void {
@@ -290,5 +291,12 @@ export class App {
     const handler = () => this.toggleTheme();
     window.addEventListener('palette-toggle-theme', handler);
     this.destroyRef.onDestroy(() => window.removeEventListener('palette-toggle-theme', handler));
+  }
+
+  private listenMobileVoiceTrigger(): void {
+    if (typeof window === 'undefined') return;
+    const handler = () => this.openVoiceAssistant();
+    window.addEventListener('open-mobile-voice-assistant', handler);
+    this.destroyRef.onDestroy(() => window.removeEventListener('open-mobile-voice-assistant', handler));
   }
 }

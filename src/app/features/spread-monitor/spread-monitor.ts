@@ -91,6 +91,8 @@ import {
   type BreakevenRoiStep,
   type BreakevenSplitItem,
 } from './components/breakeven-thermometer/breakeven-thermometer.component';
+import { PlatformCapabilityService } from '../../core/platform-capability.service';
+import { MobileSpreadViewComponent } from './components/mobile-spread-view.component';
 
 interface TradingWindow {
   id: string;
@@ -117,11 +119,13 @@ interface TradingWindow {
     SpatialTilt3dDirective,
     SpreadQualityGaugeComponent,
     BreakevenThermometerComponent,
+    MobileSpreadViewComponent,
   ],
   templateUrl: './spread-monitor.html',
   styleUrl: './spread-monitor.scss',
 })
 export class SpreadMonitor implements OnInit, OnDestroy {
+  readonly platform = inject(PlatformCapabilityService, { optional: true });
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly timer = inject(TradeTimerService);

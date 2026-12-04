@@ -65,6 +65,7 @@ import { FinanceAnalyticsComponent } from './components/finance-analytics.compon
 import { CasheaCalculatorComponent } from './submodules/cashea-calculator/cashea-calculator.component';
 import { PymeManagerComponent } from './submodules/pyme-manager/pyme-manager.component';
 import { QuoteBuilderComponent } from './submodules/quote-builder/quote-builder.component';
+import { MobileFinance360ViewComponent } from './components/mobile-finance-360-view.component';
 
 const PRIVACY_STORAGE_KEY = 'p2p.finance360.privacy_mode';
 
@@ -197,6 +198,7 @@ function formatShortDateLabel(isoDate: string): string {
     CasheaCalculatorComponent,
     PymeManagerComponent,
     QuoteBuilderComponent,
+    MobileFinance360ViewComponent,
   ],
   templateUrl: './finance-360.component.html',
   styleUrl: './finance-360.component.scss',
