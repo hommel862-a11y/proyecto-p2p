@@ -16,6 +16,11 @@ import {
   calculateMakerFillProbabilityMarkov,
 } from '../vendor/p2p-core/orderbook-microstructure';
 import { simulateTradeImpact } from '../vendor/p2p-core/trade-impact-simulator';
+import {
+  calculateRemittanceQuote,
+  DEFAULT_REMITTANCE_CORRIDORS,
+  formatRemittanceWhatsAppMessage,
+} from '../vendor/p2p-core/remittance-corridor';
 import { getMarketBook, getSideOffers } from './market-state';
 
 export const TRADING_SKILLS_DEFINITIONS: AgentSkillDefinition[] = [
@@ -234,6 +239,58 @@ export const TRADING_SKILLS_DEFINITIONS: AgentSkillDefinition[] = [
         },
       },
       required: ['capitalUsdt', 'platforms'],
+    },
+  },
+  {
+    name: 'quote_instant_remittance_corridor',
+    description:
+      'Calcula una cotización comercial determinística de remesa internacional (COP/USD/EUR/CLP/BRL/PEN <-> VES) con margen de mesa, fricción bancaria e IGTF opcional, devolviendo desglose exacto y mensaje formateado para cliente.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        corridorId: {
+          type: 'STRING',
+          description: 'ID del corredor (ej. COP_BANCOLOMBIA_TO_VES, USD_ZELLE_TO_VES, EUR_SEPA_TO_VES, PEN_YAPE_TO_VES).',
+        },
+        calculationMode: {
+          type: 'STRING',
+          description: 'Modo de cálculo (BY_SEND_AMOUNT o BY_RECEIVE_AMOUNT).',
+          enum: ['BY_SEND_AMOUNT', 'BY_RECEIVE_AMOUNT'],
+        },
+        amount: {
+          type: 'NUMBER',
+          description: 'Monto positivo en divisa origen (BY_SEND_AMOUNT) o destino (BY_RECEIVE_AMOUNT).',
+        },
+        originCryptoRate: {
+          type: 'NUMBER',
+          description: 'Tasa real divisa origen por 1 USDT (ej. 4190 COP/USDT o 1.0 USD/USDT).',
+        },
+        destCryptoRate: {
+          type: 'NUMBER',
+          description: 'Tasa real divisa destino por 1 USDT (ej. 98.50 VES/USDT).',
+        },
+        operatorMarginPct: {
+          type: 'NUMBER',
+          description: 'Margen comercial de la mesa en porcentaje (0 a < 50).',
+        },
+        bankingFeePct: {
+          type: 'NUMBER',
+          description: 'Fricción bancaria porcentual opcional (ej. 0.4 para GMF Colombia).',
+        },
+        bankingFixedFee: {
+          type: 'NUMBER',
+          description: 'Comisión bancaria fija en divisa origen (ej. 1.0 EUR).',
+        },
+        igtfPct: {
+          type: 'NUMBER',
+          description: 'Porcentaje de IGTF aplicable (ej. 3 para liquidación en divisas).',
+        },
+        companyOrDeskName: {
+          type: 'STRING',
+          description: 'Nombre comercial de la mesa para el ticket del cliente.',
+        },
+      },
+      required: ['corridorId', 'amount', 'originCryptoRate', 'destCryptoRate', 'operatorMarginPct'],
     },
   },
 ];
@@ -671,6 +728,84 @@ export function dispatchTradingSkill(
         success: true,
         skillName,
         data: result,
+        executedAt: now,
+      };
+    }
+
+    case 'quote_instant_remittance_corridor': {
+      const corridorId = typeof args['corridorId'] === 'string' ? args['corridorId'].trim() : '';
+      const known = DEFAULT_REMITTANCE_CORRIDORS.find((c) => c.id === corridorId);
+      if (!known) {
+        return failMissingInput(
+          skillName,
+          'corridorId',
+          `Corredor desconocido o no soportado: ${corridorId || '(vacío)'}.`,
+          'Corredor válido en DEFAULT_REMITTANCE_CORRIDORS',
+          now,
+        );
+      }
+
+      const amount = parsePositiveFiniteNumber(args['amount']);
+      const originCryptoRate = parsePositiveFiniteNumber(args['originCryptoRate']);
+      const destCryptoRate = parsePositiveFiniteNumber(args['destCryptoRate']);
+      const operatorMarginPct = parseNonNegativeFiniteNumber(args['operatorMarginPct']);
+
+      if (amount === null || originCryptoRate === null || destCryptoRate === null || operatorMarginPct === null) {
+        return failMissingInput(
+          skillName,
+          'amount|originCryptoRate|destCryptoRate|operatorMarginPct',
+          'Se requieren monto y tasas positivos finitos y margen >= 0 para cotizar la remesa.',
+          'Cotización en vivo de corredor y tasas P2P',
+          now,
+        );
+      }
+
+      const calculationMode =
+        args['calculationMode'] === 'BY_RECEIVE_AMOUNT' ? 'BY_RECEIVE_AMOUNT' : 'BY_SEND_AMOUNT';
+      const rawBankingFeePct = args['bankingFeePct'];
+      const rawBankingFixedFee = args['bankingFixedFee'];
+      const rawIgtfPct = args['igtfPct'];
+
+      const bankingFeePct =
+        rawBankingFeePct !== undefined ? Number(rawBankingFeePct) : undefined;
+      const bankingFixedFee =
+        rawBankingFixedFee !== undefined ? Number(rawBankingFixedFee) : undefined;
+      const igtfPct = rawIgtfPct !== undefined ? Number(rawIgtfPct) : 0;
+
+      const quote = calculateRemittanceQuote({
+        corridorId,
+        calculationMode,
+        amount,
+        originCryptoRate,
+        destCryptoRate,
+        operatorMarginPct,
+        bankingFeePct,
+        bankingFixedFee,
+        igtfPct,
+      });
+
+      if (!quote.isValid) {
+        return {
+          success: false,
+          skillName,
+          data: quote,
+          error: quote.issues.map((i) => i.message).join(' '),
+          actionable: false,
+          executedAt: now,
+        };
+      }
+
+      const whatsappMessage = formatRemittanceWhatsAppMessage(quote, {
+        companyOrDeskName:
+          typeof args['companyOrDeskName'] === 'string' ? args['companyOrDeskName'].trim() : undefined,
+        issuedAtMs: now,
+      });
+
+      return {
+        success: true,
+        skillName,
+        data: { quote, whatsappMessage },
+        actionable: true,
         executedAt: now,
       };
     }

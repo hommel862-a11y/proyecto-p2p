@@ -90,9 +90,36 @@ describe('gemini-skills: motores reales de @p2p/core (WU 2.1 Fase 2)', () => {
     clearFinancialSkillMarketData();
   });
 
-  it('registro público intacto: 45 skills y firma de dispatcher estable', () => {
-    expect(GEMINI_FINANCIAL_SKILLS.length).toBe(45);
+  it('registro público intacto: 46 skills y firma de dispatcher estable', () => {
+    expect(GEMINI_FINANCIAL_SKILLS.length).toBe(46);
     expect(executeFinancialSkill).toBeTypeOf('function');
+  });
+
+  it('quote_instant_remittance_corridor cotiza con IGTF y rechaza tasas negativas', () => {
+    const ok = executeFinancialSkill('quote_instant_remittance_corridor', {
+      corridorId: 'USD_ZELLE_TO_VES',
+      amount: 1000,
+      originCryptoRate: 1.0,
+      destCryptoRate: 100,
+      operatorMarginPct: 3.0,
+      igtfPct: 3.0,
+    });
+    expect(ok.success).toBe(true);
+    const data = dataOf(ok);
+    const quote = data['quote'] as { destPayoutAmount: number; igtfFeeTotal: number };
+    expect(quote.igtfFeeTotal).toBe(30);
+    expect(quote.destPayoutAmount).toBe(94090);
+
+    const bad = executeFinancialSkill('quote_instant_remittance_corridor', {
+      corridorId: 'USD_ZELLE_TO_VES',
+      amount: 1000,
+      originCryptoRate: 1.0,
+      destCryptoRate: 100,
+      operatorMarginPct: 3.0,
+      igtfPct: -5,
+    });
+    expect(bad.success).toBe(false);
+    expect(bad.actionable).toBe(false);
   });
 
   it('skill desconocido responde error controlado', () => {

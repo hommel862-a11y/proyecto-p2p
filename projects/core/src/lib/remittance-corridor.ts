@@ -199,6 +199,8 @@ export interface RemittanceQuoteRequest {
   operatorMarginPct: number; // Desk markup (e.g. 2.5%)
   bankingFeePct?: number; // e.g. 0.4%
   bankingFixedFee?: number; // e.g. 0
+  /** Optional Venezuelan IGTF tax percentage (e.g. 3% on foreign-currency settlement). */
+  igtfPct?: number;
   clientName?: string;
   notes?: string;
 }
@@ -216,6 +218,7 @@ export interface RemittanceQuoteResult {
   // Amounts
   grossOriginAmount: number;
   bankingFeeTotal: number;
+  igtfFeeTotal: number;
   netOriginAmount: number;
   
   // Crypto intermediate
@@ -283,16 +286,20 @@ export function calculateRemittanceQuote(request: RemittanceQuoteRequest): Remit
   }
   const rawFeePct = request.bankingFeePct ?? corridor.defaultBankingFeePct;
   const rawFixedFee = request.bankingFixedFee ?? corridor.defaultBankingFixedFee;
+  const rawIgtfPct = request.igtfPct ?? 0;
   if (
     !Number.isFinite(rawFeePct) || rawFeePct < 0 || rawFeePct >= REMITTANCE_MAX_PCT ||
-    !Number.isFinite(rawFixedFee) || rawFixedFee < 0
+    !Number.isFinite(rawFixedFee) || rawFixedFee < 0 ||
+    !Number.isFinite(rawIgtfPct) || rawIgtfPct < 0 || rawIgtfPct >= REMITTANCE_MAX_PCT ||
+    (rawFeePct + rawIgtfPct) >= REMITTANCE_MAX_PCT
   ) {
-    issues.push({ code: 'FEE_OUT_OF_RANGE', message: 'La fricción bancaria está fuera de rango.' });
+    issues.push({ code: 'FEE_OUT_OF_RANGE', message: 'La fricción bancaria o IGTF está fuera de rango.' });
   }
 
-  const bankingFeePct = Math.min(Math.max(0, Number.isFinite(rawFeePct) ? rawFeePct : 0), REMITTANCE_MAX_PCT);
+  const bankingFeePct = Math.min(Math.max(0, Number.isFinite(rawFeePct) ? rawFeePct : 0), REMITTANCE_MAX_PCT - 0.01);
+  const igtfPct = Math.min(Math.max(0, Number.isFinite(rawIgtfPct) ? rawIgtfPct : 0), Math.max(0, REMITTANCE_MAX_PCT - 0.01 - bankingFeePct));
   const bankingFixedFee = Math.max(0, Number.isFinite(rawFixedFee) ? rawFixedFee : 0);
-  const marginPct = Math.min(Math.max(0, rawMargin), REMITTANCE_MAX_PCT);
+  const marginPct = Math.min(Math.max(0, rawMargin), REMITTANCE_MAX_PCT - 0.01);
   const amount = isPositiveFinite(request.amount) ? request.amount : 0;
   const originRate = isPositiveFinite(request.originCryptoRate) ? request.originCryptoRate : 0;
   const destRate = isPositiveFinite(request.destCryptoRate) ? request.destCryptoRate : 0;
@@ -300,6 +307,7 @@ export function calculateRemittanceQuote(request: RemittanceQuoteRequest): Remit
 
   let grossOrigin = 0;
   let bankingFee = 0;
+  let igtfFee = 0;
   let netOrigin = 0;
   let cryptoBase = 0;
   let operatorUsdt = 0;
@@ -309,11 +317,12 @@ export function calculateRemittanceQuote(request: RemittanceQuoteRequest): Remit
   if (request.calculationMode === 'BY_SEND_AMOUNT') {
     grossOrigin = amount;
     bankingFee = roundMoney((grossOrigin * (bankingFeePct / 100)) + bankingFixedFee, originDecimals);
-    netOrigin = Math.max(0, grossOrigin - bankingFee);
-    if (amount > 0 && bankingFee >= grossOrigin) {
+    igtfFee = roundMoney(grossOrigin * (igtfPct / 100), originDecimals);
+    netOrigin = Math.max(0, grossOrigin - bankingFee - igtfFee);
+    if (amount > 0 && (bankingFee + igtfFee) >= grossOrigin) {
       issues.push({
         code: 'FEE_EXCEEDS_AMOUNT',
-        message: 'La comisión bancaria consume todo el monto enviado.',
+        message: 'La comisión bancaria e IGTF consumen todo el monto enviado.',
       });
     }
 
@@ -335,10 +344,12 @@ export function calculateRemittanceQuote(request: RemittanceQuoteRequest): Remit
       operatorUsdt = cryptoBase - clientUsdt;
 
       netOrigin = cryptoBase * originRate;
-      // Reverse banking fee: netOrigin = grossOrigin * (1 - bankingFeePct/100) - bankingFixedFee
-      const bankMultiplier = 1 - (bankingFeePct / 100);
+      // Reverse banking + IGTF friction: netOrigin = grossOrigin * (1 - (bankingFeePct + igtfPct)/100) - bankingFixedFee
+      const totalOriginPct = bankingFeePct + igtfPct;
+      const bankMultiplier = Math.max(0.01, 1 - (totalOriginPct / 100));
       grossOrigin = ceilTo((netOrigin + bankingFixedFee) / bankMultiplier, originDecimals);
-      bankingFee = roundMoney(grossOrigin - netOrigin, originDecimals);
+      igtfFee = roundMoney(grossOrigin * (igtfPct / 100), originDecimals);
+      bankingFee = Math.max(0, roundMoney(grossOrigin - netOrigin - igtfFee, originDecimals));
     }
   }
 
@@ -357,6 +368,7 @@ export function calculateRemittanceQuote(request: RemittanceQuoteRequest): Remit
     calculationMode: request.calculationMode,
     grossOriginAmount: roundMoney(grossOrigin, originDecimals),
     bankingFeeTotal: roundMoney(bankingFee, originDecimals),
+    igtfFeeTotal: roundMoney(igtfFee, originDecimals),
     netOriginAmount: roundMoney(netOrigin, originDecimals),
     cryptoBaseUsdt: Number(cryptoBase.toFixed(4)),
     operatorMarginUsdt: Number(operatorUsdt.toFixed(4)),
@@ -502,12 +514,15 @@ export function convertUsdVes(
   direction: UsdVesDirection,
   rates: UsdVesReferenceRates,
   deskMarginPct = 0,
+  igtfPct = 0,
 ): UsdVesConversionResult {
   const safeAmount = isPositiveFinite(amount) ? amount : 0;
   const bcv = isPositiveFinite(rates.bcv) ? rates.bcv : null;
   const p2pBuy = isPositiveFinite(rates.p2pBuy) ? rates.p2pBuy : null;
   const p2pSell = isPositiveFinite(rates.p2pSell) ? rates.p2pSell : null;
-  const margin = Math.min(Math.max(0, Number.isFinite(deskMarginPct) ? deskMarginPct : 0), REMITTANCE_MAX_PCT - 0.01);
+  const baseMargin = Math.min(Math.max(0, Number.isFinite(deskMarginPct) ? deskMarginPct : 0), REMITTANCE_MAX_PCT - 0.01);
+  const safeIgtf = Math.min(Math.max(0, Number.isFinite(igtfPct) ? igtfPct : 0), 15);
+  const margin = Math.min(REMITTANCE_MAX_PCT - 0.01, baseMargin + safeIgtf);
 
   const toVes = direction === 'USD_TO_VES';
   const convert = (rate: number): number =>

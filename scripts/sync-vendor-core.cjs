@@ -62,6 +62,7 @@ const VENDOR_NAMES = [
   'operations-workflow',
   'webhooks',
   'audit-analytics',
+  'remittance-corridor',
 ];
 
 // ---------------------------------------------------------------------------

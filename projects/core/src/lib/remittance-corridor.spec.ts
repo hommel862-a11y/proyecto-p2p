@@ -252,5 +252,47 @@ describe('Remittance Corridor Engine', () => {
     expect(msg).toContain('Válida hasta');
     expect(msg).toContain('+58 412 1234567');
   });
+
+  it('deducts explicit IGTF 3% cleanly in BY_SEND_AMOUNT and reverses it in BY_RECEIVE_AMOUNT', () => {
+    const sendQuote = calculateRemittanceQuote({
+      corridorId: 'USD_ZELLE_TO_VES',
+      calculationMode: 'BY_SEND_AMOUNT',
+      amount: 1000,
+      originCryptoRate: 1.0,
+      destCryptoRate: 100,
+      operatorMarginPct: 3.0,
+      bankingFeePct: 0,
+      igtfPct: 3.0,
+    });
+
+    expect(sendQuote.isValid).toBe(true);
+    expect(sendQuote.igtfFeeTotal).toBe(30);
+    expect(sendQuote.netOriginAmount).toBe(970);
+    // 970 USDT * (1 - 0.03) = 940.90 USDT -> 94,090 VES
+    expect(sendQuote.destPayoutAmount).toBe(94090);
+
+    const receiveQuote = calculateRemittanceQuote({
+      corridorId: 'USD_ZELLE_TO_VES',
+      calculationMode: 'BY_RECEIVE_AMOUNT',
+      amount: 94090,
+      originCryptoRate: 1.0,
+      destCryptoRate: 100,
+      operatorMarginPct: 3.0,
+      bankingFeePct: 0,
+      igtfPct: 3.0,
+    });
+    expect(receiveQuote.isValid).toBe(true);
+    expect(receiveQuote.grossOriginAmount).toBe(1000);
+    expect(receiveQuote.igtfFeeTotal).toBe(30);
+  });
+
+  it('applies optional IGTF 3% on convertUsdVes desk line without breaking default behavior', () => {
+    const rates = { bcv: 80, p2pBuy: 102, p2pSell: 100 };
+    const withIgtf = convertUsdVes(100, 'USD_TO_VES', rates, 3.0, 3.0);
+    const deskLine = withIgtf.lines.find((l) => l.source === 'DESK')!;
+    // Total effective deduction = 3% margin + 3% IGTF = 6% -> 94 VES/USD -> 9400 VES
+    expect(deskLine.rate).toBeCloseTo(94, 2);
+    expect(deskLine.result).toBe(9400);
+  });
 });
 
