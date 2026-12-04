@@ -60,6 +60,8 @@ export interface ParsedP2pVoiceCommand {
   summaryBadges: string[];
 }
 
+export type VoiceIntentTarget = 'finance360' | 'p2p' | 'remittance';
+
 export interface ParsedFinance360VoiceCommand {
   rawTranscript: string;
   pillar: 'income' | 'expense';
@@ -72,6 +74,10 @@ export interface ParsedFinance360VoiceCommand {
   vaultHint?: 'zelle' | 'bs_bank' | 'cash' | 'crypto' | 'pyme';
   feeRatePct: 0 | 0.3 | 3;
   referenceNumber?: string;
+  /** True when the operator explicitly declared there is no physical receipt/ticket. */
+  sinTicket?: boolean;
+  /** Optional payroll or payment beneficiary extracted from spoken text (e.g. "María"). */
+  beneficiaryName?: string;
   summaryBadges: string[];
 }
 
@@ -1005,8 +1011,39 @@ export class VoiceDictationService {
       badges.push(`#️⃣ Ref: ${referenceNumber}`);
     }
 
+    // 6b. Sin Ticket / No Receipt flag
+    const sinTicket =
+      /\b(sin\s+ticket|no\s+tengo\s+ticket|sin\s+factura|sin\s+recibo|sin\s+comprobante|no\s+hay\s+ticket|no\s+me\s+dieron\s+ticket)\b/i.test(
+        lower,
+      );
+    if (sinTicket) {
+      badges.push('📄 Sin Ticket');
+    }
+
+    // 6c. Payroll / Beneficiary extraction (e.g., "Pagué nómina a María 200 dólares")
+    let beneficiaryName: string | undefined;
+    const beneficiaryMatch = normalized.match(
+      /(?:n[oó]mina|sueldo|quincena|adelanto|pago)\s+(?:de|a|para)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+(?!en\b|por\b|con\b|sin\b|de\b|a\b|para\b|usd\b|bs\b|usdt\b|d[oó]lares\b|dolares\b|bol[ií]vares\b)[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?)/i,
+    );
+    if (beneficiaryMatch?.[1]) {
+      const candidate = beneficiaryMatch[1].trim();
+      beneficiaryName = candidate
+        .split(/\s+/)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(' ');
+      badges.push(`👤 ${beneficiaryName}`);
+    }
+
     // 7. Clean Concept Title
     const cleanedTitle = normalized
+      .replace(
+        /\b(sin\s+ticket|no\s+tengo\s+ticket|sin\s+factura|sin\s+recibo|sin\s+comprobante|no\s+hay\s+ticket|no\s+me\s+dieron\s+ticket)\b/gi,
+        ' ',
+      )
+      .replace(
+        /\b(mira|oye|por\s+favor|genera\s+el\s+asentamiento|asienta\s+eso|asentamiento|me\s+sali[oó]\s+en)\b/gi,
+        ' ',
+      )
       .replace(
         /\b(gast[eé]|pagu[eé]|cobr[eé]|recib[ií]|compr[eé]|transfer[ií]|ingreso|gasto|de|en|por|con|usando|mediante|a\s+tasa)\b/gi,
         ' ',
@@ -1030,9 +1067,11 @@ export class VoiceDictationService {
           : 'Gasto Registrado por Voz';
 
     const title =
-      cleanedTitle.length >= 3
-        ? cleanedTitle.charAt(0).toUpperCase() + cleanedTitle.slice(1)
-        : defaultTitle;
+      expenseCategory === 'payroll' && beneficiaryName
+        ? `Nómina — ${beneficiaryName}`
+        : cleanedTitle.length >= 3
+          ? cleanedTitle.charAt(0).toUpperCase() + cleanedTitle.slice(1)
+          : defaultTitle;
 
     void currentBcvRate;
 
@@ -1048,7 +1087,33 @@ export class VoiceDictationService {
       vaultHint,
       feeRatePct,
       referenceNumber,
+      sinTicket,
+      beneficiaryName,
       summaryBadges: badges,
     };
+  }
+
+  /**
+   * Classifies a free-form spoken or typed mobile command into the right module:
+   * - 'remittance': cross-border remittance quotes / transfers
+   * - 'p2p': Binance/USDT P2P trade logging (buy/sell USDT with rate)
+   * - 'finance360': personal or Pyme expenses, payroll, invoices, and income
+   */
+  classifyVoiceIntent(rawTranscript: string): VoiceIntentTarget {
+    const lower = rawTranscript.toLowerCase();
+    if (
+      /\b(remesa|remesas|enviar\s+dinero|corredor|env[ií]o\s+de\s+remesa|cotiza\s+una\s+remesa|colombia|chile|per[uú]|espa[ñn]a)\b/i.test(
+        lower,
+      )
+    ) {
+      return 'remittance';
+    }
+    if (
+      /\b(usdt|tether|binance|p2p|orden\s+p2p|arbitraje)\b/i.test(lower) ||
+      (/\b(compr[eé]|vend[ií])\b/i.test(lower) && /\b(a\s+\d+(?:[.,]\d+)?|tasa\s+\d+)\b/i.test(lower))
+    ) {
+      return 'p2p';
+    }
+    return 'finance360';
   }
 }
