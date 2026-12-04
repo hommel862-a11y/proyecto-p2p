@@ -1870,6 +1870,128 @@
   }
 }
 
+.mobile-voice-trigger {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--gold-strong, #f3d27a);
+  border: 1px solid rgba(216, 180, 92, 0.38);
+  background: rgba(216, 180, 92, 0.12);
+  min-height: 36px;
+
+  svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+.drawer-account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+}
+
+.drawer-account-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.drawer-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #0b1120;
+  background: linear-gradient(135deg, var(--gold, #d8b45c), var(--accent, #00e5a0));
+  flex-shrink: 0;
+}
+
+.drawer-account-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.drawer-account-name {
+  font-size: 0.86rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drawer-account-status {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.drawer-account-actions {
+  display: flex;
+}
+
+.drawer-auth-btn {
+  width: 100%;
+  min-height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(216, 180, 92, 0.4);
+  background: rgba(216, 180, 92, 0.14);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+
+  &.is-secondary {
+    border-color: var(--line-strong);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--muted);
+  }
+}
+
+.drawer-voice-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  border: 1px solid rgba(0, 229, 160, 0.35);
+  background: linear-gradient(135deg, rgba(0, 229, 160, 0.14), rgba(216, 180, 92, 0.1));
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 700;
+  min-height: 46px;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .mobile-voice-trigger {
+    display: inline-flex;
+  }
+
+  .header-subtitle {
+    display: none;
+  }
+
+  .header-status.btn-status-pill {
+    padding: 5px 8px;
+    font-size: 0.7rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .alpha-pulse-ring {
     animation: none !important;

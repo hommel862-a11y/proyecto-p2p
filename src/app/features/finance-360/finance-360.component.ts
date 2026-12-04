@@ -23,6 +23,7 @@ import { FinanceDriveSyncService } from '../../core/services/finance-drive-sync.
 import { FinanceForecasterService } from '../../core/services/finance-forecaster.service';
 import { ToastService } from '../../core/toast.service';
 import { VoiceDictationService } from '../../core/voice-dictation.service';
+import { PlatformCapabilityService } from '../../core/platform-capability.service';
 import {
   addCalendarDays,
   calendarDaysBetween,
@@ -211,6 +212,7 @@ export class Finance360Component {
   readonly financeService = inject(Finance360Service);
   readonly driveSync = inject(FinanceDriveSyncService);
   readonly voice = inject(VoiceDictationService);
+  readonly platform = inject(PlatformCapabilityService);
   private readonly forecaster = inject(FinanceForecasterService);
   private readonly accountsService = inject(AccountsService);
   private readonly aiIngestor = inject(FinanceAiIngestorService);

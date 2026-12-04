@@ -2297,6 +2297,12 @@
   gap: 0.35rem;
 }
 
+@media (max-width: 768px) {
+  .spatial-aurora-canvas {
+    display: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spatial-aurora-canvas .aurora-bloom,
   .island-pulse-dot,

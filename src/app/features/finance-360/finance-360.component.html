@@ -9,6 +9,7 @@
     [casheaActiveCount]="casheaActiveCount()"
     [pymeAlertsCount]="pymeAlertsCount()"
     [driveSyncing]="driveSyncing()"
+    [mobileMode]="platform.isMobileMode()"
     (scopeChange)="setScope($event)"
     (tabChange)="selectTab($event)"
     (horizonChange)="selectHorizon($event)"
@@ -90,52 +91,64 @@
       }
 
       @case ('pyme_quotes') {
-        <section class="pyme-quotes-switch-bar f360-liquid-glass" aria-label="Submódulos Pyme y Presupuestos">
-          <div class="switch-capsule" role="tablist" aria-label="Selector Pyme y Presupuestos">
-            <button
-              type="button"
-              role="tab"
-              class="switch-pill"
-              data-testid="subtab-pyme"
-              [class.is-active]="pymeSubTab() === 'pyme'"
-              [attr.aria-selected]="pymeSubTab() === 'pyme'"
-              (click)="pymeSubTab.set('pyme')"
-            >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-                <line x1="9" y1="10" x2="9" y2="20" />
-              </svg>
-              <span>Pyme 3 Gavetas</span>
+        @if (platform.isMobileMode()) {
+          <section class="f360-liquid-glass f360-mobile-desktop-notice" aria-label="Módulo exclusivo de escritorio">
+            <h3>Pyme 3 Gavetas y Presupuestos PDF</h3>
+            <p>
+              Este submódulo está diseñado para pantallas de escritorio. En la versión móvil puedes dictar gastos Pyme, nómina y cobros al instante desde el botón de voz.
+            </p>
+            <button type="button" class="f360-btn-primary" (click)="selectTab('overview')">
+              Volver a Finanzas 360 Móvil
             </button>
-
-            <button
-              type="button"
-              role="tab"
-              class="switch-pill"
-              data-testid="subtab-quotes"
-              [class.is-active]="pymeSubTab() === 'quotes'"
-              [attr.aria-selected]="pymeSubTab() === 'quotes'"
-              (click)="pymeSubTab.set('quotes')"
-            >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="8" y1="13" x2="16" y2="13" />
-                <line x1="8" y1="17" x2="13" y2="17" />
-              </svg>
-              <span>Presupuestos Doble PDF</span>
-            </button>
-          </div>
-          <span class="switch-meta">
-            {{ pymeSubTab() === 'pyme' ? 'Cortafuegos 3 Gavetas · CxP · Stock · Modo Aliado Cashea' : 'Prorrateo Comercial · Motor Laboral Dual · Exportación PDF' }}
-          </span>
-        </section>
-
-        @if (pymeSubTab() === 'pyme') {
-          <app-pyme-manager [privacyMode]="privacyMode()" />
+          </section>
         } @else {
-          <app-quote-builder [privacyMode]="privacyMode()" />
+          <section class="pyme-quotes-switch-bar f360-liquid-glass" aria-label="Submódulos Pyme y Presupuestos">
+            <div class="switch-capsule" role="tablist" aria-label="Selector Pyme y Presupuestos">
+              <button
+                type="button"
+                role="tab"
+                class="switch-pill"
+                data-testid="subtab-pyme"
+                [class.is-active]="pymeSubTab() === 'pyme'"
+                [attr.aria-selected]="pymeSubTab() === 'pyme'"
+                (click)="pymeSubTab.set('pyme')"
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                  <line x1="9" y1="10" x2="9" y2="20" />
+                </svg>
+                <span>Pyme 3 Gavetas</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                class="switch-pill"
+                data-testid="subtab-quotes"
+                [class.is-active]="pymeSubTab() === 'quotes'"
+                [attr.aria-selected]="pymeSubTab() === 'quotes'"
+                (click)="pymeSubTab.set('quotes')"
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="8" y1="13" x2="16" y2="13" />
+                  <line x1="8" y1="17" x2="13" y2="17" />
+                </svg>
+                <span>Presupuestos Doble PDF</span>
+              </button>
+            </div>
+            <span class="switch-meta">
+              {{ pymeSubTab() === 'pyme' ? 'Cortafuegos 3 Gavetas · CxP · Stock · Modo Aliado Cashea' : 'Prorrateo Comercial · Motor Laboral Dual · Exportación PDF' }}
+            </span>
+          </section>
+
+          @if (pymeSubTab() === 'pyme') {
+            <app-pyme-manager [privacyMode]="privacyMode()" />
+          } @else {
+            <app-quote-builder [privacyMode]="privacyMode()" />
+          }
         }
       }
     }

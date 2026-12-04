@@ -225,7 +225,7 @@
 
         @if (activePopover() === 'overflow') {
           <div class="f360-liquid-glass glass-popover is-wide" role="menu" aria-label="Herramientas, respaldo y portafolio">
-            @for (opt of overflowActionOptions; track opt.id) {
+            @for (opt of overflowActionOptions(); track opt.id) {
               @if (opt.id === 'export_json' || opt.id === 'request_reset') {
                 <div class="popover-divider" role="separator"></div>
               }
@@ -250,7 +250,7 @@
   <!-- 2. Recessed Floating 5-Pill Navigation Capsule -->
   <nav class="nav-capsule-row" aria-label="Secciones de Finanzas 360">
     <div class="f360-liquid-glass nav-capsule">
-      @for (item of navOptions; track item.id) {
+      @for (item of navOptions(); track item.id) {
         <button
           type="button"
           class="nav-pill"

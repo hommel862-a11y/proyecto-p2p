@@ -13,6 +13,9 @@ import { BinanceP2pService } from './core/binance-p2p.service';
 import { BinanceExecutionBridgeService } from './core/binance-execution-bridge.service';
 import { BinanceOperatorHudComponent } from './shared/components/binance-operator-hud.component';
 import { TelegramWorkerService } from './core/telegram-worker.service';
+import { PlatformCapabilityService } from './core/platform-capability.service';
+import { AuthService } from './core/auth.service';
+import { MobileVoiceAssistantComponent } from './shared/components/mobile-voice-assistant.component';
 
 export type AppTheme = 'dark' | 'apple-dark' | 'neon-pink' | 'light';
 export type SidebarToolsTab = 'quoting' | 'treasury';
@@ -30,6 +33,7 @@ export type SidebarToolsTab = 'quoting' | 'treasury';
     ApiSettingsModalComponent,
     ProductTourModalComponent,
     BinanceOperatorHudComponent,
+    MobileVoiceAssistantComponent,
   ],
   selector: 'app-root',
   styleUrl: './app.scss',
@@ -41,7 +45,10 @@ export class App {
   readonly binance = inject(BinanceP2pService);
   readonly executionBridge = inject(BinanceExecutionBridgeService);
   readonly telegram = inject(TelegramWorkerService);
+  readonly platform = inject(PlatformCapabilityService);
+  readonly auth = inject(AuthService);
   readonly mobileDrawerOpen = signal<boolean>(false);
+  readonly voiceAssistantOpen = signal<boolean>(false);
   readonly sidebarCollapsed = signal<boolean>(this.initialSidebarCollapsed());
   readonly sidebarToolsTab = signal<SidebarToolsTab>('quoting');
   readonly apiModalOpen = signal<boolean>(false);
@@ -260,6 +267,23 @@ export class App {
 
   closeTourModal(): void {
     this.tourModalOpen.set(false);
+  }
+
+  openVoiceAssistant(): void {
+    this.mobileDrawerOpen.set(false);
+    this.voiceAssistantOpen.set(true);
+  }
+
+  closeVoiceAssistant(): void {
+    this.voiceAssistantOpen.set(false);
+  }
+
+  async handleGoogleSignIn(): Promise<void> {
+    await this.auth.signInWithGoogle();
+  }
+
+  handleSignOut(): void {
+    this.auth.signOutToLocal();
   }
 
   private listenThemeToggle(): void {

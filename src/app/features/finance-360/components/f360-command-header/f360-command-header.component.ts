@@ -120,6 +120,7 @@ export class F360CommandHeaderComponent {
   readonly casheaActiveCount = input<number>(0);
   readonly pymeAlertsCount = input<number>(0);
   readonly driveSyncing = input<boolean>(false);
+  readonly mobileMode = input<boolean>(false);
 
   readonly scopeChange = output<FinanceScope>();
   readonly tabChange = output<F360NavTabId>();
@@ -130,9 +131,17 @@ export class F360CommandHeaderComponent {
 
   protected readonly scopeOptions = SCOPE_OPTIONS;
   protected readonly horizonOptions = HORIZON_OPTIONS;
-  protected readonly navOptions = NAV_OPTIONS;
+  protected readonly navOptions = computed<readonly NavPillOption[]>(() =>
+    this.mobileMode()
+      ? NAV_OPTIONS.filter((item) => item.id !== 'pyme_quotes')
+      : NAV_OPTIONS,
+  );
   protected readonly quickActionOptions = QUICK_ACTION_OPTIONS;
-  protected readonly overflowActionOptions = OVERFLOW_ACTION_OPTIONS;
+  protected readonly overflowActionOptions = computed<readonly OverflowActionOption[]>(() =>
+    this.mobileMode()
+      ? OVERFLOW_ACTION_OPTIONS.filter((opt) => opt.id !== 'sync_drive')
+      : OVERFLOW_ACTION_OPTIONS,
+  );
   protected readonly activePopover = signal<HeaderPopover>(null);
 
   protected readonly activeHorizonLabel = computed<string>(() => {
