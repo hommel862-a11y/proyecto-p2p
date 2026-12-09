@@ -1,3 +1,5 @@
+@use '../../../../shared/styles/ai-liquid-glass';
+
 :host {
   display: block;
   width: 100%;
@@ -24,18 +26,29 @@
   justify-content: space-between;
   gap: 0.65rem;
   padding: 1.15rem 1.25rem;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0.01) 100%), var(--panel);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--panel-2) 64%, transparent) 0%,
+    color-mix(in srgb, var(--panel) 94%, transparent) 100%
+  ), var(--panel);
   border: 1px solid var(--line);
-  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 color-mix(in srgb, var(--text) 10%, transparent);
   outline: none;
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, box-shadow 0.28s ease;
+  transition:
+    transform 0.28s var(--ease-out),
+    border-color 0.22s ease,
+    box-shadow 0.28s ease;
 
   &:hover {
     border-color: var(--line-strong);
-    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    box-shadow:
+      var(--shadow-lg),
+      inset 0 1px 0 color-mix(in srgb, var(--text) 14%, transparent);
   }
 
   &:focus-visible {
@@ -44,18 +57,18 @@
   }
 
   &.kpi-glow-accent {
-    border-color: rgba(47, 208, 143, 0.38);
-    box-shadow: 0 12px 30px -10px var(--glow-accent, rgba(47, 208, 143, 0.25));
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    box-shadow: 0 12px 30px -10px var(--glow-accent);
   }
 
   &.kpi-glow-danger {
-    border-color: rgba(255, 95, 109, 0.38);
-    box-shadow: 0 12px 30px -10px var(--glow-danger, rgba(255, 95, 109, 0.25));
+    border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+    box-shadow: 0 12px 30px -10px var(--glow-danger);
   }
 
   &.kpi-glow-gold {
-    border-color: var(--gold-border, rgba(216, 180, 92, 0.35));
-    box-shadow: 0 12px 30px -10px var(--glow-gold, rgba(216, 180, 92, 0.2));
+    border-color: var(--gold-border);
+    box-shadow: 0 12px 30px -10px var(--glow-gold);
   }
 }
 
@@ -120,7 +133,7 @@
   overflow: visible;
 
   .sparkline-line {
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+    filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--line-strong) 45%, transparent));
     transition: stroke 0.3s ease;
   }
 }
@@ -152,7 +165,7 @@
 
 .radial-ring-track {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.08);
+  stroke: color-mix(in srgb, var(--line-strong) 55%, transparent);
   stroke-width: 4.5px;
 }
 
@@ -161,12 +174,12 @@
   stroke: url(#ringGrad);
   stroke-width: 4.5px;
   stroke-linecap: round;
-  transition: stroke-dashoffset 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-  filter: drop-shadow(0 0 6px rgba(216, 180, 92, 0.3));
+  transition: stroke-dashoffset 0.6s var(--ease-out);
+  filter: drop-shadow(0 0 6px var(--glow-gold));
 
   &.drawdown {
     stroke: var(--danger);
-    filter: drop-shadow(0 0 6px rgba(255, 95, 109, 0.4));
+    filter: drop-shadow(0 0 6px var(--glow-danger));
   }
 }
 
@@ -208,7 +221,7 @@
   width: 100%;
   height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--line-strong) 45%, transparent);
   overflow: hidden;
 
   .apple-track-fill {
@@ -261,13 +274,13 @@
 
 .btn-inline-edit-target {
   padding: 0.18rem 0.45rem;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--text);
   font-size: 0.68rem;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
 
   &:hover {
     border-color: var(--gold);
@@ -280,7 +293,7 @@
   flex-direction: column;
   gap: 0.45rem;
   padding: 0.55rem;
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--panel-2);
   border: 1px solid var(--line);
 
@@ -292,18 +305,18 @@
   .preset-chip {
     flex: 1;
     padding: 0.25rem 0.4rem;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--line);
     background: transparent;
     color: var(--muted);
     font-size: 0.7rem;
     font-weight: 800;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 
     &.active,
     &:hover {
-      background: rgba(216, 180, 92, 0.18);
+      background: color-mix(in srgb, var(--gold) 18%, transparent);
       border-color: var(--gold);
       color: var(--text);
     }
@@ -319,9 +332,9 @@
     flex: 1;
     min-width: 0;
     padding: 0.3rem 0.55rem;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--line);
-    background: var(--bg-0);
+    background: var(--input-bg);
     color: var(--text);
     font-size: 0.76rem;
     font-weight: 800;
@@ -341,19 +354,19 @@
   font-size: 0.65rem;
   font-weight: 800;
   letter-spacing: 0.02em;
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--panel-2) 82%, transparent);
   border: 1px solid var(--line);
   color: var(--text);
 
   &.live {
-    background: rgba(47, 208, 143, 0.14);
-    border-color: rgba(47, 208, 143, 0.35);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 36%, transparent);
     color: var(--accent);
   }
 
   &.gold {
-    background: rgba(216, 180, 92, 0.16);
-    border-color: var(--gold-border, rgba(216, 180, 92, 0.35));
+    background: color-mix(in srgb, var(--gold) 16%, transparent);
+    border-color: var(--gold-border);
     color: var(--gold);
   }
 }
@@ -366,17 +379,19 @@
   font-weight: 800;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, filter 0.2s ease;
 
   &.apple-btn-primary {
     background: var(--accent);
-    color: #04130d;
+    color: var(--bg-0);
+
     &:hover { filter: brightness(1.1); }
   }
 
   &.apple-btn-secondary {
     background: var(--line);
     color: var(--text);
+
     &:hover { background: var(--line-strong); }
   }
 

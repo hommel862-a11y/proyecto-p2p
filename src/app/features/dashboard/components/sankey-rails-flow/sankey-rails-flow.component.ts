@@ -37,9 +37,9 @@ export interface SankeyStreamGeometry {
 }
 
 const HEALTH_COLORS: Record<SankeyRailHealth, string> = {
-  optimal: 'var(--accent, #2fd08f)',
-  warn: 'var(--warn, #f5b84c)',
-  danger: 'var(--danger, #ff5f6d)',
+  optimal: 'var(--accent)',
+  warn: 'var(--warn)',
+  danger: 'var(--danger)',
 };
 
 @Component({
@@ -162,7 +162,7 @@ export class SankeyRailsFlowComponent {
         path,
         strokeWidth,
         gradientId: `stream-grad-${rail.id}`,
-        color: HEALTH_COLORS[rail.health] || 'var(--gold, #d8b45c)',
+        color: HEALTH_COLORS[rail.health] || 'var(--gold)',
         pulseDelay: `${(index * 0.35).toFixed(2)}s`,
       };
     });

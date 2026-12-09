@@ -193,6 +193,7 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         flex-direction: column;
         gap: 14px;
         padding-bottom: 16px;
+        color: var(--text);
       }
 
       .m-top-row {
@@ -207,7 +208,7 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         font-size: 0.66rem;
         font-weight: 700;
         letter-spacing: 0.1em;
-        color: var(--gold, #d8b45c);
+        color: var(--gold);
       }
 
       .m-hello {
@@ -226,8 +227,12 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         width: 44px;
         height: 44px;
         border-radius: 50%;
-        border: 1px solid rgba(216, 180, 92, 0.4);
-        background: linear-gradient(135deg, rgba(216, 180, 92, 0.24), rgba(47, 208, 143, 0.14));
+        border: 1px solid color-mix(in srgb, var(--gold) 44%, transparent);
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--gold) 22%, var(--panel)),
+          color-mix(in srgb, var(--accent) 14%, var(--panel))
+        );
         color: var(--text);
         font-weight: 800;
         font-size: 0.82rem;
@@ -241,19 +246,26 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         width: 10px;
         height: 10px;
         border-radius: 50%;
-        background: var(--gold, #d8b45c);
-        border: 2px solid var(--bg-1, #0a1120);
+        background: var(--gold);
+        border: 2px solid var(--bg-1);
 
         &.is-cloud {
-          background: var(--accent, #2fd08f);
+          background: var(--accent);
         }
       }
 
       .m-google-card {
         padding: 14px;
-        border-radius: 18px;
-        border: 1px solid rgba(216, 180, 92, 0.3);
-        background: linear-gradient(145deg, rgba(22, 34, 58, 0.85), rgba(11, 18, 33, 0.9));
+        border-radius: var(--radius-lg);
+        border: 1px solid color-mix(in srgb, var(--gold) 34%, var(--line));
+        background: linear-gradient(
+          145deg,
+          color-mix(in srgb, var(--panel-2) 86%, transparent),
+          color-mix(in srgb, var(--panel) 92%, transparent)
+        );
+        backdrop-filter: blur(var(--blur-panel)) saturate(1.45);
+        -webkit-backdrop-filter: blur(var(--blur-panel)) saturate(1.45);
+        box-shadow: var(--shadow);
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -284,10 +296,10 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
       .m-btn-google {
         flex: 1;
         min-height: 42px;
-        border-radius: 12px;
-        border: 1px solid rgba(216, 180, 92, 0.45);
-        background: linear-gradient(135deg, #f0d48a, #d8b45c);
-        color: #09101e;
+        border-radius: var(--radius);
+        border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
+        background: var(--grad-gold);
+        color: var(--bg-0);
         font-size: 0.8rem;
         font-weight: 800;
         cursor: pointer;
@@ -296,7 +308,7 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
       .m-btn-skip {
         min-height: 42px;
         padding: 0 12px;
-        border-radius: 12px;
+        border-radius: var(--radius);
         border: 1px solid var(--line-strong);
         background: transparent;
         color: var(--muted);
@@ -308,9 +320,17 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
       .m-hero-card {
         padding: 18px 16px;
         border-radius: 22px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: linear-gradient(145deg, rgba(26, 40, 68, 0.88), rgba(10, 17, 32, 0.94));
-        box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        border: 1px solid var(--line-strong);
+        background: linear-gradient(
+          145deg,
+          color-mix(in srgb, var(--panel-2) 88%, transparent),
+          color-mix(in srgb, var(--panel) 94%, transparent)
+        );
+        backdrop-filter: blur(var(--blur-panel)) saturate(1.45);
+        -webkit-backdrop-filter: blur(var(--blur-panel)) saturate(1.45);
+        box-shadow:
+          var(--shadow),
+          inset 0 1px 0 color-mix(in srgb, var(--text) 12%, transparent);
       }
 
       .m-hero-head {
@@ -327,8 +347,8 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
       }
 
       .m-eye-btn {
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--line);
+        background: color-mix(in srgb, var(--panel-2) 76%, transparent);
         color: var(--muted);
         border-radius: 999px;
         padding: 4px 10px;
@@ -355,7 +375,7 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
       }
 
       .m-ops-pill {
-        color: var(--accent, #2fd08f);
+        color: var(--accent);
         font-weight: 700;
       }
 
@@ -370,15 +390,21 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         flex-direction: column;
         gap: 4px;
         padding: 13px 14px;
-        border-radius: 18px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        background: rgba(15, 24, 42, 0.85);
+        border-radius: var(--radius-lg);
+        border: 1px solid var(--line);
+        background: color-mix(in srgb, var(--panel) 88%, transparent);
+        backdrop-filter: blur(var(--blur-panel));
+        -webkit-backdrop-filter: blur(var(--blur-panel));
         text-decoration: none;
         color: var(--text);
 
         &.is-optimal {
-          border-color: rgba(47, 208, 143, 0.45);
-          background: linear-gradient(145deg, rgba(16, 42, 38, 0.88), rgba(10, 22, 30, 0.92));
+          border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+          background: linear-gradient(
+            145deg,
+            color-mix(in srgb, var(--accent) 14%, var(--panel)),
+            color-mix(in srgb, var(--panel-2) 90%, transparent)
+          );
         }
       }
 
@@ -392,7 +418,7 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
       .m-rate-val {
         font-size: 1.15rem;
         font-weight: 800;
-        color: var(--gold-strong, #f0d48a);
+        color: var(--gold-strong);
 
         small {
           font-size: 0.72rem;
@@ -401,7 +427,7 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
       }
 
       .m-rate-pill.is-optimal .m-rate-val {
-        color: var(--accent, #2fd08f);
+        color: var(--accent);
       }
 
       .m-rate-meta {
@@ -423,16 +449,20 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         gap: 4px;
         min-height: 82px;
         padding: 10px 6px;
-        border-radius: 18px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        background: rgba(17, 27, 46, 0.85);
+        border-radius: var(--radius-lg);
+        border: 1px solid var(--line);
+        background: color-mix(in srgb, var(--panel) 88%, transparent);
         color: var(--text);
         text-decoration: none;
         cursor: pointer;
 
         &.is-voice {
-          border-color: rgba(47, 208, 143, 0.42);
-          background: linear-gradient(145deg, rgba(47, 208, 143, 0.18), rgba(216, 180, 92, 0.12));
+          border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+          background: linear-gradient(
+            145deg,
+            color-mix(in srgb, var(--accent) 18%, var(--panel)),
+            color-mix(in srgb, var(--gold) 12%, var(--panel-2))
+          );
         }
 
         strong {
@@ -456,9 +486,13 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         align-items: center;
         justify-content: space-between;
         padding: 14px;
-        border-radius: 18px;
-        border: 1px solid rgba(216, 180, 92, 0.34);
-        background: linear-gradient(135deg, rgba(216, 180, 92, 0.14), rgba(15, 24, 42, 0.9));
+        border-radius: var(--radius-lg);
+        border: 1px solid color-mix(in srgb, var(--gold) 38%, var(--line));
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--gold) 15%, var(--panel)),
+          color-mix(in srgb, var(--panel-2) 92%, transparent)
+        );
         text-decoration: none;
         color: var(--text);
       }
@@ -484,10 +518,10 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         place-items: center;
         width: 40px;
         height: 40px;
-        border-radius: 12px;
-        background: rgba(216, 180, 92, 0.2);
-        border: 1px solid rgba(216, 180, 92, 0.45);
-        color: var(--gold-strong, #f0d48a);
+        border-radius: var(--radius);
+        background: color-mix(in srgb, var(--gold) 20%, transparent);
+        border: 1px solid color-mix(in srgb, var(--gold) 46%, transparent);
+        color: var(--gold-strong);
         font-size: 0.78rem;
         font-weight: 800;
         flex-shrink: 0;
@@ -495,14 +529,16 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
 
       .m-chevron {
         font-size: 1.4rem;
-        color: var(--gold, #d8b45c);
+        color: var(--gold);
       }
 
       .m-recent-card {
         padding: 15px 14px;
         border-radius: 20px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(13, 22, 38, 0.85);
+        border: 1px solid var(--line);
+        background: color-mix(in srgb, var(--panel) 88%, transparent);
+        backdrop-filter: blur(var(--blur-panel));
+        -webkit-backdrop-filter: blur(var(--blur-panel));
       }
 
       .m-section-head {
@@ -522,7 +558,7 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
       .m-link {
         font-size: 0.78rem;
         font-weight: 700;
-        color: var(--gold, #d8b45c);
+        color: var(--gold);
         text-decoration: none;
       }
 
@@ -540,9 +576,9 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
       .m-empty-btn {
         min-height: 42px;
         padding: 0 16px;
-        border-radius: 12px;
-        border: 1px solid rgba(47, 208, 143, 0.4);
-        background: rgba(47, 208, 143, 0.14);
+        border-radius: var(--radius);
+        border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+        background: color-mix(in srgb, var(--accent) 15%, transparent);
         color: var(--text);
         font-size: 0.8rem;
         font-weight: 700;
@@ -564,8 +600,8 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         justify-content: space-between;
         padding: 10px 12px;
         border-radius: 14px;
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.05);
+        background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+        border: 1px solid var(--line);
       }
 
       .m-op-left {
@@ -578,13 +614,13 @@ const GOOGLE_BANNER_DISMISSED_KEY = 'p2p.mobile.google_banner_dismissed';
         font-size: 0.64rem;
         font-weight: 800;
         padding: 4px 7px;
-        border-radius: 8px;
-        background: rgba(47, 208, 143, 0.16);
-        color: var(--accent, #2fd08f);
+        border-radius: var(--radius-sm);
+        background: color-mix(in srgb, var(--accent) 16%, transparent);
+        color: var(--accent);
 
         &.is-sell {
-          background: rgba(216, 180, 92, 0.18);
-          color: var(--gold-strong, #f0d48a);
+          background: color-mix(in srgb, var(--gold) 18%, transparent);
+          color: var(--gold-strong);
         }
       }
 
