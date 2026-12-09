@@ -32,7 +32,7 @@ const WEB_FALLBACK_CONNECTORS: McpExternalConnectorDto[] = [
     enabled: false,
     status: 'OFFLINE',
     tools: ['sqlite_query_ledger', 'sqlite_audit_summary', 'add_operation_entry', 'register_blacklisted_entity'],
-    detailMessage: 'Modo Web detectado: ejecutá la app de escritorio Electron para conectar SQLite WAL.',
+    detailMessage: 'Modo Web detectado: ejecuta la app de escritorio Electron para conectar SQLite WAL.',
   },
   {
     id: 'omnichannel-telegram-whatsapp',
@@ -83,7 +83,7 @@ const WEB_FALLBACK_CONNECTORS: McpExternalConnectorDto[] = [
     status: 'NEEDS_CONFIG',
     tools: ['gdrive_backup_receipt', 'gsheets_sync_trade', 'gdrive_sync_db_backup'],
     requiredEnvOrVaultKeys: ['GOOGLE_ACCESS_TOKEN o GOOGLE_SERVICE_ACCOUNT_KEY_JSON'],
-    detailMessage: 'Configurá credenciales Google OAuth/Service Account en el entorno.',
+    detailMessage: 'Configura credenciales Google OAuth/Service Account en el entorno.',
   },
   {
     id: 'supabase-crm-postgres',
@@ -94,9 +94,9 @@ const WEB_FALLBACK_CONNECTORS: McpExternalConnectorDto[] = [
     description: 'Sincronización CRM Agencia Digital 360 y tesorería multi-sede.',
     enabled: false,
     status: 'NEEDS_CONFIG',
-    tools: ['f360_get_treasury_summary', 'f360_audit_overdue_and_runway'],
+    tools: ['f360_get_treasury_summary', 'f360_audit_overdue_and_runway', 'supabase_crm_query'],
     requiredEnvOrVaultKeys: ['SUPABASE_URL', 'DATABASE_URL'],
-    detailMessage: 'Opcional: configurá SUPABASE_URL o DATABASE_URL.',
+    detailMessage: 'Opcional: configura SUPABASE_URL o DATABASE_URL.',
   },
 ];
 
@@ -852,6 +852,278 @@ export class McpService {
     orderId: string;
   }) {
     return this.testTool('audit_payment_proof_ocr', input);
+  }
+
+  // ─── Quant Skills, Finanzas 360, FX Desk & Live Connectors ───────
+
+  async evaluateFxDeskPlan(input: {
+    bcvOfficialRateVes?: number;
+    p2pSellRateVes?: number;
+    capitalVes?: number;
+    modality?: 'MENUDEO_BCV' | 'MESA_CAMBIO_PACTO' | 'TAQUILLA_EFECTIVO_OTC';
+    igtfPct?: number;
+    allocationMode?: 'PER_BANK' | 'DISTRIBUTE_TOTAL';
+  }) {
+    return this.testTool('evaluate_fx_desk_plan', input);
+  }
+
+  async auditAndRiskAnalytics(input: {
+    timeframeDays?: number;
+    minSpreadThresholdPct?: number;
+    focusArea?: 'ALL' | 'RISK_HOURS' | 'SPREAD_COMPLIANCE';
+    sampleEvents?: unknown[];
+    sampleOperations?: unknown[];
+  }) {
+    return this.testTool('audit_and_risk_analytics', input);
+  }
+
+  async evaluateAdRepricing(input: {
+    side: 'BUY' | 'SELL';
+    targetRank?: 'TOP_1' | 'TOP_2' | 'TOP_3';
+    stepVes?: number;
+    minSpreadPct?: number;
+    breakEvenFloorPrice?: number;
+    competitorOrders?: unknown[];
+  }) {
+    return this.testTool('evaluate_ad_repricing', input);
+  }
+
+  async publishAdPrice(input: {
+    adId: string;
+    exchange?: string;
+    newPrice: number;
+    dryRun?: boolean;
+    rationale?: string;
+  }) {
+    return this.testTool('publish_ad_price', input);
+  }
+
+  async toggleAdStatus(input: {
+    adId: string;
+    exchange?: string;
+    action: 'PAUSE' | 'RESUME' | 'CLOSE';
+    reason?: string;
+  }) {
+    return this.testTool('toggle_ad_status', input);
+  }
+
+  async auditAdCompetitiveness(input: {
+    adId: string;
+    side?: 'BUY' | 'SELL';
+    myCurrentPrice: number;
+    desiredRank?: 'TOP_1' | 'TOP_2' | 'TOP_3';
+    competitors: unknown[];
+  }) {
+    return this.testTool('audit_ad_competitiveness', input);
+  }
+
+  async scanSyntheticStableArbitrage(input: { pairs?: unknown[]; minNetSpreadPct?: number }) {
+    return this.testTool('scan_synthetic_stable_arbitrage', input);
+  }
+
+  async auditDistressedLiquiditySniper(input: {
+    ads: unknown[];
+    fairMarketRate: number;
+    minDislocationPct?: number;
+    maxTakerFeePct?: number;
+  }) {
+    return this.testTool('audit_distressed_liquidity_sniper', input);
+  }
+
+  async queryOtcDarkpoolSpread(input: {
+    quotes?: unknown[];
+    volumeUsd?: number;
+    minNetSpreadPct?: number;
+  }) {
+    return this.testTool('query_otc_darkpool_spread', input);
+  }
+
+  async routeFintechPayrollSettlement(input: {
+    platform?: 'DEEL' | 'WISE' | 'PAYONEER' | 'STRIPE' | 'PAYPAL';
+    grossAmountUsd: number;
+    payoutRail?: 'USDT_TRC20' | 'VES_PAGO_MOVIL' | 'VES_TRANSFERENCIA' | 'USD_CASH_DELIVERY';
+    vesRatePerUsd?: number;
+    clientTier?: 'STANDARD' | 'RECURRENT_REMOTE' | 'CORPORATE_AGENCY';
+    isVerifiedContractor?: boolean;
+  }) {
+    return this.testTool('route_fintech_payroll_settlement', input);
+  }
+
+  async recommendCounterpartyYieldPrice(input: {
+    counterpartyId: string;
+    baseMarketRate: number;
+    orderType: 'BUY' | 'SELL';
+    requestedAmountUsd?: number;
+  }) {
+    return this.testTool('recommend_counterparty_yield_price', input);
+  }
+
+  async processConciergeInquiry(input: {
+    customerMessage: string;
+    deskRatePerUsd?: number;
+    bankName?: string;
+    bankAccountDetails?: string;
+  }) {
+    return this.testTool('process_concierge_inquiry', input);
+  }
+
+  async predictBcvMacroRegime(input: {
+    bcvOfficialRate: number;
+    parallelMarketRate: number;
+    daysSinceLastIntervention?: number;
+  }) {
+    return this.testTool('predict_bcv_macro_regime', input);
+  }
+
+  async optimizeTreasuryIdleYield(input: {
+    totalUsdtInventory: number;
+    currentlyCommittedUsdt?: number;
+    marketVelocity?: 'LOW_OFFPEAK' | 'NORMAL_FLOW' | 'HIGH_SURGE';
+    flexibleApyPct?: number;
+    minimumSafetyBufferUsd?: number;
+  }) {
+    return this.testTool('optimize_treasury_idle_yield', input);
+  }
+
+  async executeBrowserOperatorTask(input: {
+    targetSite: 'BANESCO_PANAMA' | 'FACEBANK' | 'SIMLY' | 'MERCANTIL_PANAMA' | 'BINANCE_P2P';
+    action:
+      | 'FETCH_RECENT_TRANSACTIONS'
+      | 'DOWNLOAD_ACCOUNT_STATEMENT'
+      | 'VERIFY_TRANSFER_REFERENCE'
+      | 'CHECK_BALANCE';
+    referenceToVerify?: string;
+    expectedAmount?: number;
+  }) {
+    return this.testTool('execute_browser_operator_task', input);
+  }
+
+  async f360GetTreasurySummary(input: {
+    vaults?: unknown[];
+    liabilities?: unknown[];
+    bcvRate?: number;
+    parallelRate?: number;
+    scope?: 'all' | 'personal' | 'business';
+  }) {
+    return this.testTool('f360_get_treasury_summary', input);
+  }
+
+  async f360AnalyzeCasheaCapacity(input: {
+    productPriceUsd: number;
+    level?: number;
+    creditLine?: 'principal' | 'cotidiana' | 'vehicular';
+    installmentsCount?: number;
+    creditLimitUsd?: number;
+    usedCreditUsd?: number;
+  }) {
+    return this.testTool('f360_analyze_cashea_capacity', input);
+  }
+
+  async f360SimulateCasheaAllyMargin(input: {
+    salePriceUsd: number;
+    costOfGoodsUsd: number;
+    mdrPercent?: number;
+    bcvRate?: number;
+    parallelRate?: number;
+  }) {
+    return this.testTool('f360_simulate_cashea_ally_margin', input);
+  }
+
+  async f360CheckPymeDrawersAndStock(input: {
+    businessIncomes?: unknown[];
+    businessExpenses?: unknown[];
+    inventory?: unknown[];
+    providers?: unknown[];
+  }) {
+    return this.testTool('f360_check_pyme_drawers_and_stock', input);
+  }
+
+  async f360GenerateQuoteEstimate(input: {
+    industry?: 'workshop' | 'construction' | 'services';
+    lineItems: unknown[];
+    profitMarginPercent?: number;
+  }) {
+    return this.testTool('f360_generate_quote_estimate', input);
+  }
+
+  async f360AuditOverdueAndRunway(input: {
+    liquidAssetsUsd: number;
+    liabilities?: unknown[];
+    casheaInstallments?: unknown[];
+    expenses?: unknown[];
+  }) {
+    return this.testTool('f360_audit_overdue_and_runway', input);
+  }
+
+  async sqliteQueryLedger(input?: { limit?: number; sideFilter?: 'ALL' | 'BUY' | 'SELL' }) {
+    return this.testTool('sqlite_query_ledger', input ?? {});
+  }
+
+  async sqliteAuditSummary() {
+    return this.testTool('sqlite_audit_summary', {});
+  }
+
+  async omnichannelInboxStatus(input?: { gatewayPort?: number }) {
+    return this.testTool('omnichannel_inbox_status', input ?? {});
+  }
+
+  async verifyTrc20UsdtTx(input: { txHash: string; expectedAmountUsdt?: number }) {
+    return this.testTool('verify_trc20_usdt_tx', input);
+  }
+
+  async inspectTronWalletLive(input: { address: string }) {
+    return this.testTool('inspect_tron_wallet_live', input);
+  }
+
+  async probeVeBankPortalLive(input: {
+    bankCode: 'BANESCO' | 'MERCANTIL' | 'BDV' | 'PROVINCIAL' | 'BANCAMIGA' | 'BNC' | 'BCV';
+  }) {
+    return this.testTool('probe_ve_bank_portal_live', input);
+  }
+
+  async listBinanceMerchantAds(input?: { page?: number; rows?: number }) {
+    return this.testTool('list_binance_merchant_ads', input ?? {});
+  }
+
+  async executeBinanceMerchantSapi(input: {
+    action: 'UPDATE_AD' | 'POST_AD' | 'UPDATE_STATUS';
+    advNo?: string;
+    price?: number;
+    humanConfirm: boolean;
+  }) {
+    return this.testTool('execute_binance_merchant_sapi', input);
+  }
+
+  async verifyEvmStablecoinTx(input: {
+    chain: 'bsc' | 'polygon' | 'arbitrum';
+    token?: 'USDT' | 'USDC';
+    txHash: string;
+    expectedAmount?: number;
+  }) {
+    return this.testTool('verify_evm_stablecoin_tx', input);
+  }
+
+  async fetchBcvOfficialFailover() {
+    return this.testTool('fetch_bcv_official_failover', {});
+  }
+
+  async exportEvidenceDossier(input: {
+    filename: string;
+    kind?: 'dossier' | 'fifo_export' | 'backup' | 'other';
+    payload: Record<string, unknown>;
+  }) {
+    return this.testTool('export_evidence_dossier', input);
+  }
+
+  async listEvidenceVault() {
+    return this.testTool('list_evidence_vault', {});
+  }
+
+  async supabaseCrmQuery(input: {
+    table: 'leads' | 'clients' | 'quotes' | 'payments' | 'invoices' | 'workspaces';
+    limit?: number;
+  }) {
+    return this.testTool('supabase_crm_query', input);
   }
 
   generateConfigSnippet(client: 'antigravity' | 'claude' | 'cli' | 'sse'): string {

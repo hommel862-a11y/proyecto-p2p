@@ -18,6 +18,15 @@ import {
   evaluateMacroBcvRegime,
   calculateTreasuryYieldAllocation,
   compileBrowserOperatorTask,
+  evaluateFxBankDeskPlan,
+  evaluateVenezuelanFxWindow,
+  type FxInterventionBankId,
+  analyzeHourlyRiskDistribution,
+  auditTradingDisciplineAndSpreadCompliance,
+  generateForensicDossier,
+  roundMoney,
+  type ForensicAuditEvent,
+  type ForensicOperationRecord,
 } from '@p2p/core';
 
 export interface McpFallbackAvailability {
@@ -1491,7 +1500,7 @@ export function simulateMcpTool(
         },
       ],
       operationalAdvice:
-        'Sin telemetría bancaria en vivo: estado referencial no verificado. Confirmá manualmente la disponibilidad antes de operar.',
+        'Sin telemetría bancaria en vivo: estado referencial no verificado. Confirma manualmente la disponibilidad antes de operar.',
       timestamp: new Date().toISOString(),
     };
   } else if (toolName === 'check_counterparty_blacklist') {
@@ -2324,29 +2333,599 @@ export function simulateMcpTool(
       executionStatus: 'TASK_COMPILED_READY_FOR_AGENT_RUNNER',
       evaluatedAt: new Date().toISOString(),
     };
-  } else if (toolName === 'project_compound_runway') {
-    const initialCapitalUsdt = Math.max(1, Number((args as any)?.initialCapitalUsdt ?? 500));
-    const netMarginPctPerCycle = Math.max(0, Number((args as any)?.netMarginPctPerCycle ?? 0.85));
-    const cyclesPerDay = Math.max(0.1, Number((args as any)?.cyclesPerDay ?? 2));
-    const operationalDays = Math.max(1, Number((args as any)?.operationalDays ?? 90));
-    const reinvestmentRatePct = Math.min(100, Math.max(0, Number((args as any)?.reinvestmentRatePct ?? 100)));
-    const dailyBankLimitVes = (args as any)?.dailyBankLimitVes ? Number((args as any).dailyBankLimitVes) : undefined;
-    const referenceRateVes = (args as any)?.referenceRateVes ? Number((args as any).referenceRateVes) : 60.0;
+  } else if (toolName === 'evaluate_fx_desk_plan') {
+    const rawArgs = (args as Record<string, unknown> | null | undefined) ?? {};
+    const bcvRead = readMarketRate(
+      { bcvRate: rawArgs['bcvOfficialRateVes'] ?? rawArgs['bcvRateVes'] ?? rawArgs['bcvRate'] },
+      'bcvRate',
+      'Cotizave `oficial`, get_bcv_rates o fetch_bcv_official_failover',
+    );
+    const p2pRead = readMarketRate(
+      { p2pRate: rawArgs['p2pSellRateVes'] ?? rawArgs['parallelRateVes'] ?? rawArgs['parallelRate'] },
+      'p2pRate',
+      'libro Binance P2P en vivo o get_binance_p2p_orderbook',
+    );
+    const capitalVes = Math.max(0, Number(rawArgs['capitalVes'] ?? 0));
+    const modality = (rawArgs['modality'] as
+      | 'MENUDEO_BCV'
+      | 'MESA_CAMBIO_PACTO'
+      | 'TAQUILLA_EFECTIVO_OTC'
+      | undefined) ?? 'MENUDEO_BCV';
+    const igtfPct = Number(rawArgs['igtfPct'] ?? 3);
 
-    const sim = simulateCompoundGrowth({
-      initialCapitalUsdt,
-      netMarginPctPerCycle,
-      cyclesPerDay,
-      operationalDays,
-      reinvestmentRatePct,
-      dailyBankLimitVes,
-      referenceRateVes,
-    });
+    if (bcvRead.value === null || p2pRead.value === null) {
+      const missing = bcvRead.value === null ? bcvRead : p2pRead;
+      simulatedResult = {
+        ...simulatedResult,
+        bcvOfficialRateVes: bcvRead.value,
+        p2pSellRateVes: p2pRead.value,
+        capitalVes,
+        modality,
+        igtfPct,
+        viableBanksCount: null,
+        plan: null,
+        ...rateUnavailableFields(missing),
+      };
+    } else {
+      const fxWindow = evaluateVenezuelanFxWindow();
+      const plan = evaluateFxBankDeskPlan({
+        bcvOfficialRateVes: bcvRead.value,
+        p2pSellRateVes: p2pRead.value,
+        modality,
+        igtfPct,
+        simulatedCapitalVes: capitalVes,
+        capitalAllocationMode:
+          rawArgs['allocationMode'] === 'PER_BANK' ? 'PER_BANK' : 'DISTRIBUTE_TOTAL',
+        accounts: [],
+        usages: [],
+        velocities: [],
+        confirmedFluidBanks: Array.isArray(rawArgs['confirmedFluidBanks'])
+          ? (rawArgs['confirmedFluidBanks'] as FxInterventionBankId[])
+          : [],
+        depletedBanks: Array.isArray(rawArgs['depletedBanks'])
+          ? (rawArgs['depletedBanks'] as FxInterventionBankId[])
+          : [],
+        isBcvWindowOpen: Boolean(rawArgs['isBcvWindowOpen'] ?? fxWindow.isWindowOpen),
+        exitRailOverrides: {},
+      });
+      const viableCount = plan.tickets.filter((t) => t.isViableOrder).length;
+      simulatedResult = {
+        ...simulatedResult,
+        bcvOfficialRateVes: bcvRead.value,
+        p2pSellRateVes: p2pRead.value,
+        capitalVes,
+        modality,
+        igtfPct,
+        viableBanksCount: viableCount,
+        totalBanksEvaluated: plan.tickets.length,
+        totalDeployableVes: plan.totalDeployableVes,
+        totalRecommendedUsd: plan.totalRecommendedUsd,
+        totalProjectedNetProfitVes: plan.totalProjectedNetProfitVes,
+        plan,
+      };
+    }
+  } else if (toolName === 'audit_and_risk_analytics') {
+    const rawArgs = (args as Record<string, unknown> | null | undefined) ?? {};
+    const sampleEvents = Array.isArray(rawArgs['sampleEvents'])
+      ? (rawArgs['sampleEvents'] as ForensicAuditEvent[])
+      : [];
+    const sampleOperations = Array.isArray(rawArgs['sampleOperations'])
+      ? (rawArgs['sampleOperations'] as ForensicOperationRecord[])
+      : [];
+    const timeframeDays = Number(rawArgs['timeframeDays'] ?? 7);
+    const minSpreadThresholdPct = Number(rawArgs['minSpreadThresholdPct'] ?? 0.5);
+    const focusArea = String(rawArgs['focusArea'] ?? 'ALL');
 
+    if (sampleEvents.length === 0 && sampleOperations.length === 0) {
+      simulatedResult = {
+        ...simulatedResult,
+        timeframeDays,
+        minSpreadThresholdPct,
+        focusArea,
+        dossier: null,
+        ...readingsUnavailableFields(
+          'SIN_OPERACIONES_NI_EVENTOS_EN_INPUT',
+          'sampleOperations y sampleEvents provistos por el llamante',
+        ),
+      };
+    } else {
+      const riskDist = analyzeHourlyRiskDistribution(sampleEvents);
+      const discipline = auditTradingDisciplineAndSpreadCompliance(
+        sampleOperations,
+        minSpreadThresholdPct,
+      );
+      const dossier = generateForensicDossier(riskDist, discipline);
+      simulatedResult = {
+        ...simulatedResult,
+        timeframeDays,
+        minSpreadThresholdPct,
+        focusArea,
+        dossier,
+      };
+    }
+  } else if (toolName === 'f360_get_treasury_summary') {
+    const rawArgs = (args as Record<string, unknown> | null | undefined) ?? {};
+    const bcvRead = readMarketRate(rawArgs, 'bcvRate', 'Cotizave `oficial` o get_bcv_rates');
+    const parRead = readMarketRate(rawArgs, 'parallelRate', 'Cotizave `parallel` o get_parallel_rates');
+    if (bcvRead.value === null || parRead.value === null) {
+      const missing = bcvRead.value === null ? bcvRead : parRead;
+      simulatedResult = {
+        ...simulatedResult,
+        bcvRate: bcvRead.value,
+        parallelRate: parRead.value,
+        netWorthUsd: null,
+        netWorthVes: null,
+        exchangeGapPct: null,
+        ...rateUnavailableFields(missing),
+      };
+    } else {
+      const vaults = Array.isArray(rawArgs['vaults']) ? (rawArgs['vaults'] as any[]) : [];
+      const liabilities = Array.isArray(rawArgs['liabilities'])
+        ? (rawArgs['liabilities'] as any[])
+        : [];
+      const eurUsdRate = Number(rawArgs['eurUsdRate'] ?? 1.08);
+      const totalAssetsUsd = roundMoney(
+        vaults.reduce((acc, v) => {
+          const bal = Number(v?.balance ?? 0);
+          if (!Number.isFinite(bal)) return acc;
+          const cur = String(v?.currency ?? 'USD').toUpperCase();
+          if (cur === 'VES') return acc + bal / bcvRead.value!;
+          if (cur === 'EUR') return acc + bal * eurUsdRate;
+          return acc + bal;
+        }, 0),
+        2,
+      );
+      const totalLiabilitiesUsd = roundMoney(
+        liabilities.reduce(
+          (acc, l) =>
+            l?.status === 'paid' ? acc : acc + Math.max(0, Number(l?.remainingAmountUsd ?? 0)),
+          0,
+        ),
+        2,
+      );
+      const netWorthUsd = roundMoney(totalAssetsUsd - totalLiabilitiesUsd, 2);
+      const netWorthVes = roundMoney(netWorthUsd * bcvRead.value, 2);
+      const exchangeGapPct = roundMoney(
+        ((parRead.value - bcvRead.value) / bcvRead.value) * 100,
+        2,
+      );
+      simulatedResult = {
+        ...simulatedResult,
+        scope: rawArgs['scope'] ?? 'all',
+        bcvRate: bcvRead.value,
+        parallelRate: parRead.value,
+        exchangeGapPct,
+        totalAssetsUsd,
+        totalLiabilitiesUsd,
+        netWorthUsd,
+        netWorthVes,
+        vaultsCount: vaults.length,
+        activeLiabilitiesCount: liabilities.filter((l) => l?.status !== 'paid').length,
+      };
+    }
+  } else if (toolName === 'f360_analyze_cashea_capacity') {
+    const rawArgs = (args as Record<string, unknown> | null | undefined) ?? {};
+    const priceUsd = numeroODeferenciaAusente(rawArgs['productPriceUsd']);
+    if (priceUsd === null || priceUsd <= 0) {
+      simulatedResult = {
+        ...simulatedResult,
+        productPriceUsd: priceUsd,
+        initialPaymentUsd: null,
+        financedAmountUsd: null,
+        installmentAmountUsd: null,
+        ...readingsUnavailableFields(
+          'FALTA_ARGUMENTO_productPriceUsd',
+          'precio del producto en USD declarado por el llamante',
+        ),
+      };
+    } else {
+      const level = Math.min(6, Math.max(1, Math.trunc(Number(rawArgs['level'] ?? 1))));
+      const creditLine = String(rawArgs['creditLine'] ?? 'principal');
+      const installmentsCount = Math.max(1, Math.trunc(Number(rawArgs['installmentsCount'] ?? 3)));
+      const zeroInitialCampaign = Boolean(rawArgs['zeroInitialCampaign'] ?? false);
+      const tierInitialPctMap: Record<number, number> = { 1: 60, 2: 50, 3: 40, 4: 40, 5: 30, 6: 20 };
+      const initialPct = zeroInitialCampaign
+        ? 0
+        : Number(
+            rawArgs['customInitialPercent'] ??
+              (creditLine === 'cotidiana' && level === 3 ? 30 : tierInitialPctMap[level] ?? 60),
+          );
+      const initialPaymentUsd = roundMoney((priceUsd * initialPct) / 100, 2);
+      const financedAmountUsd = roundMoney(priceUsd - initialPaymentUsd, 2);
+      const installmentAmountUsd = roundMoney(financedAmountUsd / installmentsCount, 2);
+      const creditLimitUsd = numeroODeferenciaAusente(rawArgs['creditLimitUsd']);
+      const usedCreditUsd = Number(rawArgs['usedCreditUsd'] ?? 0);
+      const availableCreditUsd =
+        creditLimitUsd !== null ? roundMoney(Math.max(0, creditLimitUsd - usedCreditUsd), 2) : null;
+      simulatedResult = {
+        ...simulatedResult,
+        level,
+        creditLine,
+        productPriceUsd: priceUsd,
+        initialPercent: initialPct,
+        initialPaymentUsd,
+        financedAmountUsd,
+        installmentsCount,
+        installmentAmountUsd,
+        availableCreditUsd,
+        withinCreditLimit:
+          availableCreditUsd !== null ? financedAmountUsd <= availableCreditUsd : null,
+      };
+    }
+  } else if (toolName === 'f360_simulate_cashea_ally_margin') {
+    const rawArgs = (args as Record<string, unknown> | null | undefined) ?? {};
+    const salePriceUsd = numeroODeferenciaAusente(rawArgs['salePriceUsd']);
+    const costOfGoodsUsd = numeroODeferenciaAusente(
+      rawArgs['costOfGoodsUsd'] ?? rawArgs['unitCostUsd'],
+    );
+    const bcvRead = readMarketRate(rawArgs, 'bcvRate', 'Cotizave `oficial` o get_bcv_rates');
+    const parRead = readMarketRate(rawArgs, 'parallelRate', 'Cotizave `parallel` o get_parallel_rates');
+
+    if (
+      salePriceUsd === null ||
+      costOfGoodsUsd === null ||
+      bcvRead.value === null ||
+      parRead.value === null
+    ) {
+      const missingRate = bcvRead.value === null ? bcvRead : parRead;
+      simulatedResult = {
+        ...simulatedResult,
+        salePriceUsd,
+        costOfGoodsUsd,
+        bcvRate: bcvRead.value,
+        parallelRate: parRead.value,
+        netProfitUsd: null,
+        netMarginPct: null,
+        isViableForAlly: null,
+        ...(salePriceUsd === null || costOfGoodsUsd === null
+          ? readingsUnavailableFields(
+              'FALTAN_COSTOS_COMERCIALES_CASHEA',
+              'salePriceUsd y costOfGoodsUsd provistos por el llamante',
+            )
+          : rateUnavailableFields(missingRate)),
+      };
+    } else {
+      const mdrPercent = Number(rawArgs['mdrPercent'] ?? 4);
+      const useWeeklyAdvance = Boolean(rawArgs['useWeeklyAdvance'] ?? false);
+      const weeklyAdvanceFeePercent = Number(rawArgs['weeklyAdvanceFeePercent'] ?? 3);
+      const mdrFeeUsd = roundMoney((salePriceUsd * mdrPercent) / 100, 2);
+      const advanceFeeUsd = useWeeklyAdvance
+        ? roundMoney((salePriceUsd * weeklyAdvanceFeePercent) / 100, 2)
+        : 0;
+      const fxGapPct = roundMoney(((parRead.value - bcvRead.value) / parRead.value) * 100, 2);
+      const netCollectibleParallelUsd = roundMoney(
+        ((salePriceUsd - mdrFeeUsd - advanceFeeUsd) * bcvRead.value) / parRead.value,
+        2,
+      );
+      const netProfitUsd = roundMoney(netCollectibleParallelUsd - costOfGoodsUsd, 2);
+      const netMarginPct =
+        salePriceUsd > 0 ? roundMoney((netProfitUsd / salePriceUsd) * 100, 2) : 0;
+      simulatedResult = {
+        ...simulatedResult,
+        salePriceUsd,
+        costOfGoodsUsd,
+        bcvRate: bcvRead.value,
+        parallelRate: parRead.value,
+        fxGapErosionPct: fxGapPct,
+        mdrFeeUsd,
+        advanceFeeUsd,
+        netCollectibleParallelUsd,
+        netProfitUsd,
+        netMarginPct,
+        isViableForAlly: netProfitUsd > 0 && netMarginPct >= 5,
+      };
+    }
+  } else if (toolName === 'f360_check_pyme_drawers_and_stock') {
+    const rawArgs = (args as Record<string, unknown> | null | undefined) ?? {};
+    const incomes = Array.isArray(rawArgs['businessIncomes'])
+      ? (rawArgs['businessIncomes'] as any[])
+      : [];
+    const expenses = Array.isArray(rawArgs['businessExpenses'])
+      ? (rawArgs['businessExpenses'] as any[])
+      : [];
+    const inventory = Array.isArray(rawArgs['inventory']) ? (rawArgs['inventory'] as any[]) : [];
+    const providers = Array.isArray(rawArgs['providers']) ? (rawArgs['providers'] as any[]) : [];
+    const coldDays = Number(rawArgs['coldStockThresholdDays'] ?? 45);
+    const totalIncomeUsd = roundMoney(
+      incomes.reduce((s, item) => s + Math.max(0, Number(item?.amountUsd ?? 0)), 0),
+      2,
+    );
+    const totalExpenseUsd = roundMoney(
+      expenses.reduce((s, item) => s + Math.max(0, Number(item?.amountUsd ?? 0)), 0),
+      2,
+    );
+    const lowStockItems = inventory.filter(
+      (i) => Number(i?.currentStock ?? 0) <= Number(i?.minimumStock ?? 0),
+    );
+    const coldStockItems = inventory.filter(
+      (i) => Number(i?.daysSinceLastSale ?? 0) >= coldDays,
+    );
+    const totalPayablesUsd = roundMoney(
+      providers.reduce((s, p) => s + Math.max(0, Number(p?.outstandingDebtUsd ?? 0)), 0),
+      2,
+    );
+    if (
+      incomes.length === 0 &&
+      expenses.length === 0 &&
+      inventory.length === 0 &&
+      providers.length === 0
+    ) {
+      simulatedResult = {
+        ...simulatedResult,
+        drawersSummary: null,
+        lowStockCount: null,
+        coldStockCount: null,
+        totalPayablesUsd: null,
+        ...readingsUnavailableFields(
+          'SIN_DATOS_GAVETAS_O_INVENTARIO',
+          'businessIncomes, businessExpenses, inventory o providers provistos por el llamante',
+        ),
+      };
+    } else {
+      simulatedResult = {
+        ...simulatedResult,
+        totalIncomeUsd,
+        totalExpenseUsd,
+        netCashflowUsd: roundMoney(totalIncomeUsd - totalExpenseUsd, 2),
+        inventoryCount: inventory.length,
+        lowStockCount: lowStockItems.length,
+        coldStockCount: coldStockItems.length,
+        totalPayablesUsd,
+      };
+    }
+  } else if (toolName === 'f360_generate_quote_estimate') {
+    const rawArgs = (args as Record<string, unknown> | null | undefined) ?? {};
+    const lineItems = Array.isArray(rawArgs['lineItems']) ? (rawArgs['lineItems'] as any[]) : [];
+    if (lineItems.length === 0) {
+      simulatedResult = {
+        ...simulatedResult,
+        totalCostUsd: null,
+        totalQuoteUsd: null,
+        recommendedAdvanceUsd: null,
+        ...readingsUnavailableFields(
+          'FALTA_ARGUMENTO_lineItems',
+          'partidas lineItems provistas por el llamante',
+        ),
+      };
+    } else {
+      const materialSubtotal = roundMoney(
+        lineItems.reduce(
+          (sum, item) =>
+            sum + Math.max(0, Number(item?.quantity ?? 0)) * Math.max(0, Number(item?.unitCostUsd ?? 0)),
+          0,
+        ),
+        2,
+      );
+      const wastePct = Boolean(rawArgs['includeTechnicalWaste'] ?? false)
+        ? Number(rawArgs['technicalWastePercent'] ?? 10)
+        : 0;
+      const wasteUsd = roundMoney((materialSubtotal * wastePct) / 100, 2);
+      const laborMode = String(rawArgs['laborMode'] ?? 'percentage');
+      const laborUsd =
+        laborMode === 'percentage'
+          ? roundMoney((materialSubtotal * Number(rawArgs['laborPercentage'] ?? 0)) / 100, 2)
+          : laborMode === 'fixed'
+            ? roundMoney(Number(rawArgs['laborUnitRateUsd'] ?? 0), 2)
+            : roundMoney(
+                Number(rawArgs['laborUnits'] ?? 0) * Number(rawArgs['laborUnitRateUsd'] ?? 0),
+                2,
+              );
+      const totalCostUsd = roundMoney(materialSubtotal + wasteUsd + laborUsd, 2);
+      const profitMarginPercent = Number(rawArgs['profitMarginPercent'] ?? 25);
+      const discountPercent = Number(rawArgs['discountPercent'] ?? 0);
+      const grossBeforeDiscount = roundMoney(totalCostUsd * (1 + profitMarginPercent / 100), 2);
+      const subtotalAfterDiscount = roundMoney(grossBeforeDiscount * (1 - discountPercent / 100), 2);
+      const ivaUsd = Boolean(rawArgs['applyIva'] ?? false)
+        ? roundMoney((subtotalAfterDiscount * Number(rawArgs['ivaPercent'] ?? 16)) / 100, 2)
+        : 0;
+      const igtfUsd = Boolean(rawArgs['applyIgtf'] ?? false)
+        ? roundMoney((subtotalAfterDiscount * Number(rawArgs['igtfPercent'] ?? 3)) / 100, 2)
+        : 0;
+      const totalQuoteUsd = roundMoney(subtotalAfterDiscount + ivaUsd + igtfUsd, 2);
+      const advancePercent = Number(rawArgs['advancePercent'] ?? 50);
+      const recommendedAdvanceUsd = roundMoney(
+        Math.max(materialSubtotal + wasteUsd, (totalQuoteUsd * advancePercent) / 100),
+        2,
+      );
+      simulatedResult = {
+        ...simulatedResult,
+        industry: rawArgs['industry'] ?? 'workshop',
+        materialSubtotal,
+        wasteUsd,
+        laborUsd,
+        totalCostUsd,
+        ivaUsd,
+        igtfUsd,
+        totalQuoteUsd,
+        recommendedAdvanceUsd,
+      };
+    }
+  } else if (toolName === 'f360_audit_overdue_and_runway') {
+    const rawArgs = (args as Record<string, unknown> | null | undefined) ?? {};
+    const liquidAssetsUsd = numeroODeferenciaAusente(rawArgs['liquidAssetsUsd']);
+    if (liquidAssetsUsd === null) {
+      simulatedResult = {
+        ...simulatedResult,
+        liquidAssetsUsd: null,
+        monthlyBurnUsd: null,
+        runwayMonths: null,
+        overdueCount: null,
+        ...readingsUnavailableFields(
+          'FALTA_ARGUMENTO_liquidAssetsUsd',
+          'activos líquidos en USD provistos por el llamante',
+        ),
+      };
+    } else {
+      const liabilities = Array.isArray(rawArgs['liabilities'])
+        ? (rawArgs['liabilities'] as any[])
+        : [];
+      const casheaInstallments = Array.isArray(rawArgs['casheaInstallments'])
+        ? (rawArgs['casheaInstallments'] as any[])
+        : [];
+      const expenses = Array.isArray(rawArgs['expenses']) ? (rawArgs['expenses'] as any[]) : [];
+      const burnWindowDays = Math.max(1, Number(rawArgs['burnWindowDays'] ?? 30));
+      const totalExpensesUsd = expenses.reduce(
+        (s, e) => s + Math.max(0, Number(e?.amountUsd ?? 0)),
+        0,
+      );
+      const monthlyBurnUsd = roundMoney((totalExpensesUsd / burnWindowDays) * 30, 2);
+      const overdueLiabilitiesCount = liabilities.filter((l) => l?.status === 'overdue').length;
+      const overdueCasheaCount = casheaInstallments.filter((c) => c?.status === 'overdue').length;
+      const runwayMonths =
+        monthlyBurnUsd > 0 ? roundMoney(liquidAssetsUsd / monthlyBurnUsd, 1) : null;
+      simulatedResult = {
+        ...simulatedResult,
+        liquidAssetsUsd,
+        monthlyBurnUsd,
+        runwayMonths,
+        overdueCount: overdueLiabilitiesCount + overdueCasheaCount,
+        overdueLiabilitiesCount,
+        overdueCasheaCount,
+      };
+    }
+  } else if (toolName === 'sqlite_query_ledger') {
     simulatedResult = {
       ...simulatedResult,
-      ...sim,
-      evaluatedAt: new Date().toISOString(),
+      connected: false,
+      status: 'UNAVAILABLE_NO_SQLITE_BRIDGE',
+      operations: null,
+      totalReturned: null,
+      ...readingsUnavailableFields(
+        'NO_SQLITE_WAL_BRIDGE_IN_WEB',
+        'puente nativo antigravity_p2p.sqlite en Electron Desktop',
+      ),
+    };
+  } else if (toolName === 'sqlite_audit_summary') {
+    simulatedResult = {
+      ...simulatedResult,
+      connected: false,
+      status: 'UNAVAILABLE_NO_SQLITE_BRIDGE',
+      totalOperations: null,
+      blacklistCount: null,
+      bankEventsCount: null,
+      ...readingsUnavailableFields(
+        'NO_SQLITE_WAL_BRIDGE_IN_WEB',
+        'puente nativo antigravity_p2p.sqlite en Electron Desktop',
+      ),
+    };
+  } else if (toolName === 'omnichannel_inbox_status') {
+    simulatedResult = {
+      ...simulatedResult,
+      connected: false,
+      gatewayPort: Number((args as any)?.gatewayPort ?? 3030),
+      pendingInboundCount: null,
+      status: 'UNAVAILABLE_NO_OMNICHANNEL_BRIDGE',
+      ...readingsUnavailableFields(
+        'NO_OMNICHANNEL_GATEWAY_IN_WEB',
+        'gateway local WhatsApp (:3030) y Telegram Sentinel en Electron Desktop',
+      ),
+    };
+  } else if (
+    toolName === 'verify_trc20_usdt_tx' ||
+    toolName === 'inspect_tron_wallet_live' ||
+    toolName === 'verify_evm_stablecoin_tx'
+  ) {
+    simulatedResult = {
+      ...simulatedResult,
+      verified: false,
+      status: 'UNVERIFIED_NO_LIVE_RPC',
+      confirmations: null,
+      decodedAmount: null,
+      trxBalance: null,
+      usdtBalance: null,
+      recommendation: 'DO_NOT_RELEASE_AWAITING_NATIVE_ONCHAIN_VERIFICATION',
+      ...readingsUnavailableFields(
+        'NO_BLOCKCHAIN_RPC_BRIDGE_IN_WEB',
+        'consulta directa TronGrid / JSON-RPC EVM vía Host Electron',
+      ),
+    };
+  } else if (toolName === 'probe_ve_bank_portal_live') {
+    simulatedResult = {
+      ...simulatedResult,
+      bankCode: String((args as any)?.bankCode ?? 'BANESCO'),
+      reachable: null,
+      httpStatus: null,
+      latencyMs: null,
+      status: 'UNVERIFIED_OFFLINE',
+      ...readingsUnavailableFields(
+        'NO_ANTI_SSRF_NET_PROBE_IN_WEB',
+        'sondeo HTTPS anti-SSRF ejecutado desde Host Electron',
+      ),
+    };
+  } else if (toolName === 'list_binance_merchant_ads') {
+    simulatedResult = {
+      ...simulatedResult,
+      ok: false,
+      ads: null,
+      totalAds: null,
+      status: 'UNAVAILABLE_NO_ELECTRON_SAPI_BRIDGE',
+      ...readingsUnavailableFields(
+        'NO_ELECTRON_SAPI_VAULT_IN_WEB',
+        'publicador firmado Binance Merchant SAPI con bóveda DPAPI en Electron Desktop',
+      ),
+    };
+  } else if (toolName === 'execute_binance_merchant_sapi') {
+    const humanConfirm = Boolean((args as any)?.humanConfirm);
+    simulatedResult = {
+      ...simulatedResult,
+      ok: false,
+      executed: false,
+      merchantConfirmed: false,
+      requiresHumanConfirmation: !humanConfirm,
+      action: (args as any)?.action ?? 'UPDATE_AD',
+      advNo: (args as any)?.advNo ?? null,
+      status: !humanConfirm
+        ? 'HITL_CONFIRMATION_REQUIRED'
+        : 'UNAVAILABLE_NO_ELECTRON_SAPI_BRIDGE',
+      ...readingsUnavailableFields(
+        'NO_ELECTRON_SAPI_VAULT_IN_WEB',
+        'publicador firmado Binance Merchant SAPI con bóveda DPAPI en Electron Desktop',
+      ),
+    };
+  } else if (toolName === 'fetch_bcv_official_failover') {
+    const lectura = readMarketRate(args, 'usd', 'portal oficial bcv.org.ve vía Host Electron');
+    simulatedResult = {
+      ...simulatedResult,
+      ok: lectura.value !== null,
+      usdRateVes: lectura.value,
+      eurRateVes: null,
+      failoverUsed: null,
+      status: lectura.value === null ? 'UNAVAILABLE_NO_LIVE_SOURCE' : 'ARGUMENTO_RECIBIDO',
+      ...(lectura.value === null ? rateUnavailableFields(lectura) : {}),
+    };
+  } else if (toolName === 'export_evidence_dossier') {
+    simulatedResult = {
+      ...simulatedResult,
+      saved: false,
+      file: null,
+      sha256: null,
+      status: 'UNAVAILABLE_NO_EVIDENCE_VAULT_BRIDGE',
+      ...readingsUnavailableFields(
+        'NO_EVIDENCE_VAULT_FS_IN_WEB',
+        'bóveda probatoria sandboxed en sistema de archivos de Electron Desktop',
+      ),
+    };
+  } else if (toolName === 'list_evidence_vault') {
+    simulatedResult = {
+      ...simulatedResult,
+      connected: false,
+      files: null,
+      status: 'UNAVAILABLE_NO_EVIDENCE_VAULT_BRIDGE',
+      ...readingsUnavailableFields(
+        'NO_EVIDENCE_VAULT_FS_IN_WEB',
+        'bóveda probatoria sandboxed en sistema de archivos de Electron Desktop',
+      ),
+    };
+  } else if (toolName === 'supabase_crm_query') {
+    simulatedResult = {
+      ...simulatedResult,
+      table: (args as any)?.table ?? null,
+      rows: null,
+      status: 'UNAVAILABLE_NO_SUPABASE_BRIDGE',
+      ...readingsUnavailableFields(
+        'NO_SUPABASE_SERVICE_BRIDGE_IN_WEB',
+        'consulta PostgREST autenticada desde Bóveda DPAPI en Electron Desktop',
+      ),
     };
   }
 

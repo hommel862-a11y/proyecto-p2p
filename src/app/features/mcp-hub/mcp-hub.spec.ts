@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { McpHub } from './mcp-hub';
+import { McpHub, PAYLOAD_SAMPLES } from './mcp-hub';
 import { McpService, FALLBACK_MCP_SERVERS } from '../../core/mcp.service';
+import { simulateMcpTool } from '../../core/mcp/mcp-fallbacks';
 
 describe('McpHub Component', () => {
   let fixture: ComponentFixture<McpHub>;
@@ -139,5 +140,54 @@ describe('McpHub Component', () => {
     const sseCfg = service.generateConfigSnippet('sse');
     expect(JSON.parse(sseCfg).mcpServers['p2p-decisor-sse'].url).toContain('/sse');
     expect(JSON.parse(sseCfg).mcpServers['p2p-decisor-sse'].headers['X-P2P-Bridge-Token']).toBeDefined();
+  });
+
+  it('provides schema-aligned PAYLOAD_SAMPLES for every unique tool in the 72-tool catalog', () => {
+    const uniqueTools = new Set<string>();
+    for (const srv of FALLBACK_MCP_SERVERS) {
+      for (const tool of srv.tools) {
+        uniqueTools.add(tool.name);
+      }
+    }
+    expect(uniqueTools.size).toBe(72);
+
+    const missing = [...uniqueTools].filter((name) => !(name in PAYLOAD_SAMPLES));
+    expect(missing).toEqual([]);
+  });
+
+  it('executes fail-closed simulation handlers cleanly for newly integrated FX, F360, and bridge tools', () => {
+    // 1. Missing FX rates stays fail-closed (never invents 685/815/60)
+    const fxUnavailable = simulateMcpTool('evaluate_fx_desk_plan', {}, 5);
+    expect(fxUnavailable['rateStatus']).toBe('UNAVAILABLE_NO_LIVE_SOURCE');
+    expect(fxUnavailable['actionable']).toBe(false);
+
+    // 2. Valid FX rates computes 14-bank Mesa BCV plan deterministically
+    const fxPlan = simulateMcpTool(
+      'evaluate_fx_desk_plan',
+      { bcvOfficialRateVes: 105.4, p2pSellRateVes: 114.2, capitalVes: 500000 },
+      5,
+    );
+    expect(fxPlan['totalBanksEvaluated']).toBe(14);
+    expect(fxPlan['plan']).toBeTruthy();
+
+    // 3. Finanzas 360 deterministic handlers
+    const cashea = simulateMcpTool(
+      'f360_analyze_cashea_capacity',
+      { productPriceUsd: 400, level: 3, creditLimitUsd: 600, usedCreditUsd: 120 },
+      5,
+    );
+    expect(cashea['initialPaymentUsd']).toBe(160);
+    expect(cashea['financedAmountUsd']).toBe(240);
+    expect(cashea['withinCreditLimit']).toBe(true);
+
+    // 4. Native bridges fail closed in browser fallback
+    const sqlite = simulateMcpTool('sqlite_query_ledger', { limit: 10 }, 5);
+    expect(sqlite['status']).toBe('UNAVAILABLE_NO_SQLITE_BRIDGE');
+    expect(sqlite['actionable']).toBe(false);
+
+    const tron = simulateMcpTool('verify_trc20_usdt_tx', { txHash: '0'.repeat(64) }, 5);
+    expect(tron['verified']).toBe(false);
+    expect(tron['status']).toBe('UNVERIFIED_NO_LIVE_RPC');
+    expect(tron['actionable']).toBe(false);
   });
 });
