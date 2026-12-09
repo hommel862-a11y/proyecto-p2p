@@ -635,14 +635,14 @@ select {
   }
 
   input, select, textarea {
-    background: #ffffff;
+    background-color: #ffffff;
     border: 1px solid rgba(168, 131, 47, 0.3);
     color: var(--text);
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
 
     &:hover:not(:disabled) {
       border-color: var(--gold);
-      background: #fafbfd;
+      background-color: #fafbfd;
       box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 10px rgba(168, 131, 47, 0.12);
     }
 
@@ -654,6 +654,9 @@ select {
 
   select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a8832f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 16px;
 
     option {
       background: #ffffff;
@@ -687,6 +690,9 @@ select {
 
   select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ff2d87' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 16px;
 
     option {
       background: #16051c;
@@ -719,7 +725,7 @@ select {
     border-radius: 12px;
   }
 
-  button:not(.crm-kpi-aura):not(.silo-pill):not(.nav-pill):not(.period-pill):not(.crm-btn-glass):not(.crm-btn-contrast):not(.crm-btn-danger-ghost):not(.subnav-pill):not(.mode-pill):not(.filter-pill):not(.deal-open-btn):not(.recommendation-btn):not(.btn-close-modal):not(.palette-command-item):not(.popover-item):not(.thread-card):not(.audit-silo-btn):not(.radar-cta-primary):not(.radar-pill-btn):not(.radar-seg-btn):not(.radar-cta-ghost):not(.radar-offer-row):not(.radar-nudge-btn):not(.radar-close-btn):not(.fx-btn-primary):not(.fx-pill-btn):not(.fx-seg-btn):not(.fx-row-btn):not(.fx-ghost-btn):not(.btn-settle):not(.kpi-action-link):not(.tac-chip):not(.target-copy-btn), .btn, .btn-gold {
+  button:not(.crm-kpi-aura):not(.silo-pill):not(.nav-pill):not(.period-pill):not(.crm-btn-glass):not(.crm-btn-contrast):not(.crm-btn-danger-ghost):not(.subnav-pill):not(.mode-pill):not(.filter-pill):not(.deal-open-btn):not(.recommendation-btn):not(.btn-close-modal):not(.palette-command-item):not(.popover-item):not(.thread-card):not(.audit-silo-btn):not(.radar-cta-primary):not(.radar-pill-btn):not(.radar-seg-btn):not(.radar-cta-ghost):not(.radar-offer-row):not(.radar-nudge-btn):not(.radar-close-btn):not(.fx-btn-primary):not(.fx-pill-btn):not(.fx-seg-btn):not(.fx-row-btn):not(.fx-ghost-btn):not(.btn-settle):not(.kpi-action-link):not(.tac-chip):not(.target-copy-btn):not(.nav-tab-item):not(.role-pill):not(.ai-pill-tab):not(.mastery-toggle-btn):not(.chip-btn):not(.tool-chip):not(.scenario-btn):not(.mcp-server-item):not(.hotkey-btn):not(.search-hit-item):not(.segmented-tab), .btn, .btn-gold {
     background: linear-gradient(135deg, #ff4da6 0%, #ff2d87 60%, #cc0066 100%) !important;
     box-shadow: 0 4px 20px rgba(255, 45, 135, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.4) !important;
     border: 1px solid rgba(255, 160, 210, 0.45) !important;
@@ -1614,7 +1620,7 @@ button:disabled, .btn:disabled {
 
   /* Form inputs & controls */
   input, select, textarea {
-    background: #14141a;
+    background-color: #14141a;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: var(--radius-sm);
     color: var(--text);
@@ -2771,11 +2777,11 @@ button:disabled, .btn:disabled {
 
 .apple-desk-panel .segmented-pills,
 .trading-desk-panel .segmented-control-bar {
-  background: rgba(6, 10, 18, 0.65) !important;
+  background: color-mix(in srgb, var(--panel-2) 86%, transparent) !important;
   border: 1px solid var(--line-strong) !important;
   border-radius: 14px !important;
   padding: 5px !important;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+  box-shadow: inset 0 1px 4px color-mix(in srgb, var(--bg-0) 24%, transparent), inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent) !important;
 }
 
 .apple-desk-panel .seg-pill.active,
@@ -2829,7 +2835,7 @@ button:disabled, .btn:disabled {
 .calc-tab-group,
 .remittances-container .view-tabs-bar,
 .finance-360-container .module-nav-dock {
-  background: rgba(6, 10, 18, 0.65) !important;
+  background: color-mix(in srgb, var(--panel-2) 86%, transparent) !important;
   border: 1px solid var(--line-strong) !important;
   border-radius: 14px !important;
   padding: 5px !important;
@@ -2888,7 +2894,7 @@ button:disabled, .btn:disabled {
 .mcp-hub-container .hub-nav,
 .agent-studio-view .segmented-control,
 .copilot-container .master-tab-nav {
-  background: rgba(6, 10, 18, 0.65) !important;
+  background: color-mix(in srgb, var(--panel-2) 86%, transparent) !important;
   border: 1px solid var(--line-strong) !important;
   border-radius: 14px !important;
   padding: 5px !important;
