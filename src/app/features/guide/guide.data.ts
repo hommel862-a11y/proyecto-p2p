@@ -222,7 +222,7 @@ export const PROJECT_METRICS_TABLE: readonly ProjectMetricRow[] = [
     area: 'Rutas & Vistas Angular',
     metric: '19 rutas lazy-loaded (18 módulos operativos + Guía)',
     verifiedCount: '19 rutas / 165 TS app',
-    notes: 'Incluye 4 vistas móviles portrait nativas y 6 rutas exclusivas de escritorio.',
+    notes: 'Incluye 4 vistas móviles portrait nativas, Guía móvil desbloqueada y 5 rutas exclusivas de escritorio.',
   },
   {
     area: 'Librería Cuantitativa (@p2p/core)',
@@ -232,9 +232,9 @@ export const PROJECT_METRICS_TABLE: readonly ProjectMetricRow[] = [
   },
   {
     area: 'Servidores & Herramientas MCP',
-    metric: 'Catálogo maestro en @p2p/mcp-server',
+    metric: 'Catálogo maestro unificado entre @p2p/mcp-server y frontend',
     verifiedCount: '14 dominios / 72 tools',
-    notes: 'Catálogo web fallback expone 12 servidores / 52 tools en modo navegador sin Electron.',
+    notes: 'Catálogo web fallback sincronizado 1:1 (14 servidores / 72 tools únicos) con ejecución nativa completa en Electron.',
   },
   {
     area: 'Servicios Angular & Modales Globales',
@@ -312,7 +312,7 @@ export const PLATFORM_CAPABILITY_MATRIX: readonly PlatformCapabilityRow[] = [
   },
   {
     capability: 'Servidores MCP & Federados (72 tools / 8 presets)',
-    webPwa: 'Modo simulado referencial (52 tools)',
+    webPwa: 'Catálogo completo (14 dominios / 72 tools simulados)',
     electronDesktop: 'Ejecución nativa completa (72 tools + stdio/HTTP)',
     androidCapacitor: 'Excluye /mcp (desktop-only)',
     headlessDaemons: 'Bridge hacia MCP Master',
@@ -845,7 +845,7 @@ export const DESK_MODULE_DOCS: readonly DeskModuleGuide[] = [
     keyInputs: ['Contratos Zod de entrada', 'Llaves DPAPI', 'Endpoints stdio / SSE / Streamable HTTP'],
     keyOutputs: ['Respuestas JSON deterministas', 'Telemetría de latencia', 'Snippets de conexión para IDEs'],
     commonMistakes:
-      'Confundir el modo navegador (52 tools simulados en fallback) con la potencia completa del host nativo Electron (72 tools reales).',
+      'Confundir el modo navegador (simulación referencial) con la ejecución en vivo del host nativo Electron (SQLite WAL, DPAPI, stdio/HTTP).',
     proTip:
       'Usa el preset DuckDB OLAP para lanzar consultas SQL en milisegundos sobre historiales CSV de Binance sin salir de tu PC.',
   },
@@ -1575,9 +1575,9 @@ export const MOBILE_FEATURES_GUIDE: readonly MobileFeatureItem[] = [
     description: 'Botón Dictar en cabecera para registrar gastos de calle, pagos de nómina a beneficiarios o trades P2P con enrutamiento automático.',
   },
   {
-    title: 'Poda Inteligente de 6 Rutas Desktop-Only',
+    title: 'Poda Inteligente de 5 Rutas Desktop-Only',
     badge: 'Seguridad de Campo',
-    description: 'Oculta en móvil rutas ligadas a Electron/Windows/FFmpeg (/agencia-360, /mcp, /agents, /copilot, /growth-projector, /guide) para evitar pantallas muertas en el teléfono.',
+    description: 'Oculta en móvil rutas ligadas a Electron/Windows/FFmpeg (/agencia-360, /mcp, /agents, /copilot, /growth-projector) mientras mantiene la Guía accesible desde el menú móvil.',
   },
   {
     title: 'Autenticación Offline-First + Google Auth',

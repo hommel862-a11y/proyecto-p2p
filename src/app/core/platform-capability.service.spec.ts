@@ -18,7 +18,8 @@ describe('PlatformCapabilityService & Universal Voice Dictation', () => {
     voice = TestBed.inject(VoiceDictationService);
   });
 
-  it('blocks the 6 desktop-only routes on mobile while allowing core field ops routes', () => {
+  it('blocks the 5 desktop-only routes on mobile while allowing /guide and core field ops routes', () => {
+    expect(DESKTOP_ONLY_ROUTES.length).toBe(5);
     for (const deadRoute of DESKTOP_ONLY_ROUTES) {
       expect(platform.isRouteAllowedOnMobile(deadRoute)).toBe(false);
     }
@@ -27,6 +28,7 @@ describe('PlatformCapabilityService & Universal Voice Dictation', () => {
     expect(platform.isRouteAllowedOnMobile('/log')).toBe(true);
     expect(platform.isRouteAllowedOnMobile('/remittances')).toBe(true);
     expect(platform.isRouteAllowedOnMobile('/finanzas-360')).toBe(true);
+    expect(platform.isRouteAllowedOnMobile('/guide')).toBe(true);
   });
 
   it('classifies spoken intents across Finanzas 360, P2P Ledger, and Remesas', () => {

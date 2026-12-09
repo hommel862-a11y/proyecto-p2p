@@ -27,13 +27,20 @@ describe('App', () => {
     expect(fixture.componentInstance).toBeTruthy();
   }, 15000);
 
-  it('should render a nav with 19 feature links, live alpha signal card, and mobile bottom nav', () => {
+  it('should render a nav with 19 feature links, 72 MCP badge, live alpha signal card, and 5-tab mobile bottom nav + /guide in drawer', () => {
     const fixture = TestBed.createComponent(App);
+    const comp = fixture.componentInstance;
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelectorAll('.sidebar .nav a')).toHaveLength(19);
-    expect(compiled.querySelectorAll('.mobile-bottom-nav .bottom-tab')).toHaveLength(6);
+    expect(compiled.querySelector('.nav-tag.mcp')?.textContent?.trim()).toBe('72');
+    expect(compiled.querySelectorAll('.mobile-bottom-nav .bottom-tab')).toHaveLength(5);
     expect(compiled.querySelector('.sidebar-alpha-card')?.textContent).toContain('ALPHA SIGNAL');
+
+    comp.toggleMobileDrawer();
+    fixture.detectChanges();
+    expect(compiled.querySelector('.mobile-drawer-panel a[href="/guide"]')).toBeTruthy();
+    comp.closeMobileDrawer();
   }, 15000);
 
   describe('theme toggle', () => {

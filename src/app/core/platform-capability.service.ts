@@ -12,7 +12,6 @@ export const DESKTOP_ONLY_ROUTES: readonly string[] = [
   '/agents',
   '/copilot',
   '/growth-projector',
-  '/guide',
 ];
 
 @Injectable({ providedIn: 'root' })

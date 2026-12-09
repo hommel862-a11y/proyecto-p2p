@@ -5,431 +5,373 @@ import type {
 } from '../../../../electron/shared/types';
 
 export type { McpServerRuntimeInfo, McpStatusDto, McpAuditLogDto };
+export { MCP_MASTER_SERVER_COUNT, MCP_MASTER_TOOL_COUNT } from './mcp-constants';
 
-export const FALLBACK_MCP_SERVERS: McpServerRuntimeInfo[] = [
-  {
-    id: 'p2p-decisor',
-    name: 'P2P Decisor — Gateway Maestro',
-    category: 'master',
+type FallbackTool = { name: string; description: string };
+
+const TOOL_DESCRIPTIONS: Record<string, string> = {
+  calculate_spread: 'Calcula el spread bruto, comisiones deducibles y spread neto porcentual.',
+  evaluate_trade_risk: 'Evalúa la propuesta contra las 6 reglas institucionales de control de capital.',
+  simulate_trade_impact: 'Simula el impacto de la orden en la liquidez y límites diarios.',
+  consult_zk_market_mesh: 'Consulta listas negras federadas con hashes ciegos (Zero-Knowledge).',
+  forecast_volatility_window: 'Predice dinámica de spread a 2h con ciclos de intervención del BCV.',
+  calculate_delta_neutral_hedge: 'Calcula la cobertura corta sintética para inventarios en bolívares.',
+  trigger_killswitch: 'Detiene inmediatamente todas las operaciones (Human-in-the-Loop).',
+  add_operation_entry: 'Asienta una nueva operación en el Ledger contable (Human-in-the-Loop).',
+  get_bcv_rates: 'Tasas oficiales BCV (USD, EUR) y fecha de valor efectiva.',
+  get_parallel_rates: 'Cotizaciones de EnParaleloVzla, CotizaVe y CriptoNoticias.',
+  calculate_rate_gap: 'Brecha oficial vs. paralelo y riesgo de distorsión cambiaria.',
+  check_bcv_intervention_window: 'Estado de la ventana de subastas del BCV (09:00 - 13:00 VET).',
+  autofill_trade_reference: 'Precio sugerido de apertura optimizado según punto medio y margen.',
+  evaluate_fx_desk_plan: 'Planifica asignación multibanco BCV (Menudeo 0.25%, Pacto o Taquilla 0% IGTF).',
+  get_binance_p2p_orderbook: 'Profundidad en vivo del libro P2P de Binance para VES/USDT.',
+  detect_usdt_depeg: 'Detección de despegue de paridad de USDT (< 0.998 o > 1.002).',
+  recommend_competitive_pricing: 'Precios óptimos para situarse en el Top 3 con margen objetivo.',
+  analyze_orderbook_pressure: 'Presión compradora vs vendedora a nivel de microestructura.',
+  stress_test_portfolio: 'Simula escenarios de devaluación y caída de solvencia.',
+  rebalance_capital_allocation: 'Distribución óptima de capital entre operadores y prevención de pitufeo.',
+  audit_counterparty_exposure: 'Audita concentración por contraparte y patrones de triangulación.',
+  project_compound_runway: 'Proyección de crecimiento con interés compuesto y límites bancarios.',
+  gdrive_backup_receipt: 'Respalda y organiza comprobantes de pago escaneados en Google Drive.',
+  gsheets_sync_trade: 'Sincroniza una operación del Ledger en tiempo real en Google Sheets.',
+  gdrive_sync_db_backup: 'Genera y respalda un snapshot contable en Google Drive.',
+  screen_wallet_address: 'Evalúa el riesgo AML on-chain de una dirección cripto (TRC20, ERC20, BEP20).',
+  inspect_tx_taint: 'Inspecciona el grado de contaminación y saltos a mixers en hashes blockchain.',
+  fetch_cross_exchange_spread: 'Compara precios P2P en tiempo real entre Binance, Bybit y El Dorado.',
+  verify_inbound_transfer: 'Concilia instantáneamente transferencias o PagoMóvil verificando referencia y monto.',
+  compile_dispute_dossier: 'Genera un expediente forense en PDF con sellos SHA-256 para ganar apelaciones.',
+  evaluate_account_saturation: 'Monitorea la velocidad transaccional y cupos bancarios para prevenir bloqueos.',
+  dispatch_order_instructions: 'Despacha coordenadas bancarias e instrucciones seguras vía Telegram o WhatsApp.',
+  lookup_counterparty_reputation: 'Consulta reputación y antecedentes de fraude de cédulas/cuentas.',
+  check_bank_operational_status: 'Monitorea en tiempo real fallas bancarias locales y emite órdenes de PAUSA preventiva.',
+  check_counterparty_blacklist: 'Consulta listas negras locales SQLite por cédula, teléfono o cuenta ante triangulación.',
+  register_blacklisted_entity: 'Registra entidades sospechosas o fraudulentas en la lista negra local (Human-in-the-Loop).',
+  send_multichannel_alert: 'Despacha alertas proactivas a Telegram/WhatsApp con botones interactivos.',
+  process_remote_sentinel_command: 'Procesa instrucciones de texto o voz asentando compras/ventas directamente en el Ledger.',
+  audit_payment_proof_ocr: 'Audita comprobantes de pago mediante OCR y verifica titularidad y monto exacto.',
+  audit_and_risk_analytics: 'Audita expediente forense integral de riesgo y genera dictamen institucional de cumplimiento.',
+  evaluate_ad_repricing: 'Evalúa microestructura, anti-spoofing y Regla de Oro para calcular precio óptimo del anuncio.',
+  publish_ad_price: 'Publica o actualiza precio en Binance/Bybit con guardarraíles anti-fat-finger y Dry-Run.',
+  toggle_ad_status: 'Conmuta estado de anuncios P2P (PAUSE, RESUME, CLOSE) ante saturación o intervención BCV.',
+  audit_ad_competitiveness: 'Audita posición competitiva, detecta undercutting y evalúa brecha respecto al TOP objetivo.',
+  scan_synthetic_stable_arbitrage: 'Rastrea oportunidades de arbitraje sintético entre curvas de stablecoins y libros P2P locales.',
+  audit_distressed_liquidity_sniper: 'Audita y absorbe liquidez distressed o fat-fingers descalzados en libros P2P.',
+  query_otc_darkpool_spread: 'Compara arbitrajes entre exchanges retail y taquillas OTC de efectivo físico.',
+  route_fintech_payroll_settlement: 'Enruta liquidaciones de nóminas remotas internacionales (Deel, Wise, Payoneer) a USDT o VES.',
+  recommend_counterparty_yield_price: 'Personaliza spreads y cotizaciones según tiempo de liberación y volumen de la contraparte.',
+  process_concierge_inquiry: 'Atiende consultas conversacionales de WhatsApp/Telegram y genera cotizaciones garantizadas.',
+  predict_bcv_macro_regime: 'Predice regímenes de intervención del BCV y directivas de desvalorización de inventarios.',
+  optimize_treasury_idle_yield: 'Optimiza el barrido de capital ocioso a bóvedas de rendimiento flexible en horas bajas.',
+  execute_browser_operator_task: 'Compila tareas de navegación web para conciliación bancaria y extracción de estados.',
+  f360_get_treasury_summary: 'Consolida balances por bóveda, liquidez disponible y exposición VES en Finanzas 360.',
+  f360_analyze_cashea_capacity: 'Analiza cupo, cuota inicial y plan de cuotas para compras bajo modalidad Cashea.',
+  f360_simulate_cashea_ally_margin: 'Simula margen neto comercial y comisiones de liquidación como comercio aliado Cashea.',
+  f360_check_pyme_drawers_and_stock: 'Audita cajas Pyme, inventario valorizado y alertas de reposición.',
+  f360_generate_quote_estimate: 'Genera presupuestos comerciales tri-monetarios con márgenes y vigencia.',
+  f360_audit_overdue_and_runway: 'Audita cuentas por vencer/cobrar y proyecta meses de Runway operativo.',
+  sqlite_query_ledger: 'Ejecuta consultas de solo lectura sobre la base contable local SQLite WAL.',
+  sqlite_audit_summary: 'Resume salud transaccional, conteo de operaciones y trazabilidad de SQLite WAL.',
+  omnichannel_inbox_status: 'Reporta conectividad y cola entrante del gateway omnicanal WhatsApp/Telegram.',
+  verify_trc20_usdt_tx: 'Verifica en vivo un hash USDT TRC-20 en TronGrid confirmando monto y confirmaciones.',
+  inspect_tron_wallet_live: 'Inspecciona saldo real, edad y actividad on-chain de una billetera TRON.',
+  probe_ve_bank_portal_live: 'Sondea vía HTTPS anti-SSRF disponibilidad de los 7 portales bancarios oficiales de Venezuela.',
+  list_binance_merchant_ads: 'Lista anuncios Merchant activos y sus límites configurados en Binance P2P SAPI.',
+  execute_binance_merchant_sapi: 'Ejecuta operaciones controladas Binance Merchant SAPI bajo guardarraíles HITL.',
+  verify_evm_stablecoin_tx: 'Verifica transferencias USDT/USDC en redes EVM (BSC, Ethereum, Polygon, Arbitrum).',
+  fetch_bcv_official_failover: 'Consulta tasas BCV oficiales con failover redundante ante caídas del portal principal.',
+  export_evidence_dossier: 'Empaqueta y exporta expedientes forenses firmados con SHA-256 al Evidence Vault.',
+  list_evidence_vault: 'Lista paquetes probatorios archivados y sellos criptográficos en el Evidence Vault.',
+  supabase_crm_query: 'Consulta registros sincronizados del CRM Agencia 360 y tesorería multi-sede en Supabase.',
+};
+
+function mapTools(names: readonly string[]): FallbackTool[] {
+  return names.map((name) => ({
+    name,
+    description: TOOL_DESCRIPTIONS[name] ?? `Herramienta MCP determinista (${name}).`,
+  }));
+}
+
+function buildServer(
+  id: string,
+  name: string,
+  category: McpServerRuntimeInfo['category'],
+  toolNames: readonly string[],
+  resources: { uri: string; name: string }[],
+): McpServerRuntimeInfo {
+  const tools = mapTools(toolNames);
+  return {
+    id,
+    name,
+    category,
     status: 'ONLINE',
     transport: 'stdio',
-    toolCount: 15,
-    resourceCount: 5,
+    toolCount: tools.length,
+    resourceCount: resources.length,
     uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'calculate_spread',
-        description: 'Calcula el spread bruto, comisiones deducibles y spread neto porcentual.',
-      },
-      {
-        name: 'evaluate_trade_risk',
-        description:
-          'Evalúa la propuesta contra las 6 reglas institucionales de control de capital.',
-      },
-      {
-        name: 'simulate_trade_impact',
-        description: 'Simula el impacto de la orden en la liquidez y límites diarios.',
-      },
-      {
-        name: 'forecast_volatility_window',
-        description: 'Predice dinámica de spread a 2h con ciclos de intervención del BCV.',
-      },
-      {
-        name: 'trigger_killswitch',
-        description: 'Detiene inmediatamente todas las operaciones (Human-in-the-Loop).',
-      },
-      {
-        name: 'add_operation_entry',
-        description: 'Asienta una nueva operación en el Ledger contable (Human-in-the-Loop).',
-      },
-      {
-        name: 'scan_synthetic_stable_arbitrage',
-        description: 'Rastrea oportunidades de arbitraje sintético entre curvas de stablecoins y libros P2P locales.',
-      },
-      {
-        name: 'audit_distressed_liquidity_sniper',
-        description: 'Audita y absorbe liquidez distressed o fat-fingers descalzados en libros P2P.',
-      },
-      {
-        name: 'query_otc_darkpool_spread',
-        description: 'Compara arbitrajes entre exchanges retail y taquillas OTC de efectivo físico.',
-      },
-      {
-        name: 'route_fintech_payroll_settlement',
-        description: 'Enruta liquidaciones de nóminas remotas internacionales (Deel, Wise, Payoneer) a USDT o VES.',
-      },
-      {
-        name: 'recommend_counterparty_yield_price',
-        description: 'Personaliza spreads y cotizaciones según tiempo de liberación y volumen de la contraparte.',
-      },
-      {
-        name: 'process_concierge_inquiry',
-        description: 'Atiende consultas conversacionales de WhatsApp/Telegram y genera cotizaciones garantizadas.',
-      },
-      {
-        name: 'predict_bcv_macro_regime',
-        description: 'Predice regímenes de intervención del BCV y directivas de desvalorización de inventarios.',
-      },
-      {
-        name: 'optimize_treasury_idle_yield',
-        description: 'Optimiza el barrido de capital ocioso a bóvedas de rendimiento flexible en horas bajas.',
-      },
-      {
-        name: 'execute_browser_operator_task',
-        description: 'Compila tareas de navegación web para conciliación bancaria y extracción de estados.',
-      },
+    tools,
+    resources,
+  };
+}
+
+/**
+ * Full 14-domain / 72-unique-tool fallback catalog mirrored from
+ * `packages/mcp-server/src/tools/index.ts` (`MCP_TOOLS_BY_SERVER`) and
+ * `electron/main/mcp-host.ts` (`SERVER_DOMAIN_CATALOG`).
+ */
+export const FALLBACK_MCP_SERVERS: McpServerRuntimeInfo[] = [
+  buildServer(
+    'p2p-decisor',
+    'P2P Decisor — Gateway Maestro',
+    'master',
+    [
+      'calculate_spread',
+      'evaluate_trade_risk',
+      'simulate_trade_impact',
+      'forecast_volatility_window',
+      'trigger_killswitch',
+      'add_operation_entry',
+      'scan_synthetic_stable_arbitrage',
+      'audit_distressed_liquidity_sniper',
+      'query_otc_darkpool_spread',
+      'route_fintech_payroll_settlement',
+      'recommend_counterparty_yield_price',
+      'process_concierge_inquiry',
+      'predict_bcv_macro_regime',
+      'optimize_treasury_idle_yield',
+      'execute_browser_operator_task',
+      'evaluate_fx_desk_plan',
+      'f360_get_treasury_summary',
+      'f360_analyze_cashea_capacity',
+      'f360_simulate_cashea_ally_margin',
+      'f360_check_pyme_drawers_and_stock',
+      'f360_generate_quote_estimate',
+      'f360_audit_overdue_and_runway',
+      'sqlite_query_ledger',
+      'sqlite_audit_summary',
+      'omnichannel_inbox_status',
+      'verify_trc20_usdt_tx',
+      'inspect_tron_wallet_live',
+      'probe_ve_bank_portal_live',
+      'list_binance_merchant_ads',
+      'execute_binance_merchant_sapi',
+      'verify_evm_stablecoin_tx',
+      'fetch_bcv_official_failover',
+      'export_evidence_dossier',
+      'list_evidence_vault',
+      'supabase_crm_query',
     ],
-    resources: [
+    [
       { uri: 'p2p://risk/live-status', name: 'Estado del Kill-Switch y Modo Seguro' },
       { uri: 'p2p://risk/rules', name: 'Catálogo de Reglas Institucionales' },
       { uri: 'p2p://ledger/recent', name: 'Últimas Operaciones del Ledger' },
       { uri: 'p2p://market/cotizave/rates', name: 'Tasas Oficiales y Brecha CotizaVe' },
       { uri: 'p2p://risk/zk-mesh/stats', name: 'Estadísticas de la Red Federada ZK' },
     ],
-  },
-  {
-    id: 'p2p-aml-forensics',
-    name: 'AML & On-Chain Forensics 🔍',
-    category: 'seguridad',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 5,
-    resourceCount: 2,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'screen_wallet_address',
-        description: 'Evalúa el riesgo AML on-chain de una dirección cripto (TRC20, ERC20, BEP20).',
-      },
-      {
-        name: 'inspect_tx_taint',
-        description:
-          'Inspecciona el grado de contaminación y saltos a mixers en hashes blockchain.',
-      },
-      {
-        name: 'check_counterparty_blacklist',
-        description:
-          'Consulta listas negras locales SQLite por cédula, teléfono o cuenta ante estafas de triangulación.',
-      },
-      {
-        name: 'register_blacklisted_entity',
-        description:
-          'Registra entidades sospechosas o fraudulentas en la lista negra local (Human-in-the-Loop).',
-      },
-      {
-        name: 'audit_and_risk_analytics',
-        description:
-          'Audita expediente forense integral de riesgo y genera dictamen institucional de cumplimiento.',
-      },
+  ),
+  buildServer(
+    'p2p-multi-exchange',
+    'Market Microstructure & Multi-Exchange',
+    'mercado',
+    [
+      'get_binance_p2p_orderbook',
+      'fetch_cross_exchange_spread',
+      'detect_usdt_depeg',
+      'recommend_competitive_pricing',
+      'analyze_orderbook_pressure',
+      'scan_synthetic_stable_arbitrage',
+      'audit_distressed_liquidity_sniper',
+      'query_otc_darkpool_spread',
     ],
-    resources: [
-      { uri: 'p2p://aml/sanctions-db', name: 'Base de Billeteras y Direcciones Sancionadas' },
-      { uri: 'p2p://aml/taint-thresholds', name: 'Umbrales Institucionales de Contaminación' },
-    ],
-  },
-  {
-    id: 'p2p-multi-exchange',
-    name: 'Multi-Exchange P2P & Arbitraje 🌐',
-    category: 'mercado',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 5,
-    resourceCount: 2,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'get_binance_p2p_orderbook',
-        description: 'Profundidad en vivo del libro P2P de Binance para VES/USDT.',
-      },
-      {
-        name: 'fetch_cross_exchange_spread',
-        description: 'Compara precios P2P en tiempo real entre Binance, Bybit y El Dorado.',
-      },
-      {
-        name: 'detect_usdt_depeg',
-        description: 'Detección de despegue de paridad de USDT (< 0.998 o > 1.002).',
-      },
-      {
-        name: 'recommend_competitive_pricing',
-        description: 'Precios óptimos para situarse en el Top 3 con margen objetivo.',
-      },
-      {
-        name: 'analyze_orderbook_pressure',
-        description: 'Presión compradora vs vendedora a nivel de microestructura.',
-      },
-    ],
-    resources: [
+    [
       { uri: 'p2p://market/cross-exchange/depth', name: 'Profundidad Multi-Mercado Unificada' },
       { uri: 'p2p://market/arbitrage-matrix', name: 'Matriz de Oportunidades Cruzadas' },
     ],
-  },
-  {
-    id: 'p2p-bank-sentinel',
-    name: 'Conciliación Bancaria & Webhook 🏦',
-    category: 'bancos',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 3,
-    resourceCount: 2,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'verify_inbound_transfer',
-        description:
-          'Concilia instantáneamente transferencias o PagoMóvil verificando referencia y monto.',
-      },
-      {
-        name: 'check_bank_operational_status',
-        description:
-          'Monitorea en tiempo real fallas bancarias locales y emite órdenes de PAUSA preventiva.',
-      },
-      {
-        name: 'audit_payment_proof_ocr',
-        description:
-          'Audita comprobantes de pago mediante OCR y verifica titularidad y monto exacto contra la orden.',
-      },
+  ),
+  buildServer(
+    'p2p-macro-predictor',
+    'Mesa BCV & Macro Predictor',
+    'tasas',
+    [
+      'get_bcv_rates',
+      'fetch_bcv_official_failover',
+      'get_parallel_rates',
+      'calculate_rate_gap',
+      'check_bcv_intervention_window',
+      'autofill_trade_reference',
+      'predict_bcv_macro_regime',
+      'evaluate_fx_desk_plan',
     ],
-    resources: [
-      { uri: 'p2p://banking/clearing-feed', name: 'Cámara de Compensación y Pagos Entrantes' },
-      { uri: 'p2p://banking/accounts-status', name: 'Disponibilidad de Canales Bancarios' },
-    ],
-  },
-  {
-    id: 'p2p-dispute-dossier',
-    name: 'Dossier Forense & Apelaciones AI ⚖️',
-    category: 'legal',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 1,
-    resourceCount: 2,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'compile_dispute_dossier',
-        description:
-          'Genera un expediente forense en PDF con sellos SHA-256 para ganar apelaciones.',
-      },
-    ],
-    resources: [
-      { uri: 'p2p://legal/appeal-templates', name: 'Plantillas de Argumentación Legal P2P' },
-      { uri: 'p2p://legal/dispute-archive', name: 'Historial de Apelaciones Resueltas' },
-    ],
-  },
-  {
-    id: 'p2p-sudeban-radar',
-    name: 'Radar Anti-SUDEBAN & Velocidad 🛡️',
-    category: 'compliance',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 1,
-    resourceCount: 2,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'evaluate_account_saturation',
-        description:
-          'Monitorea la velocidad transaccional y cupos bancarios para prevenir bloqueos.',
-      },
-    ],
-    resources: [
-      {
-        uri: 'p2p://compliance/sudeban-limits',
-        name: 'Límites Regulatorios y Circulares Vigentes',
-      },
-      { uri: 'p2p://compliance/account-scores', name: 'Scoring de Salud de Cuentas Bancarias' },
-    ],
-  },
-  {
-    id: 'p2p-portfolio-risk',
-    name: 'Gestión de Portafolio & Coberturas 💼',
-    category: 'portafolio',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 5,
-    resourceCount: 2,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'calculate_delta_neutral_hedge',
-        description: 'Calcula la cobertura corta sintética para inventarios en bolívares.',
-      },
-      {
-        name: 'stress_test_portfolio',
-        description: 'Simula escenarios de devaluación y caída de solvencia.',
-      },
-      {
-        name: 'rebalance_capital_allocation',
-        description: 'Distribución óptima de capital entre operadores y prevención de pitufeo.',
-      },
-      {
-        name: 'audit_counterparty_exposure',
-        description: 'Audita concentración por contraparte y patrones de triangulación.',
-      },
-      {
-        name: 'project_compound_runway',
-        description: 'Proyección de crecimiento con interés compuesto y límites bancarios.',
-      },
-    ],
-    resources: [
-      { uri: 'p2p://portfolio/stress-scenarios', name: 'Escenarios de Stress Testing' },
-      { uri: 'p2p://portfolio/allocation', name: 'Distribución de Capital' },
-    ],
-  },
-  {
-    id: 'p2p-omnichannel',
-    name: 'Concierge Omnicanal & OTC 💬',
-    category: 'operaciones',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 3,
-    resourceCount: 2,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'dispatch_order_instructions',
-        description:
-          'Despacha coordenadas bancarias e instrucciones seguras vía Telegram o WhatsApp.',
-      },
-      {
-        name: 'send_multichannel_alert',
-        description: 'Despacha alertas proactivas a Telegram/WhatsApp con botones interactivos.',
-      },
-      {
-        name: 'process_remote_sentinel_command',
-        description:
-          'Procesa instrucciones de texto o voz asentando compras/ventas directamente en el Ledger.',
-      },
-    ],
-    resources: [
-      { uri: 'p2p://omnichannel/active-chats', name: 'Sesiones de Chat con Contrapartes VIP' },
-      { uri: 'p2p://omnichannel/dispatch-logs', name: 'Bitácora de Notificaciones Enviadas' },
-    ],
-  },
-  {
-    id: 'p2p-macro-predictor',
-    name: 'Monitor Macro & Dólar Venezuela 🇻🇪',
-    category: 'tasas',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 5,
-    resourceCount: 3,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'get_bcv_rates',
-        description: 'Tasas oficiales BCV (USD, EUR) y fecha de valor efectiva.',
-      },
-      {
-        name: 'get_parallel_rates',
-        description: 'Cotizaciones de EnParaleloVzla, CotizaVe y CriptoNoticias.',
-      },
-      {
-        name: 'calculate_rate_gap',
-        description: 'Brecha oficial vs. paralelo y riesgo de distorsión cambiaria.',
-      },
-      {
-        name: 'check_bcv_intervention_window',
-        description: 'Estado de la ventana de subastas del BCV (09:00 - 13:00 VET).',
-      },
-      {
-        name: 'autofill_trade_reference',
-        description: 'Precio sugerido de apertura optimizado según punto medio y margen.',
-      },
-    ],
-    resources: [
+    [
       { uri: 'p2p://rates/bcv', name: 'Tasas Oficiales BCV' },
       { uri: 'p2p://rates/parallel', name: 'Monitores Paralelos Consolidados' },
       { uri: 'p2p://rates/gap-analysis', name: 'Análisis de Brecha y Ciclo BCV' },
     ],
-  },
-  {
-    id: 'p2p-google-workspace',
-    name: 'Google Workspace & Cloud Vault ☁️',
-    category: 'cloud',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 3,
-    resourceCount: 2,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'gdrive_backup_receipt',
-        description: 'Respalda y organiza comprobantes de pago escaneados en Google Drive.',
-      },
-      {
-        name: 'gsheets_sync_trade',
-        description: 'Sincroniza una operación del Ledger en tiempo real en Google Sheets.',
-      },
-      {
-        name: 'gdrive_sync_db_backup',
-        description: 'Genera y respalda un snapshot contable en Google Drive.',
-      },
+  ),
+  buildServer(
+    'p2p-finance-360',
+    'Finanzas 360 & Tesorería Pyme',
+    'finanzas',
+    [
+      'f360_get_treasury_summary',
+      'f360_analyze_cashea_capacity',
+      'f360_simulate_cashea_ally_margin',
+      'f360_check_pyme_drawers_and_stock',
+      'f360_generate_quote_estimate',
+      'f360_audit_overdue_and_runway',
     ],
-    resources: [
-      { uri: 'p2p://cloud/gdrive/receipts', name: 'Directorio de Comprobantes en Drive' },
-      { uri: 'p2p://cloud/gsheets/ledger', name: 'Hoja Maestra de Operaciones P2P' },
+    [
+      { uri: 'p2p://finance360/treasury-summary', name: 'Resumen Consolidado de Bóvedas' },
+      { uri: 'p2p://finance360/cashea-pyme', name: 'Capacidad Cashea & Stock Pyme' },
     ],
-  },
-  {
-    id: 'p2p-counterparty-mesh',
-    name: 'Inteligencia ZK & Lista Negra 🛡️',
-    category: 'seguridad',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 2,
-    resourceCount: 2,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'consult_zk_market_mesh',
-        description: 'Consulta listas negras federadas con hashes ciegos (Zero-Knowledge).',
-      },
-      {
-        name: 'lookup_counterparty_reputation',
-        description: 'Consulta reputación y antecedentes de fraude de cédulas/cuentas.',
-      },
+  ),
+  buildServer(
+    'p2p-ad-automaker',
+    'Ad Auto-Maker & Merchant SAPI',
+    'operaciones',
+    [
+      'evaluate_ad_repricing',
+      'publish_ad_price',
+      'toggle_ad_status',
+      'audit_ad_competitiveness',
+      'list_binance_merchant_ads',
+      'execute_binance_merchant_sapi',
     ],
-    resources: [
+    [
+      { uri: 'p2p://ads/repricer-status', name: 'Estado del Repricer y Guardarraíles de Publicación' },
+    ],
+  ),
+  buildServer(
+    'p2p-portfolio-risk',
+    'Portfolio Risk & Hedging Quant',
+    'portafolio',
+    [
+      'calculate_delta_neutral_hedge',
+      'stress_test_portfolio',
+      'rebalance_capital_allocation',
+      'audit_counterparty_exposure',
+      'project_compound_runway',
+      'optimize_treasury_idle_yield',
+    ],
+    [
+      { uri: 'p2p://portfolio/stress-scenarios', name: 'Escenarios de Stress Testing' },
+      { uri: 'p2p://portfolio/allocation', name: 'Distribución de Capital' },
+    ],
+  ),
+  buildServer(
+    'p2p-aml-forensics',
+    'AML Forensics & Blockchain Intel',
+    'seguridad',
+    [
+      'screen_wallet_address',
+      'inspect_tx_taint',
+      'verify_trc20_usdt_tx',
+      'inspect_tron_wallet_live',
+      'verify_evm_stablecoin_tx',
+      'check_counterparty_blacklist',
+      'register_blacklisted_entity',
+      'audit_and_risk_analytics',
+    ],
+    [
+      { uri: 'p2p://aml/sanctions-db', name: 'Base de Billeteras y Direcciones Sancionadas' },
+      { uri: 'p2p://aml/taint-thresholds', name: 'Umbrales Institucionales de Contaminación' },
+    ],
+  ),
+  buildServer(
+    'p2p-bank-sentinel',
+    'Bank Sentinel & OCR Forense',
+    'bancos',
+    [
+      'verify_inbound_transfer',
+      'check_bank_operational_status',
+      'probe_ve_bank_portal_live',
+      'audit_payment_proof_ocr',
+      'execute_browser_operator_task',
+      'evaluate_fx_desk_plan',
+    ],
+    [
+      { uri: 'p2p://banking/clearing-feed', name: 'Cámara de Compensación y Pagos Entrantes' },
+      { uri: 'p2p://banking/accounts-status', name: 'Disponibilidad de Canales Bancarios' },
+    ],
+  ),
+  buildServer(
+    'p2p-omnichannel',
+    'Omnichannel Bot (Telegram & WhatsApp)',
+    'operaciones',
+    [
+      'dispatch_order_instructions',
+      'send_multichannel_alert',
+      'omnichannel_inbox_status',
+      'process_remote_sentinel_command',
+      'process_concierge_inquiry',
+      'route_fintech_payroll_settlement',
+    ],
+    [
+      { uri: 'p2p://omnichannel/active-chats', name: 'Sesiones de Chat con Contrapartes VIP' },
+      { uri: 'p2p://omnichannel/dispatch-logs', name: 'Bitácora de Notificaciones Enviadas' },
+    ],
+  ),
+  buildServer(
+    'p2p-sudeban-radar',
+    'SUDEBAN Saturation Radar',
+    'compliance',
+    ['evaluate_account_saturation'],
+    [
+      { uri: 'p2p://compliance/sudeban-limits', name: 'Límites Regulatorios y Circulares Vigentes' },
+      { uri: 'p2p://compliance/account-scores', name: 'Scoring de Salud de Cuentas Bancarias' },
+    ],
+  ),
+  buildServer(
+    'p2p-dispute-dossier',
+    'Dispute Dossier & Legal Evidence',
+    'legal',
+    ['compile_dispute_dossier', 'export_evidence_dossier', 'list_evidence_vault'],
+    [
+      { uri: 'p2p://legal/appeal-templates', name: 'Plantillas de Argumentación Legal P2P' },
+      { uri: 'p2p://legal/dispute-archive', name: 'Historial de Apelaciones Resueltas' },
+    ],
+  ),
+  buildServer(
+    'p2p-counterparty-mesh',
+    'Counterparty Mesh & Yield',
+    'seguridad',
+    [
+      'consult_zk_market_mesh',
+      'lookup_counterparty_reputation',
+      'recommend_counterparty_yield_price',
+    ],
+    [
       { uri: 'p2p://mesh/reputation-index', name: 'Índice de Reputación Federada ZK' },
       { uri: 'p2p://mesh/blacklist-feed', name: 'Lista Negra Consensuada' },
     ],
-  },
-  {
-    id: 'p2p-ad-automaker',
-    name: 'P2P Ad Automaker / Repricer 🚀',
-    category: 'mercado',
-    status: 'ONLINE',
-    transport: 'stdio',
-    toolCount: 4,
-    resourceCount: 1,
-    uptimeSeconds: 3600,
-    tools: [
-      {
-        name: 'evaluate_ad_repricing',
-        description:
-          'Evalúa microestructura, anti-spoofing, Regla de Oro y circuit breakers para calcular el precio óptimo del anuncio.',
-      },
-      {
-        name: 'publish_ad_price',
-        description:
-          'Publica o actualiza precio en Binance/Bybit con guardarraíles anti-fat-finger y modo Dry-Run.',
-      },
-      {
-        name: 'toggle_ad_status',
-        description:
-          'Conmuta estado de anuncios P2P (PAUSE, RESUME, CLOSE) ante saturación bancaria o intervención BCV.',
-      },
-      {
-        name: 'audit_ad_competitiveness',
-        description:
-          'Audita posición competitiva, detecta undercutting y evalúa brecha respecto al TOP objetivo.',
-      },
+  ),
+  buildServer(
+    'p2p-google-workspace',
+    'Google Workspace Cloud (Drive/Sheets)',
+    'cloud',
+    ['gdrive_backup_receipt', 'gsheets_sync_trade', 'gdrive_sync_db_backup', 'supabase_crm_query'],
+    [
+      { uri: 'p2p://cloud/gdrive/receipts', name: 'Directorio de Comprobantes en Drive' },
+      { uri: 'p2p://cloud/gsheets/ledger', name: 'Hoja Maestra de Operaciones P2P' },
     ],
-    resources: [
-      {
-        uri: 'p2p://ads/repricer-status',
-        name: 'Estado del Repricer y Guardarraíles de Publicación',
-      },
+  ),
+  buildServer(
+    'p2p-arbitrage-engine',
+    'Arbitrage Engine (Synthetic & L2)',
+    'mercado',
+    [
+      'calculate_spread',
+      'evaluate_trade_risk',
+      'simulate_trade_impact',
+      'get_binance_p2p_orderbook',
+      'fetch_cross_exchange_spread',
+      'detect_usdt_depeg',
+      'scan_synthetic_stable_arbitrage',
+      'audit_distressed_liquidity_sniper',
+      'query_otc_darkpool_spread',
     ],
-  },
+    [
+      { uri: 'p2p://arbitrage/synthetic-curves', name: 'Curvas Sintéticas de Stablecoins' },
+      { uri: 'p2p://arbitrage/otc-spreads', name: 'Diferenciales Retail vs Taquilla OTC' },
+    ],
+  ),
 ];

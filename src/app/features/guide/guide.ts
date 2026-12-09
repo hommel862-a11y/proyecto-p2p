@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { McpService } from '../../core/mcp.service';
+import { MCP_MASTER_SERVER_COUNT, MCP_MASTER_TOOL_COUNT } from '../../core/mcp/mcp-constants';
 import {
   VoiceDictationService,
   type ParsedFinance360VoiceCommand,
@@ -122,8 +123,8 @@ export class Guide {
   readonly roleOptions = GUIDE_ROLE_OPTIONS;
   readonly tierOptions = GUIDE_TIER_OPTIONS;
 
-  readonly masterMcpToolCount = 72;
-  readonly masterMcpDomainCount = 14;
+  readonly masterMcpToolCount = MCP_MASTER_TOOL_COUNT;
+  readonly masterMcpDomainCount = MCP_MASTER_SERVER_COUNT;
   readonly masterCoreModuleCount = 92;
   readonly masterCoreSpecCount = 95;
   readonly masterRouteCount = 19;

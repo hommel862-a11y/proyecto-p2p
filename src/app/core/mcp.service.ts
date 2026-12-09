@@ -18,7 +18,6 @@ import type {
   EvidenceVaultFileDto,
 } from '../../../electron/shared/types';
 import { FALLBACK_MCP_SERVERS } from './mcp/mcp-catalog';
-import { simulateMcpTool } from './mcp/mcp-fallbacks';
 
 export { FALLBACK_MCP_SERVERS };
 
@@ -485,6 +484,7 @@ export class McpService {
       recentAuditLogs: [dummyLog, ...cur.recentAuditLogs.slice(0, 49)],
     }));
 
+    const { simulateMcpTool } = await import('./mcp/mcp-fallbacks');
     const simulatedResult = simulateMcpTool(toolName, args, executionTimeMs);
 
     return {

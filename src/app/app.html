@@ -213,10 +213,10 @@
           <span>Agent Studio</span>
           <small class="nav-tag ai">SWARM</small>
         </a>
-        <a routerLink="/mcp" routerLinkActive="active" ariaCurrentWhenActive="page" data-tooltip="Centro MCP (45)">
+        <a routerLink="/mcp" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.data-tooltip]="'Centro MCP (' + mcpToolCount + ')'">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
           <span>Centro MCP</span>
-          <small class="nav-tag mcp">45</small>
+          <small class="nav-tag mcp">{{ mcpToolCount }}</small>
         </a>
         <a routerLink="/guide" routerLinkActive="active" ariaCurrentWhenActive="page" data-tooltip="Guía Institucional">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h11l5 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><polyline points="15 4 15 9 20 9"/><line x1="8" y1="13" x2="13" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
@@ -407,7 +407,7 @@
     </button>
   </nav>
 
-  <!-- Mobile Off-Canvas Drawer Sheet (Mobile-Lite: 6 desktop-only routes pruned) -->
+  <!-- Mobile Off-Canvas Drawer Sheet (Mobile-Lite: 5 desktop-only routes pruned) -->
   @if (mobileDrawerOpen()) {
     <div
       class="mobile-drawer-backdrop"
@@ -502,6 +502,11 @@
           <a routerLink="/risk" (click)="closeMobileDrawer()" routerLinkActive="active" class="drawer-link">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>
             <span>Reglas de Riesgo</span>
+          </a>
+          <a routerLink="/guide" (click)="closeMobileDrawer()" routerLinkActive="active" class="drawer-link">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h11l5 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><polyline points="15 4 15 9 20 9"/><line x1="8" y1="13" x2="13" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            <span>Guía Institucional</span>
+            <span class="apple-pill-mini font-mono">18</span>
           </a>
         </div>
       </div>

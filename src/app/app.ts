@@ -16,6 +16,7 @@ import { TelegramWorkerService } from './core/telegram-worker.service';
 import { PlatformCapabilityService } from './core/platform-capability.service';
 import { AuthService } from './core/auth.service';
 import { MobileVoiceAssistantComponent } from './shared/components/mobile-voice-assistant.component';
+import { MCP_MASTER_TOOL_COUNT } from './core/mcp/mcp-constants';
 
 export type AppTheme = 'dark' | 'apple-dark' | 'neon-pink' | 'light';
 export type SidebarToolsTab = 'quoting' | 'treasury';
@@ -47,6 +48,7 @@ export class App {
   readonly telegram = inject(TelegramWorkerService);
   readonly platform = inject(PlatformCapabilityService);
   readonly auth = inject(AuthService);
+  readonly mcpToolCount = MCP_MASTER_TOOL_COUNT;
   readonly mobileDrawerOpen = signal<boolean>(false);
   readonly voiceAssistantOpen = signal<boolean>(false);
   readonly sidebarCollapsed = signal<boolean>(this.initialSidebarCollapsed());

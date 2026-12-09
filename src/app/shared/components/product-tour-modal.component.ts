@@ -1,6 +1,7 @@
 import { Component, signal, output, inject, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
+import { MCP_MASTER_SERVER_COUNT, MCP_MASTER_TOOL_COUNT } from '../../core/mcp/mcp-constants';
 
 export interface TourCard {
   id: string;
@@ -48,11 +49,11 @@ export const TOUR_CARDS: TourCard[] = [
   {
     id: 'copilot',
     badge: '03 / INTELIGENCIA ARTIFICIAL',
-    title: 'Copiloto IA & Ecosistema MCP (52 Tools)',
-    subtitle: 'Estratega de banca privada con 52 herramientas cuantitativas y planes en 1 clic.',
+    title: `Copiloto IA & Ecosistema MCP (${MCP_MASTER_TOOL_COUNT} Tools)`,
+    subtitle: `Estratega de banca privada con ${MCP_MASTER_TOOL_COUNT} herramientas cuantitativas en ${MCP_MASTER_SERVER_COUNT} dominios y planes en 1 clic.`,
     image: 'assets/showcase/card-3-copilot-mcp.jpg',
     metrics: [
-      { label: 'Herramientas MCP', val: '52 Conectadas', desc: 'Microestructura, macro BCV y arbitraje' },
+      { label: 'Herramientas MCP', val: `${MCP_MASTER_TOOL_COUNT} Conectadas`, desc: `${MCP_MASTER_SERVER_COUNT} dominios: microestructura, macro BCV, F360 y arbitraje` },
       { label: 'Planes Tácticos', val: '1-Click Play', desc: 'SOP, cobertura delta-neutral y Earn' },
       { label: 'Transparencia', val: 'Honestidad de Datos', desc: 'Rótulos claros [EN VIVO] / [SIMULADO]' },
     ],

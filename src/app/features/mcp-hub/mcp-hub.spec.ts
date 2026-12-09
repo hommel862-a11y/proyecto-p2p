@@ -25,9 +25,11 @@ describe('McpHub Component', () => {
     expect(component.selectedCategory()).toBe('all');
   });
 
-  it('should list all registered MCP servers and tools', () => {
-    expect(component.filteredServers().length).toBe(FALLBACK_MCP_SERVERS.length);
-    expect(component.allTools().length).toBeGreaterThanOrEqual(8);
+  it('should list all 14 registered MCP servers and 72 unique tools', () => {
+    expect(FALLBACK_MCP_SERVERS.length).toBe(14);
+    expect(component.filteredServers().length).toBe(14);
+    expect(service.totalToolsCount()).toBe(72);
+    expect(component.allTools().length).toBe(72);
   });
 
   it('should filter servers by category', () => {

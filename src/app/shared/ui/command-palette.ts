@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { HotkeysService } from '../../core/hotkeys.service';
+import { MCP_MASTER_TOOL_COUNT } from '../../core/mcp/mcp-constants';
 import { AccountsService } from '../../core/accounts.service';
 import { ToastService } from '../../core/toast.service';
 
@@ -796,7 +797,7 @@ export class CommandPalette {
       },
       {
         id: 'nav-mcp-hub',
-        label: 'Centro MCP (45 Herramientas)',
+        label: `Centro MCP (${MCP_MASTER_TOOL_COUNT} Herramientas)`,
         icon: '🔌',
         hint: '/mcp',
         group: 'IA & AUTOMATIZACIÓN',
