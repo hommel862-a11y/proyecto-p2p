@@ -2,7 +2,7 @@
   <!-- ═══════════════════════════════════════════════════
        1. Apple Pro Main Header & Dynamic Island (Turno)
        ═══════════════════════════════════════════════════ -->
-  <header class="apple-main-header">
+  <header class="apple-main-header ai-liquid-glass">
     <div class="apple-title-group">
       <div class="apple-title-badge-row">
         <h2 class="apple-desk-title">Registro de Operaciones</h2>
@@ -78,13 +78,13 @@
        ═══════════════════════════════════════════════════ -->
   <div class="ops-kpi-grid">
     <!-- Card 1: Stock Abierto FIFO -->
-    <div class="ops-kpi-card kpi-gold" appSpatialTilt3d [tiltMaxDeg]="4">
+    <div class="ops-kpi-card kpi-gold ai-kpi-aura tone-gold" appSpatialTilt3d [tiltMaxDeg]="4">
       <div class="ops-kpi-top">
-        <span class="kpi-title" style="color: var(--gold-strong);">Stock Abierto (FIFO)</span>
+        <span class="kpi-title" style="color: var(--gold);">Stock Abierto (FIFO)</span>
         <span class="apple-pill-mini gold font-mono spatial-z-float">{{ summary().fifo.openLots.length }} LOTES</span>
       </div>
       <div class="ops-kpi-main spatial-z-mid">
-        <div class="kpi-metric font-mono" style="color: var(--gold-strong);">
+        <div class="kpi-metric font-mono ai-tabular" style="color: var(--gold);">
           {{ summary().fifo.openInventoryAmount | usdt }}
         </div>
         <svg class="ops-kpi-spark" viewBox="0 0 84 28" aria-hidden="true">
@@ -93,52 +93,60 @@
       </div>
       <div class="kpi-footer">
         <span class="text-muted">Exposición neta en libro</span>
-        <strong class="font-mono" style="color: var(--text);">{{ summary().exposure | usdt }}</strong>
+        <strong class="font-mono ai-tabular" style="color: var(--text);">{{ summary().exposure | usdt }}</strong>
       </div>
     </div>
 
     <!-- Card 2: Costo Promedio VWAP -->
-    <div class="ops-kpi-card kpi-info" appSpatialTilt3d [tiltMaxDeg]="4">
+    <div class="ops-kpi-card kpi-info ai-kpi-aura tone-violet" appSpatialTilt3d [tiltMaxDeg]="4">
       <div class="ops-kpi-top">
         <span class="kpi-title" style="color: var(--accent-2);">Costo Promedio VWAP</span>
         <span class="apple-pill-mini info font-mono spatial-z-float">BREAK-EVEN</span>
       </div>
-      <div class="kpi-metric font-mono spatial-z-mid" style="color: var(--text);">
+      <div class="kpi-metric font-mono ai-tabular spatial-z-mid" style="color: var(--text);">
         {{ summary().fifo.openInventoryAvgPriceVes > 0 ? (summary().fifo.openInventoryAvgPriceVes | ves) : '—' }}
       </div>
       <div class="kpi-footer">
         <span class="text-muted">Salida segura (+1.0%)</span>
-        <strong class="font-mono" style="color: var(--gold-strong);">{{ summary().fifo.openInventoryAvgPriceVes > 0 ? ((summary().fifo.openInventoryAvgPriceVes * 1.01) | num) + ' Bs' : '—' }}</strong>
+        <strong class="font-mono ai-tabular" style="color: var(--gold);">{{ summary().fifo.openInventoryAvgPriceVes > 0 ? ((summary().fifo.openInventoryAvgPriceVes * 1.01) | num) + ' Bs' : '—' }}</strong>
       </div>
     </div>
 
     <!-- Card 3: PnL Realizado FIFO -->
-    <div class="ops-kpi-card" appSpatialTilt3d [tiltMaxDeg]="4" [class.kpi-accent]="summary().pnlVes >= 0" [class.kpi-danger]="summary().pnlVes < 0">
+    <div
+      class="ops-kpi-card ai-kpi-aura"
+      appSpatialTilt3d
+      [tiltMaxDeg]="4"
+      [class.kpi-accent]="summary().pnlVes >= 0"
+      [class.kpi-danger]="summary().pnlVes < 0"
+      [class.tone-emerald]="summary().pnlVes >= 0"
+      [class.tone-danger]="summary().pnlVes < 0"
+    >
       <div class="ops-kpi-top">
         <span class="kpi-title" [style.color]="summary().pnlVes >= 0 ? 'var(--accent)' : 'var(--danger)'">PnL Realizado FIFO</span>
         <span class="apple-pill-mini font-mono spatial-z-float" [class.live]="summary().pnlVes >= 0" [class.badge-danger]="summary().pnlVes < 0">
           WIN {{ summary().fifo.winRatePct }}%
         </span>
       </div>
-      <div class="kpi-metric font-mono spatial-z-mid" [style.color]="summary().pnlVes >= 0 ? 'var(--accent)' : 'var(--danger)'">
+      <div class="kpi-metric font-mono ai-tabular spatial-z-mid" [style.color]="summary().pnlVes >= 0 ? 'var(--accent)' : 'var(--danger)'">
         {{ summary().pnlVes > 0 ? '+' : '' }}{{ summary().pnlVes | ves }}
       </div>
       <div class="kpi-footer">
         <span class="text-muted">Neto en cripto</span>
-        <strong class="font-mono" [style.color]="summary().pnlUsdt >= 0 ? 'var(--accent)' : 'var(--danger)'">
+        <strong class="font-mono ai-tabular" [style.color]="summary().pnlUsdt >= 0 ? 'var(--accent)' : 'var(--danger)'">
           {{ summary().pnlUsdt > 0 ? '+' : '' }}{{ summary().pnlUsdt | usdt }}
         </strong>
       </div>
     </div>
 
     <!-- Card 4: Disciplina Operativa & Anillo Radial -->
-    <div class="ops-kpi-card kpi-accent" appSpatialTilt3d [tiltMaxDeg]="4">
+    <div class="ops-kpi-card kpi-accent ai-kpi-aura tone-emerald" appSpatialTilt3d [tiltMaxDeg]="4">
       <div class="ops-kpi-top">
         <span class="kpi-title" style="color: var(--accent);">Disciplina Operativa</span>
         <span class="apple-pill-mini live font-mono spatial-z-float">AUDITADO</span>
       </div>
       <div class="ops-kpi-main spatial-z-mid">
-        <div class="kpi-metric font-mono" style="color: var(--accent);">
+        <div class="kpi-metric font-mono ai-tabular" style="color: var(--accent);">
           {{ summary().zeroErrorStreak }} <span style="font-size: 0.9rem; font-weight: 500; color: var(--muted);">ops</span>
         </div>
         <div class="ops-discipline-ring-wrap" [attr.aria-label]="'Disciplina ' + disciplinePct() + '%'">
@@ -197,7 +205,7 @@
       (submitForm)="submitFromUi()"
       (cancelEdit)="cancelEditOperation()" />
 
-    <aside class="ops-fifo-dock" aria-label="Gestión FIFO y SLA de Mesa">
+    <aside class="ops-fifo-dock ai-content-card" aria-label="Gestión FIFO y SLA de Mesa">
       <div class="ops-fifo-head">
         <div class="card-header-title">
           <span class="card-icon" aria-hidden="true">⚖️</span>

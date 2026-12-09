@@ -275,7 +275,7 @@ import type { Operation, Counterparty, TradeMatchRecord } from '@p2p/core';
         <div
           class="modal-backdrop"
           (click)="selectedReceipt.set(null)"
-          style="position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(10px); z-index: 99999; display: flex; align-items: center; justify-content: center; padding: 20px;"
+          style="position: fixed; inset: 0; background: color-mix(in srgb, var(--bg-0) 78%, transparent); backdrop-filter: blur(var(--blur-panel)); -webkit-backdrop-filter: blur(var(--blur-panel)); z-index: 99999; display: flex; align-items: center; justify-content: center; padding: 20px;"
         >
           <div
             class="terminal-card"
@@ -283,7 +283,7 @@ import type { Operation, Counterparty, TradeMatchRecord } from '@p2p/core';
             style="max-width: 480px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-lg);"
           >
             <div
-              style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border);"
+              style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line);"
             >
               <span
                 style="font-weight: 700; font-size: 0.9rem; color: var(--accent); display: flex; align-items: center; gap: 6px;"
@@ -304,7 +304,7 @@ import type { Operation, Counterparty, TradeMatchRecord } from '@p2p/core';
                 <img
                   [src]="receiptOp.receiptImage"
                   alt="Comprobante de pago"
-                  style="max-width: 100%; max-height: 52vh; border-radius: 8px; border: 1px solid var(--border); object-fit: contain; margin-bottom: 12px;"
+                  style="max-width: 100%; max-height: 52vh; border-radius: 8px; border: 1px solid var(--line); object-fit: contain; margin-bottom: 12px;"
                 />
               }
               <div
@@ -329,7 +329,7 @@ import type { Operation, Counterparty, TradeMatchRecord } from '@p2p/core';
               </div>
             </div>
             <div
-              style="padding: 10px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px;"
+              style="padding: 10px 16px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px;"
             >
               <button
                 type="button"

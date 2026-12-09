@@ -29,6 +29,13 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule],
+  styles: [
+    `
+      :host {
+        --ai-violet: color-mix(in srgb, var(--accent-2) 52%, var(--danger) 48%);
+      }
+    `,
+  ],
   template: `
     <div
       class="modal-backdrop"
@@ -45,7 +52,7 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
         style="max-width: 950px; width: 95vw; max-height: 90vh; overflow-y: auto;">
         
         <!-- Header -->
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; border-bottom: 1px solid var(--line); padding-bottom: 10px;">
           <div>
             <h3 id="modal-inv-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
               <span>🛡️</span> Facturación Fiscal y Blindaje Bancario (Invoice Engine)
@@ -78,7 +85,7 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
         </div>
 
         <!-- Template Style Selector -->
-        <div style="background: rgba(30, 41, 59, 0.4); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 16px;">
+        <div style="background: color-mix(in srgb, var(--panel-2) 78%, transparent); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 16px;">
           <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent); text-transform: uppercase; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
             <span>Plantilla de Facturación y Destino Bancario</span>
             <span style="font-size: 0.72rem; color: var(--muted); font-weight: normal;">Selecciona el formato según la entidad receptora</span>
@@ -87,9 +94,9 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
             <button
               type="button"
               class="btn"
-              [style.background]="selectedTemplate() === 'NEOBANK_USD' ? 'rgba(56, 189, 248, 0.2)' : 'var(--panel-2)'"
-              [style.borderColor]="selectedTemplate() === 'NEOBANK_USD' ? '#38bdf8' : 'var(--border)'"
-              [style.color]="selectedTemplate() === 'NEOBANK_USD' ? '#38bdf8' : 'var(--text)'"
+              [style.background]="selectedTemplate() === 'NEOBANK_USD' ? 'color-mix(in srgb, var(--accent-2) 18%, transparent)' : 'var(--panel-2)'"
+              [style.borderColor]="selectedTemplate() === 'NEOBANK_USD' ? 'var(--accent-2)' : 'var(--line)'"
+              [style.color]="selectedTemplate() === 'NEOBANK_USD' ? 'var(--accent-2)' : 'var(--text)'"
               style="text-align: left; padding: 10px; display: flex; flex-direction: column; gap: 4px;"
               (click)="selectedTemplate.set('NEOBANK_USD')">
               <div style="font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
@@ -103,9 +110,9 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
             <button
               type="button"
               class="btn"
-              [style.background]="selectedTemplate() === 'LOCAL_VES' ? 'rgba(234, 179, 8, 0.2)' : 'var(--panel-2)'"
-              [style.borderColor]="selectedTemplate() === 'LOCAL_VES' ? '#eab308' : 'var(--border)'"
-              [style.color]="selectedTemplate() === 'LOCAL_VES' ? '#eab308' : 'var(--text)'"
+              [style.background]="selectedTemplate() === 'LOCAL_VES' ? 'color-mix(in srgb, var(--gold) 18%, transparent)' : 'var(--panel-2)'"
+              [style.borderColor]="selectedTemplate() === 'LOCAL_VES' ? 'var(--gold)' : 'var(--line)'"
+              [style.color]="selectedTemplate() === 'LOCAL_VES' ? 'var(--gold)' : 'var(--text)'"
               style="text-align: left; padding: 10px; display: flex; flex-direction: column; gap: 4px;"
               (click)="selectedTemplate.set('LOCAL_VES')">
               <div style="font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
@@ -119,9 +126,9 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
             <button
               type="button"
               class="btn"
-              [style.background]="selectedTemplate() === 'CORPORATE_BRANDED' ? 'rgba(16, 185, 129, 0.2)' : 'var(--panel-2)'"
-              [style.borderColor]="selectedTemplate() === 'CORPORATE_BRANDED' ? '#10b981' : 'var(--border)'"
-              [style.color]="selectedTemplate() === 'CORPORATE_BRANDED' ? '#10b981' : 'var(--text)'"
+              [style.background]="selectedTemplate() === 'CORPORATE_BRANDED' ? 'color-mix(in srgb, var(--accent) 18%, transparent)' : 'var(--panel-2)'"
+              [style.borderColor]="selectedTemplate() === 'CORPORATE_BRANDED' ? 'var(--accent)' : 'var(--line)'"
+              [style.color]="selectedTemplate() === 'CORPORATE_BRANDED' ? 'var(--accent)' : 'var(--text)'"
               style="text-align: left; padding: 10px; display: flex; flex-direction: column; gap: 4px;"
               (click)="selectedTemplate.set('CORPORATE_BRANDED')">
               <div style="font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
@@ -159,7 +166,7 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
         }
 
         <!-- Issuer Profile Configuration -->
-        <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 16px;">
+        <div style="background: var(--row-bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 16px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
             <div style="font-size: 0.78rem; font-weight: 700; color: var(--gold); text-transform: uppercase;">
               Datos del Emisor Comercial (Tus datos fiscales)
@@ -170,7 +177,7 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
                 <img
                   [src]="issuer().logoDataUrl"
                   alt="Logo Corporativo"
-                  style="max-height: 24px; max-width: 60px; object-fit: contain; border-radius: 3px; background: white; padding: 2px;"
+                  style="max-height: 24px; max-width: 60px; object-fit: contain; border-radius: 3px; background: var(--panel); border: 1px solid var(--line); padding: 2px;"
                 />
                 <button
                   type="button"
@@ -259,14 +266,14 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
           </div>
 
           @if (previewInvoices().length === 0) {
-            <div style="padding: 24px; text-align: center; color: var(--muted); font-size: 0.85rem; border: 1px solid var(--border); border-radius: var(--radius);">
+            <div style="padding: 24px; text-align: center; color: var(--muted); font-size: 0.85rem; border: 1px solid var(--line); border-radius: var(--radius);">
               No hay operaciones de venta registradas para facturar. Realiza ventas o importa un CSV de Binance.
             </div>
           } @else {
-            <div style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius);">
+            <div style="max-height: 250px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius);">
               <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: left;">
                 <thead style="background: var(--panel-2); position: sticky; top: 0;">
-                  <tr style="border-bottom: 1px solid var(--border);">
+                  <tr style="border-bottom: 1px solid var(--line);">
                     <th style="padding: 6px 10px;">Factura #</th>
                     <th style="padding: 6px 10px;">Fecha</th>
                     <th style="padding: 6px 10px;">Cliente</th>
@@ -279,7 +286,7 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
                 </thead>
                 <tbody>
                   @for (inv of previewInvoices(); track inv.invoiceNumber) {
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+                    <tr style="border-bottom: 1px solid var(--line);">
                       <td style="padding: 6px 10px; font-family: monospace; color: var(--gold);">{{ inv.invoiceNumber }}</td>
                       <td style="padding: 6px 10px;">{{ inv.issueDate }}</td>
                       <td style="padding: 6px 10px; font-weight: 500;">{{ inv.client.name }}</td>
@@ -295,8 +302,8 @@ const ISSUER_STORAGE_KEY = 'p2p.invoice_engine.issuer_profile';
                       <td style="padding: 6px 10px; text-align: center;">
                         <span
                           class="badge"
-                          [style.background]="inv.ticketTier === 'LOW' ? 'rgba(56, 189, 248, 0.2)' : inv.ticketTier === 'MID' ? 'rgba(234, 179, 8, 0.2)' : 'rgba(168, 85, 247, 0.2)'"
-                          [style.color]="inv.ticketTier === 'LOW' ? '#38bdf8' : inv.ticketTier === 'MID' ? '#eab308' : '#c084fc'">
+                          [style.background]="inv.ticketTier === 'LOW' ? 'color-mix(in srgb, var(--accent-2) 18%, transparent)' : inv.ticketTier === 'MID' ? 'color-mix(in srgb, var(--gold) 18%, transparent)' : 'color-mix(in srgb, var(--ai-violet) 20%, transparent)'"
+                          [style.color]="inv.ticketTier === 'LOW' ? 'var(--accent-2)' : inv.ticketTier === 'MID' ? 'var(--gold)' : 'var(--ai-violet)'">
                           {{ inv.ticketTier }}
                         </span>
                       </td>

@@ -158,7 +158,7 @@ import { AutoBackupService } from '../../core/auto-backup.service';
       </div>
 
       <!-- Rolling 7-day auto-snapshots -->
-      <div style="margin-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 12px;">
+      <div style="margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px;">
         <div
           style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;"
         >

@@ -337,7 +337,7 @@ export type OpDraft = Omit<Operation, 'id' | 'timestamp'>;
           <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
             @if (qrCodeUrl(); as svg) {
               <div
-                style="background: #fff; padding: 8px; border-radius: 10px; display: inline-flex;"
+                style="background: var(--panel-2); border: 1px solid var(--line-strong); padding: 8px; border-radius: 10px; display: inline-flex;"
               >
                 <img
                   [src]="svg"
@@ -797,7 +797,7 @@ export type OpDraft = Omit<Operation, 'id' | 'timestamp'>;
               <img
                 [src]="form().receiptImage"
                 alt="Comprobante de pago"
-                style="max-height: 220px; max-width: 100%; border-radius: 8px; border: 1px solid var(--border); object-fit: contain;"
+                style="max-height: 220px; max-width: 100%; border-radius: 8px; border: 1px solid var(--line); object-fit: contain;"
               />
             </div>
           }
