@@ -252,7 +252,7 @@ export const PROJECT_METRICS_TABLE: readonly ProjectMetricRow[] = [
     area: 'Cobertura de Pruebas & Calidad',
     metric: 'Suites unitarias app, core, Electron, MCP y E2E Playwright',
     verifiedCount: '201+ specs unitarios / 12 E2E',
-    notes: '15 de 19 módulos operando bajo Spatial Liquid Glass en 4 temas tras esta guía.',
+    notes: '19 de 19 módulos operando bajo Spatial Liquid Glass en 4 temas y bundle inicial < 700 kB.',
   },
 ];
 
@@ -368,7 +368,7 @@ export const DESK_MODULE_DOCS: readonly DeskModuleGuide[] = [
     tier: 'execution',
     role: 'operations',
     mobileSupport: 'portrait-native',
-    glassStatus: 'custom-styles',
+    glassStatus: '4-theme-glass',
     badge: 'HUD & Kill-Switch',
     tagline: 'Centro de mando con visión situacional, gauge L2, flujo Sankey y parada de emergencia.',
     whyItMatters:
@@ -395,7 +395,7 @@ export const DESK_MODULE_DOCS: readonly DeskModuleGuide[] = [
     tier: 'execution',
     role: 'operations',
     mobileSupport: 'portrait-native',
-    glassStatus: 'custom-styles',
+    glassStatus: '4-theme-glass',
     badge: 'SQS & Shield',
     tagline: 'Radar en vivo de libros compra/venta con SQS, termómetro break-even y Microstructure Shield.',
     whyItMatters:
@@ -476,7 +476,7 @@ export const DESK_MODULE_DOCS: readonly DeskModuleGuide[] = [
     tier: 'execution',
     role: 'operations',
     mobileSupport: 'responsive',
-    glassStatus: 'custom-styles',
+    glassStatus: '4-theme-glass',
     badge: '3 Slots & Voz/FIFO',
     tagline: 'Terminal de alta velocidad con 3 formularios en paralelo, dictado por voz, parser SMS y liquidación FIFO.',
     whyItMatters:
@@ -640,7 +640,7 @@ export const DESK_MODULE_DOCS: readonly DeskModuleGuide[] = [
     tier: 'quoting',
     role: 'finance',
     mobileSupport: 'desktop-only',
-    glassStatus: 'custom-styles',
+    glassStatus: '4-theme-glass',
     badge: 'Interés Compuesto',
     tagline: 'Simulación exponencial de capital reinvertido a 3, 6 y 12 meses considerando límites bancarios reales.',
     whyItMatters:
