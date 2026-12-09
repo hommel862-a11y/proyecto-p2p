@@ -78,7 +78,7 @@
               <span class="apple-pill-mini muted">En Espera</span>
             </div>
             <div class="island-metrics text-muted">
-              <span>Iniciá tu sesión blindada para medir rotación y disciplina operativa</span>
+              <span>Inicia tu sesión blindada para medir rotación y disciplina operativa</span>
             </div>
           </div>
         </div>
@@ -202,12 +202,22 @@
       <button
         type="button"
         class="apple-segmented-tab"
+        [class.active]="activeTab() === 'skills'"
+        (click)="activeTab.set('skills')"
+      >
+        <span class="tab-icon">⚡</span>
+        <span>Skills &amp; MCP</span>
+        <span class="tab-count">{{ totalIntegratedSkillsCount }}</span>
+      </button>
+      <button
+        type="button"
+        class="apple-segmented-tab"
         [class.active]="activeTab() === 'agents'"
         (click)="activeTab.set('agents')"
       >
         <span class="tab-icon">🤖</span>
         <span>Agentes &amp; Riesgo</span>
-        <span class="tab-count">4</span>
+        <span class="tab-count">{{ swarmAgents().length }}</span>
       </button>
       <button
         type="button"
@@ -734,6 +744,194 @@
     </div>
           }
 
+          @case ('skills-hub') {
+    <!-- ═══════════════════════════════════════════════════
+         4A. Arquitectura Cuantitativa: 46 Financial Skills & Unified MCP Hub
+         ═══════════════════════════════════════════════════ -->
+    <section class="apple-card-section glass-tier-1 skills-hub-section" aria-label="Centro de Skills Financieras Integradas y Motor MCP">
+      <div class="apple-section-header">
+        <div class="apple-section-title-wrap">
+          <span class="apple-section-icon">⚡</span>
+          <div>
+            <h3 class="apple-section-title">
+              Motor Cuantitativo: {{ totalIntegratedSkillsCount }} Skills Integradas &amp; {{ mcpService.totalToolsCount() }} Tools MCP
+            </h3>
+            <p class="apple-section-subtitle">
+              6 familias modulares (Macro, Trading, Riesgo, Earn, Operaciones RPA y Research) conectadas a {{ mcpService.servers().length }} dominios MCP
+            </p>
+          </div>
+        </div>
+
+        <div class="apple-section-actions">
+          <span class="apple-pill-mini" [class.live]="mcpService.hasNativeTransport()" [class.gold]="!mcpService.hasNativeTransport()">
+            {{ mcpService.hasNativeTransport() ? '🟢 Electron IPC Nativo' : '⚖️ Simulación Web Fail-Closed' }}
+          </span>
+          <span class="apple-pill-mini muted font-mono">
+            Studio: {{ agentStudio.agents().length }} agentes
+          </span>
+          <button type="button" class="apple-pill-btn apple-btn-secondary" (click)="openDeskHub('/mcp')">
+            🔌 Abrir Centro MCP →
+          </button>
+          <button type="button" class="apple-pill-btn apple-btn-gold" (click)="openDeskHub('/agents')">
+            🧪 Agent Studio →
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick-Launch Desk Hub Shortcuts -->
+      <div class="hub-shortcuts-strip" role="navigation" aria-label="Accesos directos a módulos operativos">
+        <span class="hub-strip-label">Hubs Integrados:</span>
+        @for (hub of deskHubShortcuts; track hub.route) {
+          <button
+            type="button"
+            class="hub-shortcut-pill"
+            (click)="openDeskHub(hub.route)"
+          >
+            <span>{{ hub.icon }}</span>
+            <span>{{ hub.label }}</span>
+            <span class="apple-pill-mini muted font-mono">{{ hub.badge }}</span>
+          </button>
+        }
+      </div>
+
+      <!-- Family Filter Pills & Search -->
+      <div class="skills-filter-toolbar">
+        <div class="skills-family-pills" role="group" aria-label="Filtrar skills por familia">
+          <button
+            type="button"
+            class="skill-family-pill"
+            [class.active]="selectedSkillFamily() === 'all'"
+            (click)="setSelectedSkillFamily('all')"
+          >
+            <span>🌐</span>
+            <span>Todas ({{ totalIntegratedSkillsCount }})</span>
+          </button>
+          @for (fam of skillFamilies; track fam.id) {
+            <button
+              type="button"
+              class="skill-family-pill"
+              [class.active]="selectedSkillFamily() === fam.id"
+              (click)="setSelectedSkillFamily(fam.id)"
+            >
+              <span>{{ fam.icon }}</span>
+              <span>{{ fam.shortLabel }} ({{ skillCountsByFamily[fam.id] }})</span>
+            </button>
+          }
+        </div>
+
+        <div class="skill-search-wrap">
+          <input
+            type="search"
+            class="skill-search-input"
+            placeholder="🔍 Buscar skill (avellaneda, bcv, rpa, earn...)"
+            [value]="skillSearchQuery()"
+            (input)="skillSearchQuery.set($any($event.target).value)"
+            aria-label="Buscar habilidad financiera integrada"
+          />
+        </div>
+      </div>
+
+      <!-- Inline 1-Click Live MCP Audit Drawer -->
+      @if (activeSkillAuditResult(); as auditRes) {
+        <div class="skill-audit-drawer" [class.is-degraded]="auditRes.degraded" role="status">
+          <div class="audit-drawer-main">
+            <div class="audit-drawer-head">
+              <strong>⚡ {{ auditRes.skillTitle }}</strong>
+              <span class="apple-pill-mini muted font-mono">{{ auditRes.mcpToolName }}</span>
+              <span class="apple-pill-mini" [class.live]="!auditRes.degraded" [class.gold]="auditRes.degraded">
+                {{ auditRes.degraded ? 'REFERENCIAL / FAIL-CLOSED' : 'EN VIVO' }} · {{ auditRes.latencyMs }}ms
+              </span>
+            </div>
+            <p class="audit-drawer-summary font-mono">{{ auditRes.summary }}</p>
+          </div>
+          <button
+            type="button"
+            class="btn-close-clean"
+            (click)="activeSkillAuditResult.set(null)"
+            aria-label="Cerrar resultado de auditoría de skill"
+          >
+            ✕
+          </button>
+        </div>
+      }
+
+      <!-- 3-Column Bento Grid of Integrated Financial Skills -->
+      <div class="skills-bento-grid">
+        @for (skill of displayedIntegratedSkills(); track skill.id) {
+          <article class="skill-glass-card glass-tier-2">
+            <div>
+              <div class="skill-card-top">
+                <span class="apple-pill-mini gold font-mono">{{ skill.badge }}</span>
+                <span class="skill-card-id font-mono">{{ skill.id }}</span>
+              </div>
+              <h4 class="skill-card-title" style="margin-top: 0.45rem;">{{ skill.title }}</h4>
+            </div>
+
+            <p class="skill-card-desc">{{ skill.description }}</p>
+
+            <div class="skill-card-actions">
+              <button
+                type="button"
+                class="apple-pill-btn apple-btn-secondary btn-micro"
+                (click)="openDeskHub(skill.deskRoute)"
+              >
+                ↗ {{ skill.deskLabel }}
+              </button>
+
+              <div style="display: inline-flex; gap: 0.35rem; align-items: center;">
+                @if (skill.mcpToolName) {
+                  <button
+                    type="button"
+                    class="apple-pill-btn apple-btn-primary btn-micro"
+                    [disabled]="runningSkillAuditId() === skill.id"
+                    (click)="runDashboardSkillQuickAudit(skill)"
+                  >
+                    {{ runningSkillAuditId() === skill.id ? '⏳ Auditando...' : '⚡ Auditar MCP' }}
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="apple-pill-btn apple-btn-gold btn-micro"
+                  (click)="openSkillInCopilot(skill)"
+                >
+                  🧠 Copiloto
+                </button>
+              </div>
+            </div>
+          </article>
+        } @empty {
+          <div class="empty-ops-glass glass-tier-2" style="grid-column: 1 / -1;">
+            <p class="text-muted">No se encontraron skills que coincidan con "{{ skillSearchQuery() }}".</p>
+          </div>
+        }
+      </div>
+
+      @if (activeTab() !== 'skills' && filteredIntegratedSkills().length > displayedIntegratedSkills().length) {
+        <div class="skills-footer-row">
+          <span class="text-muted" style="font-size: 0.76rem;">
+            Mostrando <strong>{{ displayedIntegratedSkills().length }}</strong> skills insignia de <strong>{{ totalIntegratedSkillsCount }}</strong> integradas en el catálogo.
+          </span>
+          <div style="display: inline-flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button
+              type="button"
+              class="apple-pill-btn apple-btn-secondary"
+              (click)="showAllSkillsInOverview.set(!showAllSkillsInOverview())"
+            >
+              {{ showAllSkillsInOverview() ? '▴ Mostrar Top 6 Insignia' : '▾ Expandir todas aquí' }}
+            </button>
+            <button
+              type="button"
+              class="apple-pill-btn apple-btn-gold"
+              (click)="activeTab.set('skills')"
+            >
+              ⚡ Explorar las {{ totalIntegratedSkillsCount }} Skills Integradas →
+            </button>
+          </div>
+        </div>
+      }
+    </section>
+          }
+
           @case ('sankey') {
     <!-- ═══════════════════════════════════════════════════
          4B. Interactive Sankey Capital Flow & Movable Rail Nodes
@@ -1198,6 +1396,14 @@
           </div>
 
           <div class="apple-section-actions">
+            <span
+              class="apple-pill-mini font-mono"
+              [class.live]="hasLiveFxFeed()"
+              [class.gold]="!hasLiveFxFeed()"
+              title="Origen de tasas usadas en Inteligencia Macro"
+            >
+              {{ hasLiveFxFeed() ? '● Tasas en Vivo' : '⚖️ Referencia Local · Sin Feed en Vivo' }}
+            </span>
             <button
               type="button"
               class="apple-pill-btn apple-btn-gold"

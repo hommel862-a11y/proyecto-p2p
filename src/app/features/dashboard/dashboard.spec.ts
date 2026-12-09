@@ -552,4 +552,66 @@ describe('Dashboard', () => {
       (window as any).electron = origElectron;
     }
   });
+
+  it('starts with honest zero-fake swarmAgents telemetry before Electron IPC probe', () => {
+    const f = create();
+    const c = f.componentInstance;
+    // Initial signal state before ngOnInit/detectChanges must not contain fabricated metrics (148/92/230/45, 120ms)
+    expect(c.swarmAgents().every((a) => a.status === 'OFFLINE' && a.lastPingMs === 0 && a.decisionsCount === 0)).toBe(true);
+  });
+
+  it('integrates all 46 Financial Agent Skills across 6 families with Skills & MCP tab and filtering', () => {
+    const f = create();
+    f.detectChanges();
+    const c = f.componentInstance;
+    const text = String(f.nativeElement.textContent);
+
+    expect(c.totalIntegratedSkillsCount).toBe(46);
+    expect(c.allIntegratedSkills.length).toBe(46);
+    expect(text).toContain('Skills & MCP');
+    expect(text).toContain('Motor Cuantitativo: 46 Skills Integradas');
+
+    // Overview displays curated top 6 flagship skills to avoid clutter
+    expect(c.activeTab()).toBe('all');
+    expect(c.displayedIntegratedSkills().length).toBe(6);
+
+    // Switching to skills tab shows all 46 integrated skills
+    c.activeTab.set('skills');
+    f.detectChanges();
+    expect(c.displayedIntegratedSkills().length).toBe(46);
+
+    // Filtering by family and search narrows deterministically
+    c.setSelectedSkillFamily('trading');
+    f.detectChanges();
+    expect(c.displayedIntegratedSkills().length).toBe(9);
+
+    c.setSelectedSkillFamily('all');
+    c.skillSearchQuery.set('Finanzas 360');
+    f.detectChanges();
+    expect(c.displayedIntegratedSkills().some((s) => s.deskRoute === '/finanzas-360')).toBe(true);
+  });
+
+  it('runs 1-click skill audit against McpService and launches Copilot with skill prefill', async () => {
+    const f = create();
+    f.detectChanges();
+    const c = f.componentInstance;
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const forensicSkill = c.allIntegratedSkills.find((s) => s.id === 'audit_and_risk_analytics')!;
+    expect(forensicSkill).toBeDefined();
+
+    await c.runDashboardSkillQuickAudit(forensicSkill);
+    f.detectChanges();
+    expect(c.activeSkillAuditResult()?.skillId).toBe('audit_and_risk_analytics');
+    expect(c.activeSkillAuditResult()?.mcpToolName).toBe('audit_and_risk_analytics');
+
+    c.openSkillInCopilot(forensicSkill);
+    expect(navSpy).toHaveBeenCalledWith(
+      ['/copilot'],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ prefill: forensicSkill.copilotPrompt }),
+      }),
+    );
+  });
 });

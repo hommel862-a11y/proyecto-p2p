@@ -78,6 +78,15 @@ import {
   type WorkflowRailNodeId,
 } from './services/dashboard-layout.service';
 import { PlatformCapabilityService } from '../../core/platform-capability.service';
+import { AgentStudioService } from '../../core/agent-studio.service';
+import {
+  FINANCIAL_SKILLS_TOTAL_COUNT,
+  FINANCIAL_SKILL_FAMILIES,
+  INTEGRATED_FINANCIAL_SKILLS,
+  getSkillsCountByFamily,
+  type FinancialSkillCatalogEntry,
+  type FinancialSkillFamilyId,
+} from '../../core/financial-skills-catalog';
 import { MobileDashboardViewComponent } from './components/mobile-dashboard-view.component';
 
 export interface McpVolatilityForecastDto {
@@ -183,6 +192,7 @@ export class Dashboard implements OnInit, OnDestroy {
   readonly telegramService = inject(TelegramWorkerService);
   readonly spotMarketService = inject(SpotMarketService);
   readonly layoutService = inject(DashboardLayoutService);
+  readonly agentStudio = inject(AgentStudioService);
 
   readonly draggedSectionId = signal<DashboardSectionId | null>(null);
   readonly dragOverSectionId = signal<DashboardSectionId | null>(null);
@@ -193,7 +203,67 @@ export class Dashboard implements OnInit, OnDestroy {
     return this.telemetryService.refresh();
   }
 
-  readonly activeTab = signal<'all' | 'treasury' | 'agents' | 'performance'>('all');
+  readonly activeTab = signal<'all' | 'treasury' | 'skills' | 'agents' | 'performance'>('all');
+
+  /** 46 Financial Agent Skills Hub State (synchronized with electron/main/skills/*) */
+  readonly skillFamilies = FINANCIAL_SKILL_FAMILIES;
+  readonly totalIntegratedSkillsCount = FINANCIAL_SKILLS_TOTAL_COUNT;
+  readonly allIntegratedSkills = INTEGRATED_FINANCIAL_SKILLS;
+  readonly skillCountsByFamily = getSkillsCountByFamily();
+  readonly selectedSkillFamily = signal<'all' | FinancialSkillFamilyId>('all');
+  readonly skillSearchQuery = signal<string>('');
+  readonly showAllSkillsInOverview = signal<boolean>(false);
+  readonly runningSkillAuditId = signal<string | null>(null);
+  readonly activeSkillAuditResult = signal<{
+    skillId: string;
+    skillTitle: string;
+    mcpToolName: string;
+    latencyMs: number;
+    degraded: boolean;
+    summary: string;
+  } | null>(null);
+
+  readonly filteredIntegratedSkills = computed<readonly FinancialSkillCatalogEntry[]>(() => {
+    const family = this.selectedSkillFamily();
+    const q = this.skillSearchQuery().trim().toLowerCase();
+    return this.allIntegratedSkills.filter((skill) => {
+      if (family !== 'all' && skill.family !== family) return false;
+      if (!q) return true;
+      return (
+        skill.id.toLowerCase().includes(q) ||
+        skill.title.toLowerCase().includes(q) ||
+        skill.description.toLowerCase().includes(q) ||
+        skill.deskLabel.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  readonly displayedIntegratedSkills = computed<readonly FinancialSkillCatalogEntry[]>(() => {
+    const filtered = this.filteredIntegratedSkills();
+    const isFiltered =
+      this.selectedSkillFamily() !== 'all' || this.skillSearchQuery().trim().length > 0;
+    if (this.activeTab() === 'skills' || isFiltered || this.showAllSkillsInOverview()) {
+      return filtered;
+    }
+    const flagship = filtered.filter((s) => s.featuredInOverview);
+    return flagship.length > 0 ? flagship : filtered.slice(0, 6);
+  });
+
+  readonly deskHubShortcuts: readonly {
+    label: string;
+    icon: string;
+    route: string;
+    badge: string;
+  }[] = [
+    { label: 'Mesa BCV', icon: '🏦', route: '/mesa-bcv', badge: '14 Bancos' },
+    { label: 'Triangulación 3X', icon: '🔄', route: '/triangulation', badge: '3X & Cross' },
+    { label: 'Remesas FX', icon: '💸', route: '/remittances', badge: 'IGTF & Payroll' },
+    { label: 'Finanzas 360', icon: '🏛️', route: '/finanzas-360', badge: 'Cashea & Pyme' },
+    { label: 'Operaciones', icon: '📑', route: '/log', badge: 'FIFO & RPA' },
+    { label: 'Centro MCP', icon: '🔌', route: '/mcp', badge: '72 Tools' },
+    { label: 'Agent Studio', icon: '🧪', route: '/agents', badge: 'Sandbox' },
+    { label: 'Copiloto IA', icon: '🤖', route: '/copilot', badge: '8 LLMs' },
+  ];
 
   readonly treasuryDensity = signal<'bento' | 'compact'>(
     (this.storage.get<'bento' | 'compact'>('p2p.dashboard.treasuryDensity') as 'bento' | 'compact') ||
@@ -233,41 +303,41 @@ export class Dashboard implements OnInit, OnDestroy {
   readonly swarmAgents = signal<SwarmAgentDto[]>([
     {
       name: 'Sentinel Agent',
-      role: 'Vigilante de Mercado',
-      status: 'ONLINE',
-      lastPingMs: 120,
-      decisionsCount: 148,
+      role: 'Vigilante de Mercado (Trading & Macro)',
+      status: 'OFFLINE',
+      lastPingMs: 0,
+      decisionsCount: 0,
       icon: '🛡️',
-      description: 'Detección de shocks de liquidez, desbalance de órdenes y volatilidad.',
+      description: 'Microestructura L2, imbalance VPIN, ventanas BCV y choque de volatilidad 2h.',
     },
     {
       name: 'Strategist Agent',
-      role: 'Arquitecto de Rutas',
-      status: 'ONLINE',
-      lastPingMs: 95,
-      decisionsCount: 92,
+      role: 'Arquitecto de Rutas (Trading & Earn)',
+      status: 'OFFLINE',
+      lastPingMs: 0,
+      decisionsCount: 0,
       icon: '🧠',
-      description: 'Arbitraje algorítmico, cálculo VWAP y optimización de spreads netos.',
+      description: 'Avellaneda-Stoikov Maker, Nash Repricing, triangulación 3X y barrido Simple Earn.',
     },
     {
       name: 'Risk Gatekeeper',
-      role: 'Auditor de Riesgo',
-      status: 'ONLINE',
-      lastPingMs: 80,
-      decisionsCount: 230,
+      role: 'Auditor de Riesgo (Risk & SUDEBAN)',
+      status: 'OFFLINE',
+      lastPingMs: 0,
+      decisionsCount: 0,
       icon: '⚖️',
       description:
-        'Veto unilateral ante incumplimiento de Regla de Oro (>0.50%) o contraparte dudosa.',
+        'Veto por Regla de Oro (≥ 0.50%), saturación SUDEBAN, cobertura Delta-Neutral y Kelly.',
     },
     {
       name: 'Dispute Auditor',
-      role: 'Escudo Legal & Pagos',
-      status: 'ONLINE',
-      lastPingMs: 140,
-      decisionsCount: 45,
+      role: 'Escudo Legal & RPA (Operations)',
+      status: 'OFFLINE',
+      lastPingMs: 0,
+      decisionsCount: 0,
       icon: '🔍',
       description:
-        'Auditoría forense de recibos OCR, hashes de transferencia y expedientes de disputa.',
+        'Auditoría OCR de recibos, listas negras ZK-Mesh, conciliación RPA y dossieres de apelación.',
     },
   ]);
 
@@ -287,6 +357,13 @@ export class Dashboard implements OnInit, OnDestroy {
 
   readonly manualBcvRate = signal<number>(685.0);
   readonly manualParallelRate = signal<number>(815.0);
+
+  /** Honest live FX feed indicator (true only when Binance P2P, Cotizave, or MCP returns live quotes). */
+  readonly hasLiveFxFeed = computed<boolean>(() => {
+    const depth = this.binanceService.marketDepth();
+    const prov = this.cotizaveService.ratesProvenance();
+    return Boolean(depth?.bestBuyPrice || prov !== 'none' || this.mcpBcvRates()?.usd);
+  });
 
   readonly bcvIntelligence = computed<BcvMarketIntelligence>(() => {
     const depth = this.binanceService.marketDepth();
@@ -1367,11 +1444,221 @@ export class Dashboard implements OnInit, OnDestroy {
     kpis: 'Indicadores KPI & Simulador',
     'mesa-bcv': 'Mesa Cambiaria BCV',
     tactical: 'Cockpit Táctico (FIFO · L2 · Swarm IA)',
+    'skills-hub': 'Motor Cuantitativo (46 Skills & 72 MCP)',
     sankey: 'Flujo de Capital por Rieles (Sankey)',
     treasury: 'Tesorería & Rotación Anti-SUDEBAN',
     intelligence: 'Inteligencia Macro & Swarm',
     performance: 'Rendimiento 7D & Operaciones',
   };
+
+  setSelectedSkillFamily(family: 'all' | FinancialSkillFamilyId): void {
+    this.selectedSkillFamily.set(family);
+  }
+
+  openDeskHub(route: string): void {
+    void this.router.navigate([route]);
+  }
+
+  openSkillInCopilot(skill: FinancialSkillCatalogEntry): void {
+    void this.router.navigate(['/copilot'], {
+      queryParams: {
+        prefill: skill.copilotPrompt,
+      },
+    });
+  }
+
+  async runDashboardSkillQuickAudit(skill: FinancialSkillCatalogEntry): Promise<void> {
+    if (!skill.mcpToolName) {
+      this.openSkillInCopilot(skill);
+      return;
+    }
+
+    this.runningSkillAuditId.set(skill.id);
+    try {
+      const depth = this.binanceService.marketDepth();
+      const rates = this.cotizaveService.ratesByMarket();
+      const hasCotizave = this.cotizaveService.ratesProvenance() !== 'none';
+      const bcvRate =
+        (hasCotizave ? (rates['bcv']?.mid ?? rates['oficial']?.mid) : undefined) ??
+        this.mcpBcvRates()?.usd ??
+        undefined;
+      const parallelRate =
+        depth?.bestSellPrice ??
+        depth?.bestBuyPrice ??
+        (hasCotizave ? (rates['binance']?.ask ?? rates['binance']?.bid) : undefined) ??
+        this.mcpParallelRates()?.rate ??
+        undefined;
+      const fifo = this.fifoSummary();
+      const totalVesBalance = this.accountsService.treasurySummary().totalBalanceVes;
+      const args = this.buildRealObservedSkillArgs(skill.mcpToolName, {
+        depth,
+        bcvRate,
+        parallelRate,
+        fifoOpenUsdt: Math.max(0, fifo.openInventoryAmount),
+        fifoAvgCostVes: fifo.openInventoryAvgPriceVes,
+        totalVesBalance,
+      });
+
+      const res = await this.mcpService.testTool(
+        skill.mcpToolName,
+        args,
+        'DashboardSkillsHub',
+      );
+      const raw = (res.result ?? {}) as Record<string, unknown>;
+      const unavailableReason =
+        typeof raw['unavailableReason'] === 'string' ? raw['unavailableReason'] : null;
+      const fallbackReason =
+        typeof raw['rateStatus'] === 'string' && raw['rateStatus'] !== 'OK'
+          ? raw['rateStatus']
+          : null;
+      const degraded = Boolean(
+        raw['simulated'] || unavailableReason || fallbackReason || !res.success,
+      );
+
+      let summary: string;
+      if (!res.success) {
+        summary = res.error ?? 'Error al invocar la herramienta MCP.';
+      } else if (unavailableReason) {
+        summary = `Fail-closed (${unavailableReason}): se requieren lecturas reales en vivo (${String(raw['expectedSource'] ?? 'fuente nativa / feed en vivo')}).`;
+      } else {
+        summary = this.formatSkillAuditResult(skill.mcpToolName, raw);
+      }
+
+      this.activeSkillAuditResult.set({
+        skillId: skill.id,
+        skillTitle: skill.title,
+        mcpToolName: skill.mcpToolName,
+        latencyMs: res.executionTimeMs,
+        degraded,
+        summary,
+      });
+    } finally {
+      this.runningSkillAuditId.set(null);
+    }
+  }
+
+  private buildRealObservedSkillArgs(
+    toolName: string,
+    ctx: {
+      depth: ReturnType<BinanceP2pService['marketDepth']>;
+      bcvRate?: number;
+      parallelRate?: number;
+      fifoOpenUsdt: number;
+      fifoAvgCostVes: number;
+      totalVesBalance: number;
+    },
+  ): Record<string, unknown> {
+    switch (toolName) {
+      case 'calculate_spread':
+        return ctx.depth?.bestBuyPrice && ctx.depth?.bestSellPrice
+          ? {
+              buyPrice: ctx.depth.bestBuyPrice,
+              sellPrice: ctx.depth.bestSellPrice,
+              makerFeePct: 0.25,
+              takerFeePct: 0,
+            }
+          : {};
+      case 'predict_bcv_macro_regime':
+      case 'forecast_volatility_window':
+        return ctx.bcvRate && ctx.parallelRate
+          ? {
+              bcvOfficialRate: ctx.bcvRate,
+              parallelMarketRate: ctx.parallelRate,
+              bcvRate: ctx.bcvRate,
+              parallelRate: ctx.parallelRate,
+            }
+          : {};
+      case 'evaluate_fx_desk_plan':
+        return {
+          ...(ctx.bcvRate ? { bcvOfficialRateVes: ctx.bcvRate } : {}),
+          ...(ctx.parallelRate ? { p2pSellRateVes: ctx.parallelRate } : {}),
+          ...(ctx.totalVesBalance > 0 ? { capitalVes: ctx.totalVesBalance } : {}),
+          modality: 'MENUDEO_BCV',
+        };
+      case 'audit_and_risk_analytics':
+        return {
+          timeframeDays: 7,
+          minSpreadThresholdPct: 0.5,
+          focusArea: 'ALL',
+          sampleEvents: this.audit.events(),
+          sampleOperations: this.ops().map((o) => ({
+            timestamp: o.timestamp,
+            type: o.type,
+            cryptoAmount: o.usdtAmount,
+            vesAmount: o.vesAmount,
+            price: o.price,
+            fees: o.fees,
+            errorFree: o.errorFree,
+          })),
+        };
+      case 'optimize_treasury_idle_yield':
+        return {
+          totalUsdtInventory: ctx.fifoOpenUsdt,
+          currentlyCommittedUsdt: 0,
+          flexibleApyPct: 10.5,
+          minimumSafetyBufferUsd: 500,
+        };
+      case 'calculate_delta_neutral_hedge':
+        return {
+          vesBalance: Math.max(0, ctx.totalVesBalance),
+          ...(ctx.parallelRate ? { usdtReferencePrice: ctx.parallelRate } : {}),
+          targetHedgePct: 100,
+        };
+      case 'evaluate_trade_risk':
+        return {
+          tradeAmountUsdt: this.simTicketUsdt(),
+          counterpartyScore: 85,
+          currentCapitalUsdt:
+            ctx.fifoOpenUsdt +
+            (ctx.parallelRate && ctx.parallelRate > 0 ? ctx.totalVesBalance / ctx.parallelRate : 0),
+          ...(ctx.depth ? { currentSpreadPct: ctx.depth.spreadPct } : {}),
+          openOps: this.dashboard().today.exposure !== 0 ? 1 : 0,
+          dailyLossPct: this.dailyDrawdownPct(),
+          consecutiveErrors: 0,
+        };
+      case 'stress_test_portfolio':
+        return {
+          usdtCapital: ctx.fifoOpenUsdt,
+          vesCapital: ctx.totalVesBalance,
+          ...(ctx.parallelRate ? { referenceRate: ctx.parallelRate } : {}),
+        };
+      case 'rebalance_capital_allocation':
+        return {
+          totalCapitalUsdt: Math.max(
+            0,
+            ctx.fifoOpenUsdt +
+              (ctx.parallelRate && ctx.parallelRate > 0 ? ctx.totalVesBalance / ctx.parallelRate : 0),
+          ),
+          ...(ctx.parallelRate ? { referenceRate: ctx.parallelRate } : {}),
+        };
+      default:
+        return {};
+    }
+  }
+
+  private formatSkillAuditResult(toolName: string, raw: Record<string, unknown>): string {
+    if (toolName === 'audit_and_risk_analytics' && raw['dossier']) {
+      const dossier = raw['dossier'] as Record<string, unknown>;
+      return `Veredicto forense: ${String(dossier['summary'] ?? dossier['complianceStatus'] ?? 'Dossier generado sobre operaciones reales.')}`;
+    }
+    if (toolName === 'optimize_treasury_idle_yield' && raw['plan']) {
+      const plan = raw['plan'] as Record<string, unknown>;
+      return `Barrido Simple Earn sugerido: ${String(plan['recommendedSweepAmountUsd'] ?? 0)} USDT (~+$${String(plan['projectedMonthlyInterestUsd'] ?? 0)}/mes).`;
+    }
+    if (toolName === 'evaluate_fx_desk_plan' && typeof raw['viableBanksCount'] === 'number') {
+      return `${raw['viableBanksCount']} de ${raw['totalBanksEvaluated'] ?? 14} bancos viables · Despliegue: ${this.fmtVes(Number(raw['totalDeployableVes'] ?? 0))}.`;
+    }
+    if (typeof raw['netSpreadPercent'] === 'number') {
+      return `Spread neto L2: ${raw['netSpreadPercent']}% (${String(raw['recommendation'] ?? 'EVALUADO')}).`;
+    }
+    if (typeof raw['decision'] === 'string') {
+      return `Motor de Riesgo: ${raw['decision']} — ${String(raw['reason'] ?? '')}`;
+    }
+    if (typeof raw['status'] === 'string') {
+      return `Estado reportado: ${raw['status']}${raw['message'] ? ' · ' + String(raw['message']) : ''}`;
+    }
+    return String(raw['message'] ?? raw['actionRequired'] ?? 'Ejecución completada.');
+  }
 
   onSaveTargetFromStrip(payload: { preset?: number; event?: Event }): void {
     this.saveDailyTarget(payload.preset, payload.event);
@@ -1427,6 +1714,8 @@ export class Dashboard implements OnInit, OnDestroy {
         return tab === 'all' || tab === 'treasury';
       case 'tactical':
         return tab === 'all' || tab === 'treasury' || tab === 'agents';
+      case 'skills-hub':
+        return tab === 'all' || tab === 'skills' || tab === 'agents';
       case 'intelligence':
         return tab === 'all' || tab === 'agents';
     }
@@ -1471,7 +1760,13 @@ export class Dashboard implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     this.routeSub = this.route.queryParamMap.subscribe((params) => {
       const tab = params.get('tab');
-      if (tab === 'treasury' || tab === 'agents' || tab === 'performance' || tab === 'all') {
+      if (
+        tab === 'treasury' ||
+        tab === 'skills' ||
+        tab === 'agents' ||
+        tab === 'performance' ||
+        tab === 'all'
+      ) {
         this.activeTab.set(tab);
       }
     });
@@ -1479,8 +1774,9 @@ export class Dashboard implements OnInit, OnDestroy {
     void this.binanceService.fetchMarketDepth?.('USDT', 'VES', true);
     void this.cotizaveService.refreshIfStale?.()?.catch?.(() => {});
     void this.spotMarketService.fetchCoreBasket?.()?.catch?.(() => {});
+    void this.agentStudio.loadAgents?.()?.catch?.(() => {});
     await this.syncMcpIntelligence();
-    await this.runSwarmHealthCheck();
+    await this.runSwarmHealthCheck(true);
     this.mcpIntervalId = setInterval(() => {
       void this.syncMcpIntelligence();
     }, 45000);
@@ -1497,7 +1793,7 @@ export class Dashboard implements OnInit, OnDestroy {
     }
   }
 
-  async runSwarmHealthCheck(): Promise<void> {
+  async runSwarmHealthCheck(silent = false): Promise<void> {
     const win = window as unknown as {
       electron?: { copilot?: { getSwarmHealth?: () => Promise<any[]> } };
       p2p?: { copilot?: { getSwarmHealth?: () => Promise<any[]> } };
@@ -1522,16 +1818,20 @@ export class Dashboard implements OnInit, OnDestroy {
             })),
           );
         }
-        this.toast.success(
-          'Diagnóstico real del enjambre de agentes completado.',
-          'Swarm Online',
-        );
+        if (!silent) {
+          this.toast.success(
+            'Diagnóstico real del enjambre de agentes completado.',
+            'Swarm Online',
+          );
+        }
       } catch (err) {
         console.error('[Dashboard] Error checking swarm health:', err);
         this.swarmAgents.update((agents) =>
           agents.map((a) => ({ ...a, status: 'OFFLINE' as const, lastPingMs: 0 })),
         );
-        this.toast.info('Enjambre no disponible en este momento.', 'Swarm Offline');
+        if (!silent) {
+          this.toast.info('Enjambre no disponible en este momento.', 'Swarm Offline');
+        }
       }
     } else {
       this.swarmAgents.update((agents) =>
@@ -1541,10 +1841,12 @@ export class Dashboard implements OnInit, OnDestroy {
           lastPingMs: 0,
         })),
       );
-      this.toast.info(
-        'Modo web sin puente Electron IPC: enjambre en espera.',
-        'OFFLINE_WEB',
-      );
+      if (!silent) {
+        this.toast.info(
+          'Modo web sin puente Electron IPC: enjambre en espera.',
+          'OFFLINE_WEB',
+        );
+      }
     }
   }
 
@@ -1563,14 +1865,27 @@ export class Dashboard implements OnInit, OnDestroy {
         this.mcpParallelRates.set(parRes.result as { rate?: number; provider?: string });
       }
 
-      const bcvRate = this.mcpBcvRates()?.usd || this.manualBcvRate();
-      const parallelRate = this.mcpParallelRates()?.rate || this.manualParallelRate();
-      const liveSpreadPct = this.binanceService.marketDepth()?.spreadPct ?? 1.25;
+      const depth = this.binanceService.marketDepth();
+      const rates = this.cotizaveService.ratesByMarket();
+      const hasCotizave = this.cotizaveService.ratesProvenance() !== 'none';
+      const liveBcv =
+        this.mcpBcvRates()?.usd ??
+        (hasCotizave ? (rates['bcv']?.mid ?? rates['oficial']?.mid) : undefined);
+      const liveParallel =
+        this.mcpParallelRates()?.rate ??
+        depth?.bestSellPrice ??
+        depth?.bestBuyPrice ??
+        (hasCotizave ? (rates['binance']?.ask ?? rates['binance']?.bid) : undefined);
 
-      // 3. Herramienta MCP: calculate_rate_gap
-      const gapRes = await this.mcpService.calculateRateGap({ parallelRate, bcvRate });
-      if (gapRes.success && gapRes.result) {
-        this.mcpRateGap.set(gapRes.result as unknown as BcvGapAnalysis);
+      // 3. Herramienta MCP: calculate_rate_gap (solo con tasas reales observadas; fail-closed)
+      if (typeof liveBcv === 'number' && liveBcv > 0 && typeof liveParallel === 'number' && liveParallel > 0) {
+        const gapRes = await this.mcpService.calculateRateGap({
+          parallelRate: liveParallel,
+          bcvRate: liveBcv,
+        });
+        if (gapRes.success && gapRes.result) {
+          this.mcpRateGap.set(gapRes.result as unknown as BcvGapAnalysis);
+        }
       }
 
       // 4. Herramienta MCP: check_bcv_intervention_window
@@ -1584,31 +1899,44 @@ export class Dashboard implements OnInit, OnDestroy {
         });
       }
 
-      // 5. Herramienta MCP: forecast_volatility_window
-      const forecastRes = await this.mcpService.forecastVolatilityWindow({
-        parallelRate,
-        bcvRate,
-        currentSpreadPct: liveSpreadPct,
-      });
-      if (forecastRes.success && forecastRes.result) {
-        const res = forecastRes.result as Record<string, unknown>;
-        const spreadDynamic = String(res['spreadDynamic'] || 'STABLE');
-        const isExpansive = spreadDynamic === 'EXPANSION_LIKELY';
-        const isCompressive = spreadDynamic === 'COMPRESSION_RISK';
-        const gap = typeof res['gapPct'] === 'number' ? res['gapPct'] : 0;
-        this.mcpVolatilityForecast.set({
-          windowHours:
-            typeof res['hoursUntilIntervention'] === 'number' ? res['hoursUntilIntervention'] : 2,
-          marketRegime: isExpansive ? 'EXPANSIVE' : isCompressive ? 'MODERATE' : 'STABLE',
-          expectedSpreadMin: 0.8,
-          expectedSpreadMax: isExpansive ? 2.5 : 1.5,
-          volatilityScore: gap ? Math.min(100, Math.round(gap * 2)) : 25,
-          recommendation:
-            (res['suggestedAction'] as string) ||
-            (res['tacticalRecommendation'] as string) ||
-            'Operar con volumen normal',
-          ...(res as Record<string, unknown>),
+      // 5. Herramienta MCP: forecast_volatility_window (solo cuando existen tasas y profundidad reales)
+      if (
+        typeof liveBcv === 'number' &&
+        liveBcv > 0 &&
+        typeof liveParallel === 'number' &&
+        liveParallel > 0
+      ) {
+        const bidDepthUsdt = depth?.buyOffers?.reduce((s, o) => s + (o.price > 0 ? o.maxVes / o.price : 0), 0);
+        const askDepthUsdt = depth?.sellOffers?.reduce((s, o) => s + (o.price > 0 ? o.maxVes / o.price : 0), 0);
+        const forecastRes = await this.mcpService.forecastVolatilityWindow({
+          parallelRate: liveParallel,
+          bcvRate: liveBcv,
+          ...(typeof depth?.spreadPct === 'number' ? { currentSpreadPct: depth.spreadPct } : {}),
+          ...(typeof bidDepthUsdt === 'number' ? { bidDepthUsdt: Math.round(bidDepthUsdt) } : {}),
+          ...(typeof askDepthUsdt === 'number' ? { askDepthUsdt: Math.round(askDepthUsdt) } : {}),
         });
+        if (forecastRes.success && forecastRes.result) {
+          const res = forecastRes.result as Record<string, unknown>;
+          if (res['rateStatus'] !== 'UNAVAILABLE_NO_LIVE_SOURCE' && res['spreadDynamic']) {
+            const spreadDynamic = String(res['spreadDynamic']);
+            const isExpansive = spreadDynamic === 'EXPANSION_LIKELY';
+            const isCompressive = spreadDynamic === 'COMPRESSION_RISK';
+            const gap = typeof res['gapPct'] === 'number' ? res['gapPct'] : 0;
+            this.mcpVolatilityForecast.set({
+              windowHours:
+                typeof res['hoursUntilIntervention'] === 'number' ? res['hoursUntilIntervention'] : 2,
+              marketRegime: isExpansive ? 'EXPANSIVE' : isCompressive ? 'MODERATE' : 'STABLE',
+              expectedSpreadMin: 0.8,
+              expectedSpreadMax: isExpansive ? 2.5 : 1.5,
+              volatilityScore: gap ? Math.min(100, Math.round(gap * 2)) : 25,
+              recommendation:
+                (res['suggestedAction'] as string) ||
+                (res['tacticalRecommendation'] as string) ||
+                'Operar con volumen normal',
+              ...(res as Record<string, unknown>),
+            });
+          }
+        }
       }
     } catch (err) {
       console.error('[Dashboard] Error syncing MCP intelligence:', err);

@@ -363,6 +363,70 @@ export const MCP_SKILL_CATALOG: readonly McpSkillCatalogItem[] = [
     description:
       'Propone distribución óptima de capital entre USDT, VES y reservas Pyme según spread y exposición.',
   },
+  // SKILLS CUANTITATIVAS & PUENTES INTEGRADOS
+  {
+    id: 'evaluate_fx_desk_plan',
+    name: 'Planificador Mesa Cambiaria BCV (14 Bancos)',
+    category: 'TRADING',
+    description:
+      'Dimensiona asignación óptima multibanco BCV (Menudeo 0.25%, Pacto o Taquilla 0% IGTF) respetando rotación SUDEBAN.',
+  },
+  {
+    id: 'audit_and_risk_analytics',
+    name: 'Auditoría Forense Integral & Regla de Oro',
+    category: 'RIESGO',
+    description:
+      'Analiza cumplimiento histórico de Regla de Oro (>= 0.50%), detección de tilt y franjas horarias de mayor riesgo.',
+  },
+  {
+    id: 'route_fintech_payroll_settlement',
+    name: 'Liquidación Fintech Payroll (Deel/Wise/Payoneer)',
+    category: 'TRADING',
+    description:
+      'Enruta nóminas internacionales y remesas con cálculo de fricción bancaria, IGTF 3% y conversión hacia VES/USDT.',
+  },
+  {
+    id: 'quote_instant_remittance_corridor',
+    name: 'Cotizador Instantáneo de Remesas Cross-Border',
+    category: 'TRADING',
+    description:
+      'Cotiza corredores COP/USD/EUR/CLP/BRL/PEN <-> VES con margen de mesa, IGTF y desglose WhatsApp listo para cliente.',
+  },
+  {
+    id: 'scan_synthetic_stable_arbitrage',
+    name: 'Escáner de Arbitraje Sintético Stablecoins',
+    category: 'TRADING',
+    description:
+      'Detecta desvíos ejecutables entre curvas USDT/USDC/FDUSD y libros locales descontando swaps spot.',
+  },
+  {
+    id: 'verify_trc20_usdt_tx',
+    name: 'Verificación On-Chain USDT TRC-20 (TronGrid)',
+    category: 'SEGURIDAD',
+    description:
+      'Valida en vivo confirmaciones, contrato oficial USDT TRC-20 y monto exacto en blockchain antes de liberar.',
+  },
+  {
+    id: 'probe_ve_bank_portal_live',
+    name: 'Sondeo HTTPS Anti-SSRF Banca Venezolana',
+    category: 'RIESGO',
+    description:
+      'Verifica latencia y disponibilidad real de los 7 portales bancarios oficiales de Venezuela antes de abrir turno.',
+  },
+  {
+    id: 'execute_desktop_rpa_reconciliation',
+    name: 'Conciliador RPA Extractos <-> Libro Mayor',
+    category: 'CONCILIACION',
+    description:
+      'Cruza extractos bancarios o SMS contra órdenes registradas para detectar abonos huérfanos o descuadres.',
+  },
+  {
+    id: 'optimize_idle_capital_simple_earn',
+    name: 'Optimizador Simple Earn Flexible (Tier-1)',
+    category: 'FINANCE_360',
+    description:
+      'Calcula rendimiento de reservas USDT inactivas combinando tramos promocionales Tier-1 y liquidez inmediata D+0.',
+  },
 ];
 
 export const FINANCE_360_SPECIALIST_PRESETS: readonly CreateCustomAgentDto[] = [

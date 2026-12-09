@@ -5,6 +5,7 @@ export type DashboardSectionId =
   | 'kpis'
   | 'mesa-bcv'
   | 'tactical'
+  | 'skills-hub'
   | 'sankey'
   | 'treasury'
   | 'intelligence'
@@ -21,6 +22,7 @@ export const DEFAULT_SECTION_ORDER: readonly DashboardSectionId[] = [
   'kpis',
   'mesa-bcv',
   'tactical',
+  'skills-hub',
   'sankey',
   'treasury',
   'intelligence',
