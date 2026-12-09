@@ -45,6 +45,14 @@ export interface Operation {
   receiptImage?: string;
   /** bank confirmation or transfer reference number. */
   receiptReference?: string;
+  /** Evidence Vault artifact filename linked 1:1 with this operation. */
+  evidenceFilename?: string;
+  /** Real SHA-256 hex digest returned by Electron Evidence Vault when archived. */
+  evidenceSha256?: string;
+  /** ISO timestamp of Evidence Vault archival. */
+  evidenceSavedAt?: string;
+  /** Binance P2P order number when hydrated/synced from Merchant SAPI. */
+  binanceOrderNumber?: string;
 }
 
 import {

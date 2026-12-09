@@ -292,6 +292,50 @@
     </section>
   }
 
+  @if (activeSapiInTransitOrders().length > 0) {
+    <section
+      class="apple-dock-card"
+      aria-label="Órdenes Binance SAPI en tránsito"
+      style="padding: 12px 16px; border: 1px solid var(--accent-2);"
+    >
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+        <span class="apple-pill-mini info font-mono">
+          ⚡ BINANCE SAPI EN TRÁNSITO ({{ activeSapiInTransitOrders().length }})
+        </span>
+        <span class="text-muted" style="font-size: 0.76rem;">
+          Hidrata órdenes abiertas en 1 clic hacia tu formulario con auditoría MCP automática.
+        </span>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        @for (ord of activeSapiInTransitOrders().slice(0, 3); track ord.orderNumber) {
+          <div
+            style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line);"
+          >
+            <div style="display: flex; flex-direction: column; gap: 2px;">
+              <span class="font-mono" style="font-size: 0.78rem; color: var(--text); font-weight: 700;">
+                {{ ord.tradeType }} {{ ord.amount }} {{ ord.asset }} · {{ ord.totalPrice | ves }}
+              </span>
+              <small class="text-muted font-mono" style="font-size: 0.68rem;">
+                #{{ ord.orderNumber }} · {{ ord.orderStatus }}
+                @if (ord.counterpartyNickname) {
+                  · {{ ord.counterpartyNickname }}
+                }
+              </small>
+            </div>
+            <button
+              type="button"
+              class="apple-pill-btn apple-btn-primary"
+              style="padding: 5px 10px; font-size: 0.74rem;"
+              (click)="hydrateActiveSapiOrderToSlot(ord)"
+            >
+              ⚡ Hidratar Slot
+            </button>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
   <!-- ═══════════════════════════════════════════════════
        3. Cockpit Split 55/45 — Registro Táctico + FIFO/SLA Tabulado
        ═══════════════════════════════════════════════════ -->
@@ -601,7 +645,93 @@
     (onlyTodayToggle)="toggleOnlyToday()"
     (cloneRequest)="cloneOperation($event)"
     (editRequest)="startEditOperation($event)"
+    (disputeDossierRequest)="generateDisputeDossierForOp($event)"
     (removeRequest)="requestRemove($event)" />
+
+  <!-- Modal Dossier de Disputa & Evidence Vault (SHA-256) -->
+  @if (activeDisputeDossier(); as dossier) {
+    <div
+      class="modal-backdrop"
+      (click)="$event.target === $event.currentTarget && activeDisputeDossier.set(null)"
+      (keydown.escape)="activeDisputeDossier.set(null)"
+      tabindex="0"
+      role="button"
+      aria-label="Cerrar modal de dossier de disputa"
+    >
+      <div
+        class="modal-dialog apple-dock-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-dispute-title"
+        style="max-width: 720px; width: 95vw; padding: 24px;"
+      >
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <h3 id="modal-dispute-title" style="margin: 0;">⚖️ Dossier de Disputa — {{ dossier.orderId }}</h3>
+            <span class="apple-pill-mini gold font-mono">{{ dossier.status }}</span>
+          </div>
+          <button
+            type="button"
+            class="apple-pill-btn apple-btn-secondary"
+            style="padding: 4px 10px; color: var(--text);"
+            (click)="activeDisputeDossier.set(null)"
+          >
+            ✕
+          </button>
+        </div>
+
+        @if (dossier.evidenceSha256) {
+          <div
+            class="font-mono"
+            style="padding: 8px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--accent); font-size: 0.74rem; margin-bottom: 12px; word-break: break-all;"
+          >
+            <strong>🔐 Evidence Vault:</strong> {{ dossier.evidenceFilename || 'archivado' }}<br />
+            <strong>SHA-256:</strong> {{ dossier.evidenceSha256 }}
+          </div>
+        } @else {
+          <div
+            class="font-mono text-muted"
+            style="padding: 8px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 0.74rem; margin-bottom: 12px;"
+          >
+            Modo navegador sin puente nativo: borrador de apelación generado sin sello SHA-256 de bóveda local.
+          </div>
+        }
+
+        <label style="display: block; font-size: 0.78rem; font-weight: 700; margin-bottom: 6px;">
+          Borrador de Apelación Arbitral
+        </label>
+        <pre
+          style="white-space: pre-wrap; margin: 0 0 12px 0; padding: 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 0.78rem; color: var(--text); max-height: 200px; overflow-y: auto;"
+        >{{ dossier.appealText }}</pre>
+
+        @if (dossier.checklist.length > 0) {
+          <ul style="margin: 0 0 14px 18px; padding: 0; font-size: 0.76rem; color: var(--muted);">
+            @for (item of dossier.checklist; track item) {
+              <li>{{ item }}</li>
+            }
+          </ul>
+        }
+
+        <div style="display: flex; justify-content: flex-end; gap: 8px;">
+          <button
+            type="button"
+            class="apple-pill-btn apple-btn-primary"
+            (click)="copyDisputeAppealText()"
+          >
+            📋 Copiar Texto de Apelación
+          </button>
+          <button
+            type="button"
+            class="apple-pill-btn apple-btn-secondary"
+            style="color: var(--text);"
+            (click)="activeDisputeDossier.set(null)"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 
   <app-backup-panel
     [syncingBinanceSapi]="accountProfile?.syncing() ?? false"

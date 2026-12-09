@@ -216,13 +216,31 @@ import type { Operation, Counterparty, TradeMatchRecord } from '@p2p/core';
                       <button
                         type="button"
                         class="apple-pill-btn apple-btn-secondary"
-                        style="padding: 4px 8px; font-size: 0.74rem;"
+                        style="padding: 4px 8px; font-size: 0.74rem; color: var(--text);"
                         (click)="editRequest.emit(o)"
                         title="Editar esta operación"
                       >
                         ✏️
                       </button>
                     }
+                    @if (o.evidenceSha256) {
+                      <span
+                        class="apple-pill-mini live font-mono"
+                        style="font-size: 0.64rem; padding: 2px 6px;"
+                        [title]="'Evidence Vault: ' + (o.evidenceFilename || 'archivado') + ' · SHA-256: ' + o.evidenceSha256"
+                      >
+                        🔐 SHA
+                      </span>
+                    }
+                    <button
+                      type="button"
+                      class="apple-pill-btn apple-btn-secondary"
+                      style="padding: 4px 8px; font-size: 0.74rem; color: var(--text);"
+                      (click)="disputeDossierRequest.emit(o)"
+                      title="Compilar Dossier de Disputa y archivar evidencia SHA-256"
+                    >
+                      ⚖️
+                    </button>
                     <button
                       type="button"
                       class="btn-icon-danger"
@@ -417,6 +435,7 @@ export class OperationTableComponent {
   readonly onlyTodayToggle = output<void>();
   readonly cloneRequest = output<Operation>();
   readonly editRequest = output<Operation>();
+  readonly disputeDossierRequest = output<Operation>();
   readonly removeRequest = output<string>();
 
   readonly pageSizeOptions = [25, 50, 100, 0] as const;

@@ -585,5 +585,98 @@ describe('buildOperationsCsv (CSV ledger export)', () => {
     expect(table.clampedPage()).toBe(2);
     expect(table.paginatedOps().length).toBe(10);
   });
+
+  it('hydrates active Binance SAPI in-transit order to form and triggers Pre-Trade MCP Gate', async () => {
+    const f = TestBed.createComponent(OperationLog);
+    const c = f.componentInstance;
+    const gateSpy = vi.spyOn(c, 'runPreTradeMcpGate').mockResolvedValue();
+
+    c.hydrateActiveSapiOrderToSlot({
+      orderNumber: '20998877665544',
+      tradeType: 'SELL',
+      asset: 'USDT',
+      totalPrice: 24600,
+      amount: 30,
+      unitPrice: 820,
+      counterpartyNickname: 'CompradorRapidoVE',
+      orderStatus: 'BUYER_PAYED',
+      advNo: 'ADV-77',
+    });
+
+    expect(c.form().type).toBe('sell');
+    expect(c.form().vesAmount).toBe(24600);
+    expect(c.form().usdtAmount).toBe(30);
+    expect(c.form().binanceOrderNumber).toBe('20998877665544');
+    expect(gateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('compiles dispute dossier and stamps real Evidence Vault SHA-256 onto operation', async () => {
+    const f = TestBed.createComponent(OperationLog);
+    const c = f.componentInstance;
+
+    const targetOp = op({
+      id: 'op-dispute-1',
+      type: 'sell',
+      vesAmount: 16400,
+      usdtAmount: 20,
+      price: 820,
+      merchantNote: 'Ref: 44556677',
+      payerName: 'Usuario Disputa',
+    });
+    c.operations.set([targetOp]);
+
+    vi.spyOn(c.mcpService, 'exportEvidenceDossier').mockResolvedValue({
+      success: true,
+      result: {
+        filename: 'dispute-OP-OP-DISP-2026-01-01.json',
+        sha256: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
+        simulated: false,
+      },
+    } as Awaited<ReturnType<typeof c.mcpService.exportEvidenceDossier>>);
+
+    await c.generateDisputeDossierForOp(targetOp);
+
+    expect(c.activeDisputeDossier()?.evidenceSha256).toContain('a1b2c3d4e5f60718');
+    expect(c.operations()[0].evidenceSha256).toContain('a1b2c3d4e5f60718');
+    expect(c.operations()[0].evidenceFilename).toBe('dispute-OP-OP-DISP-2026-01-01.json');
+  });
+
+  it('blocks duplicate inbound bank payment via anti-replay and loads clean payment into form', () => {
+    const f = TestBed.createComponent(OperationLog);
+    const c = f.componentInstance;
+    vi.spyOn(c, 'runPreTradeMcpGate').mockResolvedValue();
+
+    c.operations.set([
+      op({ id: 'op-ref-1', vesAmount: 10000, usdtAmount: 12.5, price: 800, merchantNote: 'Ref: 77889900' }),
+    ]);
+
+    c.inboundQueue.clearAll();
+    c.inboundQueue.enqueue({
+      source: 'IMAP_SQLITE',
+      bank: 'BANESCO',
+      reference: '77889900',
+      amountVes: 10000,
+      receivedAt: Date.now(),
+    });
+    const dupEntry = c.pendingInboundPayments()[0];
+    expect(dupEntry.duplicateOp?.id).toBe('op-ref-1');
+    c.applyInboundPaymentToSlot(dupEntry.item);
+    // Still pending because anti-replay blocked applying it
+    expect(c.inboundQueue.pendingCount()).toBe(1);
+
+    c.inboundQueue.enqueue({
+      source: 'IMAP_SQLITE',
+      bank: 'BANESCO',
+      reference: '11223399',
+      amountVes: 16400,
+      payerName: 'Pagador Nuevo',
+      receivedAt: Date.now(),
+    });
+    const cleanEntry = c.pendingInboundPayments().find((e) => e.item.reference === '11223399')!;
+    expect(cleanEntry.duplicateOp).toBeNull();
+    c.applyInboundPaymentToSlot(cleanEntry.item);
+    expect(c.form().vesAmount).toBe(16400);
+    expect(c.form().receiptReference).toBe('11223399');
+  });
 });
 

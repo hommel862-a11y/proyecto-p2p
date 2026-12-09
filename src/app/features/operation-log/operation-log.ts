@@ -262,6 +262,231 @@ export class OperationLog {
     entryId?: string;
     reason?: string;
   } | null>(null);
+  readonly activeDisputeDossier = signal<{
+    readonly opId: string;
+    readonly orderId: string;
+    readonly status: string;
+    readonly evidenceFilename: string | null;
+    readonly evidenceSha256: string | null;
+    readonly appealText: string;
+    readonly checklist: readonly string[];
+    readonly generatedAt: string;
+  } | null>(null);
+  readonly compilingDisputeDossier = signal<boolean>(false);
+
+  readonly activeSapiInTransitOrders = computed(() => {
+    const orders = this.accountProfile?.syncedOrders() ?? [];
+    return orders.filter(
+      (o) =>
+        o.orderStatus === 'TRADING' ||
+        o.orderStatus === 'BUYER_PAYED' ||
+        o.orderStatus === 'APPEAL',
+    );
+  });
+
+  hydrateActiveSapiOrderToSlot(order: {
+    orderNumber: string;
+    tradeType: 'BUY' | 'SELL';
+    asset: string;
+    totalPrice: number;
+    amount: number;
+    unitPrice: number;
+    counterpartyNickname?: string;
+    orderStatus: string;
+    advNo?: string;
+  }): void {
+    const matchedCp = order.counterpartyNickname
+      ? this.crmService.findByQuery(order.counterpartyNickname)
+      : undefined;
+
+    this.editingOpId.set(null);
+    this.patchForm({
+      type: order.tradeType === 'SELL' ? 'sell' : 'buy',
+      pair: order.asset === 'EUR' ? 'EUR' : 'USDT',
+      vesAmount: clampNonNegative(order.totalPrice),
+      usdtAmount: clampNonNegative(order.amount),
+      price: clampNonNegative(order.unitPrice),
+      payerName: order.counterpartyNickname || '',
+      counterpartyId: matchedCp?.id ?? '',
+      merchantNote: order.counterpartyNickname
+        ? `${order.counterpartyNickname} (Orden #${order.orderNumber})`
+        : `Binance #${order.orderNumber}`,
+      notes: `SAPI En Tránsito (${order.orderStatus}) · Orden: ${order.orderNumber}${order.advNo ? ` · Ad: ${order.advNo}` : ''}`,
+      binanceOrderNumber: order.orderNumber,
+      errorFree: true,
+    });
+
+    this.toast.info(
+      `Orden SAPI #${order.orderNumber} (${order.orderStatus}) hidratada en formulario. Ejecutando auditoría MCP...`,
+      'Binance SAPI En Tránsito',
+    );
+    void this.runPreTradeMcpGate();
+  }
+
+  async archiveOperationEvidence(op: Operation): Promise<void> {
+    if (!op.receiptImage && !op.receiptReference) return;
+    try {
+      const safeId = op.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || 'op';
+      const filename = `receipt-${safeId}-${op.timestamp.slice(0, 10)}.json`;
+      const res = await this.mcpService.exportEvidenceDossier({
+        filename,
+        kind: 'dossier',
+        payload: {
+          opId: op.id,
+          timestamp: op.timestamp,
+          type: op.type,
+          pair: op.pair,
+          vesAmount: op.vesAmount,
+          usdtAmount: op.usdtAmount,
+          price: op.price,
+          receiptReference: op.receiptReference ?? null,
+          merchantNote: op.merchantNote,
+          payerName: op.payerName ?? null,
+          binanceOrderNumber: op.binanceOrderNumber ?? null,
+          hasReceiptImage: Boolean(op.receiptImage),
+          receiptImageExcerpt: op.receiptImage ? op.receiptImage.slice(0, 256) : null,
+        },
+      });
+      const resObj = (res.result ?? {}) as Record<string, unknown>;
+      const sha = typeof resObj['sha256'] === 'string' && resObj['sha256'].length >= 16 ? resObj['sha256'] : null;
+      const savedFile = typeof resObj['filename'] === 'string' ? resObj['filename'] : filename;
+      if (res.success && sha && resObj['simulated'] !== true) {
+        const savedAt = new Date().toISOString();
+        const updatedOps = this.operations().map((item) => {
+          if (item.id !== op.id) return item;
+          const nextItem: Operation = {
+            ...item,
+            evidenceFilename: savedFile,
+            evidenceSha256: sha,
+            evidenceSavedAt: savedAt,
+          };
+          if (nextItem.receiptImage && nextItem.receiptImage.length > 8192) {
+            delete nextItem.receiptImage;
+          }
+          return nextItem;
+        });
+        this.operations.set(updatedOps);
+        this.persist(updatedOps);
+      }
+    } catch {
+      // Evidence vault archival is non-blocking; local operation remains intact
+    }
+  }
+
+  async generateDisputeDossierForOp(op: Operation): Promise<void> {
+    if (this.compilingDisputeDossier()) return;
+    this.compilingDisputeDossier.set(true);
+    try {
+      const orderId = op.binanceOrderNumber || `OP-${op.id.slice(0, 8).toUpperCase()}`;
+      const cp = op.counterpartyId ? this.crmService.getById(op.counterpartyId) : undefined;
+      const counterpartyNick = cp?.alias || op.payerName || op.merchantNote || 'Contraparte P2P';
+
+      const [dossierRes, vaultRes] = await Promise.all([
+        this.mcpService.compileDisputeDossier({
+          orderId,
+          disputeReason: 'UNRELEASED_CRYPTO',
+          bankReference: op.receiptReference || op.merchantNote || undefined,
+          amountUsdt: op.usdtAmount,
+          amountVes: op.vesAmount,
+          counterpartyNick,
+          chatLogSummary: op.notes || undefined,
+        }),
+        this.mcpService.exportEvidenceDossier({
+          filename: `dispute-${orderId.replace(/[^a-zA-Z0-9_-]/g, '')}-${op.timestamp.slice(0, 10)}.json`,
+          kind: 'dossier',
+          payload: {
+            opId: op.id,
+            orderId,
+            timestamp: op.timestamp,
+            type: op.type,
+            pair: op.pair,
+            vesAmount: op.vesAmount,
+            usdtAmount: op.usdtAmount,
+            price: op.price,
+            counterpartyNick,
+            payerName: op.payerName ?? null,
+            receiptReference: op.receiptReference ?? null,
+            merchantNote: op.merchantNote,
+            notes: op.notes,
+          },
+        }),
+      ]);
+
+      const dObj = (dossierRes.result ?? {}) as Record<string, unknown>;
+      const vObj = (vaultRes.result ?? {}) as Record<string, unknown>;
+
+      const sha =
+        typeof vObj['sha256'] === 'string' && vObj['sha256'].length >= 16
+          ? vObj['sha256']
+          : op.evidenceSha256 ?? null;
+      const file =
+        typeof vObj['filename'] === 'string'
+          ? vObj['filename']
+          : op.evidenceFilename ?? null;
+
+      if (sha && vObj['simulated'] !== true) {
+        const savedAt = new Date().toISOString();
+        const updated = this.operations().map((item) =>
+          item.id === op.id
+            ? {
+                ...item,
+                evidenceFilename: file ?? undefined,
+                evidenceSha256: sha,
+                evidenceSavedAt: savedAt,
+              }
+            : item,
+        );
+        this.operations.set(updated);
+        this.persist(updated);
+      }
+
+      const appealText =
+        typeof dObj['appealDraft'] === 'string'
+          ? dObj['appealDraft']
+          : typeof dObj['appealMessage'] === 'string'
+            ? dObj['appealMessage']
+            : `Solicitud de apelación orden ${orderId} por ${op.usdtAmount} ${op.pair} (${op.vesAmount.toLocaleString('es-VE')} Bs). Contraparte: ${counterpartyNick}. Ref: ${op.receiptReference || op.merchantNote || 'Pendiente'}.`;
+
+      const rawChecklist = dObj['evidenceChecklist'];
+      const checklist: string[] = Array.isArray(rawChecklist)
+        ? rawChecklist.map((x) => String(x))
+        : [
+            'Adjuntar captura original del Pago Móvil / transferencia con número de referencia visible.',
+            'Verificar coincidencia exacta de cédula y titular bancario con el perfil de Binance P2P.',
+            'Incluir exportación JSON sellada del Evidence Vault en el ticket de soporte.',
+          ];
+
+      this.activeDisputeDossier.set({
+        opId: op.id,
+        orderId,
+        status: String(dObj['dossierStatus'] ?? (sha ? 'VAULT_ARCHIVED' : 'DRAFT_UNVERIFIED')),
+        evidenceFilename: file,
+        evidenceSha256: sha,
+        appealText,
+        checklist,
+        generatedAt: new Date().toISOString(),
+      });
+
+      this.audit.log(
+        'SECURITY_ALERT',
+        'Dossier de disputa compilado para operación',
+        { opId: op.id, orderId, evidenceSha256: sha },
+        'warn',
+      );
+    } catch {
+      this.toast.warn('No se pudo compilar el dossier de disputa vía MCP.');
+    } finally {
+      this.compilingDisputeDossier.set(false);
+    }
+  }
+
+  copyDisputeAppealText(): void {
+    const text = this.activeDisputeDossier()?.appealText;
+    if (!text) return;
+    navigator.clipboard?.writeText(text).then(() => {
+      this.toast.success('Texto de apelación copiado al portapapeles.');
+    });
+  }
   readonly selectedBank = signal<string | null>(null);
 
   private readonly router = inject(Router);
@@ -720,6 +945,10 @@ export class OperationLog {
     this.persist(next);
     this.form.set({ ...EMPTY_DRAFT });
 
+    if (newOp.receiptImage || newOp.receiptReference) {
+      void this.archiveOperationEvidence(newOp);
+    }
+
     this.toast.success(
       `Operación de ${newOp.type === 'buy' ? 'compra' : 'venta'} (${newOp.pair}) registrada con éxito.`,
     );
@@ -1158,9 +1387,20 @@ export class OperationLog {
   async syncBinanceSapiOrders(): Promise<void> {
     if (!this.accountProfile) return;
     const synced = await this.accountProfile.syncC2cOrders({ rows: 100 });
+    const inTransit = synced.filter(
+      (o) =>
+        o.orderStatus === 'TRADING' ||
+        o.orderStatus === 'BUYER_PAYED' ||
+        o.orderStatus === 'APPEAL',
+    );
     const completed = synced.filter((o) => o.orderStatus === 'COMPLETED' && o.amount > 0);
     if (completed.length === 0) {
-      if (!this.accountProfile.lastSyncError()) {
+      if (inTransit.length > 0) {
+        this.toast.info(
+          `Detectadas ${inTransit.length} órdenes activas en tránsito listas para hidratar en Slots.`,
+          'Binance SAPI En Tránsito',
+        );
+      } else if (!this.accountProfile.lastSyncError()) {
         this.toast.info('No se encontraron órdenes COMPLETED nuevas en Binance SAPI.');
       }
       return;
@@ -1171,6 +1411,7 @@ export class OperationLog {
     for (const op of existingOps) {
       if (op.merchantNote) existingNotes.add(op.merchantNote);
       if (op.notes) existingNotes.add(op.notes);
+      if (op.binanceOrderNumber) existingNotes.add(op.binanceOrderNumber);
       existingNotes.add(op.id);
     }
 
@@ -1198,6 +1439,7 @@ export class OperationLog {
           ? `${order.counterpartyNickname} (Orden #${order.orderNumber})`
           : `Binance #${order.orderNumber}`,
         notes: `Sincronizado SAPI Binance P2P — Orden: ${order.orderNumber}${order.advNo ? ` · Ad: ${order.advNo}` : ''}`,
+        binanceOrderNumber: order.orderNumber,
         errorFree: true,
       });
     }
