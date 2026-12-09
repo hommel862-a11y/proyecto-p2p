@@ -1,50 +1,116 @@
-<div class="academy-container">
-  <!-- Cabecera Superior Apple Pro -->
-  <header class="academy-hero">
-    <div class="hero-top-row">
-      <div class="hero-brand">
-        <span class="hero-pill">Campus Institucional &middot; Arbitraje Cuantitativo &middot; Spatial Bento</span>
-        <h1>Guía de uso & <span>Manual Táctico P2P</span></h1>
-        <p class="hero-subtitle">
-          Academia interactiva de <strong>P2P Decisor</strong>. Domina desde los fundamentos del arbitraje y el dictado por voz hasta la liquidación FIFO, la doble bóveda CRM y los centinelas MCP.
+<div class="guide-hub">
+  <!-- COMPACT COMMAND HEADER (Spatial Liquid Glass + 4 Corner-Aura KPIs) -->
+  <header class="guide-command-header ai-liquid-glass">
+    <div class="header-main-block">
+      <div class="header-copy">
+        <h1>Guía de uso &amp; <span>Arquitectura Institucional</span></h1>
+        <p class="header-subtitle">
+          Manual técnico y operativo de <strong>P2P Decisor QUANTUM v1.5.1</strong>: explica qué es el sistema, cómo se estructura su ingeniería, cómo operar sus 18 módulos y qué protecciones blindan tu capital.
         </p>
       </div>
 
-      <!-- Indicador de Dominio (Mastery Tracker) en el Header -->
-      <div class="hero-mastery-card">
-        <div class="mastery-header">
-          <span class="mastery-title">🎓 Dominio del Operador</span>
-          <span class="mastery-pct tabular-nums">{{ masteryPercentage() }}%</span>
+      <div class="header-kpi-grid">
+        <div class="ai-kpi-aura tone-gold">
+          <span class="kpi-label">Módulos en Producción</span>
+          <strong class="kpi-value ai-tabular">{{ deskModuleCount() }} + Guía</strong>
+          <span class="kpi-note">{{ masterRouteCount }} rutas lazy en Angular 22</span>
         </div>
-        <div class="mastery-track">
-          <div class="mastery-bar" [style.width.%]="masteryPercentage()"></div>
+
+        <div class="ai-kpi-aura tone-emerald">
+          <span class="kpi-label">Motores @p2p/core</span>
+          <strong class="kpi-value ai-tabular">{{ masterCoreModuleCount }} Cores</strong>
+          <span class="kpi-note">{{ masterCoreSpecCount }} suites deterministas Vitest</span>
         </div>
-        <span class="mastery-subtext">{{ masteryCount() }} de {{ totalMasterableItems() }} módulos dominados</span>
+
+        <div class="ai-kpi-aura tone-violet">
+          <span class="kpi-label">Ecosistema MCP</span>
+          <strong class="kpi-value ai-tabular">{{ mcpServerCount() }} / {{ masterMcpToolCount }} Tools</strong>
+          <span class="kpi-note">{{ mcpOnlineServerCount() }} activos · {{ mcpLiveToolCount() }} en sesión</span>
+        </div>
+
+        <div class="ai-kpi-aura tone-gold">
+          <span class="kpi-label">Dominio Operativo</span>
+          <strong class="kpi-value ai-tabular">{{ masteryPercentage() }}%</strong>
+          <span class="kpi-note">{{ masteryCount() }} de {{ totalMasterableItems() }} completados</span>
+        </div>
       </div>
     </div>
   </header>
 
-  <!-- Layout Principal en 2 Columnas: Navegador Táctico (280px) + Lienzo Bento (1fr) -->
-  <div class="academy-cockpit-layout">
-    <!-- COLUMNA IZQUIERDA: Barra Lateral de Navegación & Filtros -->
-    <aside class="academy-sidebar">
-      <!-- Buscador en Tiempo Real -->
+  <!-- 2-COLUMN COCKPIT: STICKY LIQUID GLASS SIDEBAR + BENTO CANVAS -->
+  <div class="guide-cockpit-layout">
+    <aside class="guide-sidebar ai-liquid-glass" aria-label="Navegación de guía institucional">
+      <!-- Búsqueda Global en Tiempo Real -->
       <div class="sidebar-search-box">
-        <span class="search-icon">🔍</span>
+        <span class="search-icon" aria-hidden="true">🔍</span>
         <input
           type="text"
           class="sidebar-search-input"
-          placeholder="Buscar táctica, atajo, módulo..."
-          [(ngModel)]="searchQuery"
+          placeholder="Buscar módulo, tool MCP, agente..."
+          aria-label="Buscar en la guía"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
         />
         @if (searchQuery()) {
-          <button type="button" class="search-clear-btn" (click)="searchQuery.set('')" aria-label="Limpiar búsqueda">✕</button>
+          <button
+            type="button"
+            class="search-clear-btn"
+            (click)="searchQuery.set('')"
+            aria-label="Limpiar búsqueda"
+          >
+            ✕
+          </button>
         }
       </div>
 
-      <!-- Filtro por Rol Operativo -->
+      <!-- Coincidencias Instantáneas Cross-Tab -->
+      @if (globalSearchHits().length > 0) {
+        <div class="search-hits-panel" role="region" aria-label="Coincidencias rápidas">
+          <span class="section-label">Coincidencias ({{ globalSearchHits().length }})</span>
+          <div class="search-hits-list">
+            @for (hit of globalSearchHits(); track hit.id) {
+              <button
+                type="button"
+                class="search-hit-item"
+                (click)="jumpToSearchHit(hit)"
+              >
+                <span class="hit-kind">{{ hit.kind }}</span>
+                <span class="hit-text">
+                  <strong>{{ hit.title }}</strong>
+                  <small>{{ hit.subtitle }}</small>
+                </span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Navegador Vertical de 9 Pestañas -->
       <div class="sidebar-section">
-        <span class="section-label">FILTRAR POR ROL</span>
+        <span class="section-label">Secciones de la Guía</span>
+        <nav class="guide-nav-vertical" aria-label="Secciones de estudio y referencia">
+          @for (tab of tabs(); track tab.id) {
+            <button
+              type="button"
+              class="nav-tab-item"
+              [class.active]="activeTab() === tab.id"
+              (click)="setTab(tab.id)"
+            >
+              <span class="tab-item-content">
+                <span class="tab-icon" aria-hidden="true">{{ tab.icon }}</span>
+                <span class="tab-label">{{ tab.label }}</span>
+              </span>
+              @if (tab.badge) {
+                <span class="tab-badge ai-tabular">{{ tab.badge }}</span>
+              }
+            </button>
+          }
+        </nav>
+      </div>
+
+      <!-- Filtro Rápido por Rol (Salta al Catálogo automáticamente) -->
+      <div class="sidebar-section">
+        <span class="section-label">Filtrar Módulos por Rol</span>
         <div class="role-pills-list">
           @for (role of roleOptions; track role.id) {
             <button
@@ -53,487 +119,308 @@
               [class.active]="selectedRole() === role.id"
               (click)="setRoleFilter(role.id)"
             >
-              <span class="pill-icon">{{ role.icon }}</span>
+              <span class="pill-icon" aria-hidden="true">{{ role.icon }}</span>
               <span>{{ role.label }}</span>
             </button>
           }
         </div>
       </div>
 
-      <!-- Navegador de Pestañas Principales -->
-      <div class="sidebar-section">
-        <span class="section-label">PLAN DE ESTUDIO TÁCTICO</span>
-        <nav class="guide-nav-vertical" aria-label="Navegación de módulos de la academia">
-          @for (tab of tabs(); track tab.id) {
-            <button
-              type="button"
-              class="nav-tab-item"
-              [class.active]="activeTab() === tab.id"
-              (click)="setTab(tab.id)"
-            >
-              <div class="tab-item-content">
-                <span class="tab-icon">{{ tab.icon }}</span>
-                <span class="tab-label">{{ tab.label }}</span>
-              </div>
-              @if (tab.badge) {
-                <span class="tab-badge">{{ tab.badge }}</span>
-              }
-            </button>
+      <!-- Progreso de Dominio del Operador -->
+      <div class="sidebar-mastery-box">
+        <div class="mastery-head">
+          <span>Progreso del Manual</span>
+          <strong class="ai-tabular">{{ masteryPercentage() }}%</strong>
+        </div>
+        <div class="mastery-track" role="progressbar" [attr.aria-valuenow]="masteryPercentage()" aria-valuemin="0" aria-valuemax="100">
+          <div class="mastery-bar" [style.width.%]="masteryPercentage()"></div>
+        </div>
+        <div class="mastery-foot">
+          <span class="ai-tabular">{{ masteryCount() }}/{{ totalMasterableItems() }} ítems</span>
+          @if (masteryCount() > 0) {
+            <button type="button" class="reset-mastery-btn" (click)="resetMastery()">Reiniciar</button>
           }
-        </nav>
+        </div>
       </div>
 
-      <!-- Lanzador Rápido de Módulos en Vivo -->
+      <!-- Acceso Directo a Módulos Críticos -->
       <div class="sidebar-section quick-launcher">
-        <span class="section-label">ACCESO RÁPIDO EN VIVO</span>
+        <span class="section-label">Accesos Directos</span>
         <div class="quick-links-grid">
-          <a routerLink="/log" class="quick-link-btn" title="Ir al Centro de Operaciones">
-            <span>⚡ Operaciones v4.0</span>
-            <span class="arrow-icon">➔</span>
+          <a routerLink="/dashboard" class="quick-link-btn">
+            <span>📊 Centro de Control</span>
+            <span class="arrow-icon">→</span>
           </a>
-          <a routerLink="/compliance-cockpit" class="quick-link-btn" title="Ir al CRM de Doble Bóveda">
-            <span>👥 CRM Doble Bóveda</span>
-            <span class="arrow-icon">➔</span>
+          <a routerLink="/log" class="quick-link-btn">
+            <span>📑 Operaciones FIFO</span>
+            <span class="arrow-icon">→</span>
           </a>
-          <a routerLink="/finanzas-360" class="quick-link-btn" title="Ir a Finanzas 360">
+          <a routerLink="/mesa-bcv" class="quick-link-btn">
+            <span>🏦 Mesa Cambiaria BCV</span>
+            <span class="arrow-icon">→</span>
+          </a>
+          <a routerLink="/finanzas-360" class="quick-link-btn">
             <span>🏛️ Finanzas 360</span>
-            <span class="arrow-icon">➔</span>
+            <span class="arrow-icon">→</span>
           </a>
-          <a routerLink="/radar" class="quick-link-btn" title="Ir al Radar P2P">
-            <span>🛰️ Radar Cuantitativo</span>
-            <span class="arrow-icon">➔</span>
-          </a>
-          <a routerLink="/dashboard" class="quick-link-btn" title="Ir a Mesa de Dinero">
-            <span>📊 Mesa de Dinero</span>
-            <span class="arrow-icon">➔</span>
+          <a routerLink="/mcp" class="quick-link-btn">
+            <span>🔌 Centro MCP</span>
+            <span class="arrow-icon">→</span>
           </a>
         </div>
       </div>
     </aside>
 
-    <!-- COLUMNA DERECHA: Lienzo Interactivo Bento -->
-    <main class="academy-canvas">
-      <!-- ===================================================================== -->
-      <!-- PESTAÑA 1: P2P DESDE CERO & SANDBOX INTERACTIVO (VOZ, FIFO, TECLADO)  -->
-      <!-- ===================================================================== -->
+    <!-- LIENZO PRINCIPAL -->
+    <main class="guide-canvas">
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 1: VISIÓN DEL PROYECTO & ARQUITECTURA                       -->
+      <!-- =================================================================== -->
       @if (activeTab() === 'intro') {
         <div class="canvas-bento-grid">
-          <!-- Tarjeta de Fundamentos Clave & Soberanía -->
-          <article class="bento-card full-width primary-accent">
+          <article class="ai-content-card guide-card full-width">
             <div class="card-header">
               <div class="title-group">
-                <span class="card-badge-icon">📚</span>
+                <span class="card-badge-icon" aria-hidden="true">🏛️</span>
                 <div>
                   <h2>¿Qué es P2P Decisor?</h2>
-                  <span class="card-subtitle">Fundamentos, Soberanía y Reglas de Juego Institucionales</span>
+                  <span class="card-subtitle">Propósito, arquitectura soberana y alcance completo de la mesa financiera</span>
                 </div>
               </div>
-              <span class="status-pill green">Soberano & Local-First</span>
+              <span class="status-pill emerald">Local-First &amp; Multiplataforma</span>
             </div>
 
             <p class="lead-text">
-              Es una <strong>herramienta de apoyo a la decisión</strong> diseñada para operar de forma profesional y segura en Binance P2P dentro del contexto financiero venezolano y latinoamericano.
+              <strong>P2P Decisor</strong> es una terminal de ingeniería financiera, control contable y cumplimiento diseñada para mesas de arbitraje P2P, cambiadores comerciales, gestión de remesas y tesorería Pyme en Venezuela y Latinoamérica.
             </p>
 
             <div class="alert-box sovereign-alert">
-              <div class="alert-icon">🛡️</div>
+              <div class="alert-icon" aria-hidden="true">🛡️</div>
               <div class="alert-body">
-                <strong>Soberanía y Privacidad Absoluta:</strong> Esta plataforma <strong>no se conecta a Binance</strong> mediante credenciales privadas de cuenta y <strong>no opera por ti</strong>. Toda tu información se mantiene 100% local en tu dispositivo, dándote a ti el control total de cada centavo.
+                <strong>Soberanía y Control Humano (Human-in-the-Loop):</strong> Por defecto la plataforma <strong>no se conecta a Binance</strong> con credenciales custodiadas ni <strong>no opera por ti</strong> de forma autónoma. Tu contabilidad vive localmente en tu dispositivo (IndexedDB / SQLite WAL) y cualquier puente externo (Binance Merchant SAPI, IMAP bancario, Google Drive, Telegram o WhatsApp) funciona bajo configuración explícita y confirmación humana.
               </div>
             </div>
 
-            <div class="prof-analogy">
-              <div class="analogy-header">
-                <span class="analogy-icon">👨‍🏫</span>
-                <h4>La Analogía del Comerciante de Divisas Digital</h4>
+            <div class="split-showcase-row">
+              <div class="visual-plate-frame">
+                <img
+                  src="assets/guide/plate-architecture.jpg"
+                  alt="Diagrama visual de la arquitectura multicapa de P2P Decisor: interfaz escritorio y móvil, núcleo de cálculo y bóveda local"
+                  class="visual-plate-img"
+                />
+                <span class="plate-caption">Arquitectura en 4 capas: UI Angular 22, Motor @p2p/core, MCP/IA y Bóveda Local-First.</span>
               </div>
-              <p>
-                Imaginá el P2P como una casa de cambio en la mejor esquina de la ciudad. La gente acude porque necesita cambiar bolívares por dólares para proteger sus ahorros de la devaluación, o porque recibieron una remesa familiar y necesitan bolívares para el supermercado. Tu trabajo como operador es proveer esa liquidez: <em>comprar a quien necesita vender rápido y vender a quien necesita comprar</em>. La diferencia entre ambos precios es el <strong>Spread</strong>, y de ahí proviene tu beneficio legítimo.
-              </p>
-            </div>
-          </article>
 
-          <!-- NUEVO MÓDULO INTERACTIVO A: Sandbox de Voz y SMS en Vivo -->
-          <article class="bento-card full-width voice-sandbox-card">
-            <div class="card-header">
-              <div class="title-group">
-                <span class="card-badge-icon">🎙️</span>
-                <div>
-                  <h3>Simulador Interactivo de Voz y SMS en Vivo</h3>
-                  <span class="card-subtitle">Prueba la extracción en tiempo real de comandos hablados y comprobantes bancarios</span>
+              <div class="analogy-and-quickpath">
+                <div class="prof-analogy">
+                  <div class="analogy-header">
+                    <span aria-hidden="true">🧭</span>
+                    <h3>La analogía de la mesa de cambio profesional</h3>
+                  </div>
+                  <p>
+                    Imagina operar una casa de cambio digital sin mezclar el dinero de la caja diaria con el patrimonio de tu empresa ni liberar fondos por una foto alterada. Este sistema une cuatro piezas bajo el mismo techo: un <strong>radar cuantitativo</strong> para fijar precios con spread neto real, un <strong>libro FIFO</strong> para no vender por debajo del costo, un <strong>escudo antifraude OCR/SUDEBAN</strong> y una <strong>bóveda Finanzas 360</strong> para apartar utilidades al cierre de cada jornada.
+                  </p>
                 </div>
-              </div>
-              <span class="status-pill purple">Sandbox Funcional</span>
-            </div>
 
-            <p class="section-desc">
-              En el Centro de Operaciones puedes presionar <kbd>Alt + V</kbd> y dictar libremente. El motor heurístico identifica la acción, monto, tasa, banco, referencia y cliente sin requerir APIs externas. Prueba escribir o hacer clic en los ejemplos de abajo:
-            </p>
-
-            <!-- Chips de prueba rápida -->
-            <div class="sandbox-preset-chips">
-              <span class="chips-label">Prueba rápida:</span>
-              <button
-                type="button"
-                class="chip-btn"
-                (click)="setSandboxPreset('Venta de 450 USDT a 36.85 por Banesco referencia 984512 cliente Carlos')"
-              >
-                Venta 450 USDT Banesco
-              </button>
-              <button
-                type="button"
-                class="chip-btn"
-                (click)="setSandboxPreset('Compra 1000 USDT tasa 36.40 pago móvil mercantil ref 482190 cliente María')"
-              >
-                Compra 1000 USDT Mercantil
-              </button>
-              <button
-                type="button"
-                class="chip-btn"
-                (click)="setSandboxPreset('Pago Móvil recibido BDV 1.850 Bs ref 9382 cliente Roberto')"
-              >
-                SMS Pago Móvil BDV
-              </button>
-            </div>
-
-            <!-- Input Interactivo -->
-            <div class="sandbox-input-wrapper">
-              <span class="mic-icon">🎙️</span>
-              <input
-                type="text"
-                class="sandbox-input"
-                [ngModel]="sandboxInput()"
-                (ngModelChange)="sandboxInput.set($event)"
-                placeholder="Escribe o dicta: Ej: Venta de 300 USDT a 36.50 por Banesco ref 123456 cliente Juan"
-              />
-            </div>
-
-            <!-- Extracción de Tokens en Tiempo Real -->
-            <div class="tokens-extraction-grid">
-              <div class="token-tile" [class.compra]="parsedVoice().action === 'COMPRA'" [class.venta]="parsedVoice().action === 'VENTA'">
-                <span class="token-name">Acción</span>
-                <span class="token-val bold">{{ parsedVoice().action }}</span>
-              </div>
-              <div class="token-tile">
-                <span class="token-name">Monto Cripto</span>
-                <span class="token-val tabular-nums">{{ parsedVoice().amount ? parsedVoice().amount + ' USDT' : '—' }}</span>
-              </div>
-              <div class="token-tile">
-                <span class="token-name">Tasa Ejecución</span>
-                <span class="token-val tabular-nums">{{ parsedVoice().rate ? parsedVoice().rate + ' Bs' : '—' }}</span>
-              </div>
-              <div class="token-tile">
-                <span class="token-name">Banco Detectado</span>
-                <span class="token-val">{{ parsedVoice().bank }}</span>
-              </div>
-              <div class="token-tile">
-                <span class="token-name">N° Referencia</span>
-                <span class="token-val mono">{{ parsedVoice().reference }}</span>
-              </div>
-              <div class="token-tile">
-                <span class="token-name">Contraparte</span>
-                <span class="token-val">{{ parsedVoice().counterparty }}</span>
-              </div>
-              <div class="token-tile highlight-gold">
-                <span class="token-name">Total Fiduciario</span>
-                <span class="token-val tabular-nums bold">{{ parsedVoice().totalFiat ? (parsedVoice().totalFiat | number:'1.2-2') + ' Bs' : '—' }}</span>
+                <div class="quick-path-box">
+                  <h3>Ruta rápida de arranque (3 pasos)</h3>
+                  <ol class="quick-path-list">
+                    <li>
+                      <strong>Mide antes de publicar:</strong> Revisa brecha BCV y profundidad limpia en <a routerLink="/radar">Radar L2</a> y valida Spread Neto &gt;= 0.50% en <a routerLink="/spread">Monitor de Spread</a>.
+                    </li>
+                    <li>
+                      <strong>Registra y blinda cada cobro:</strong> Carga órdenes por voz o SMS en <a routerLink="/log">Operaciones</a> y verifica comprobantes en <a routerLink="/receipts">Escáner OCR</a>.
+                    </li>
+                    <li>
+                      <strong>Separa ganancias al cierre:</strong> Traslada únicamente la utilidad neta positiva a <a routerLink="/finanzas-360">Finanzas 360</a> mediante Corte de Turno.
+                    </li>
+                  </ol>
+                </div>
               </div>
             </div>
           </article>
 
-          <!-- NUEVO MÓDULO INTERACTIVO B: Simulador Visual FIFO y Break-Even -->
-          <article class="bento-card half-width fifo-simulator-card">
+          <!-- Diagrama Esquemático de 4 Capas (SVG adaptativo + tarjetas) -->
+          <article class="ai-content-card guide-card full-width">
             <div class="card-header">
               <div class="title-group">
-                <span class="card-badge-icon">📐</span>
+                <span class="card-badge-icon" aria-hidden="true">🧱</span>
                 <div>
-                  <h3>Simulador Visual FIFO & VWAP</h3>
-                  <span class="card-subtitle">Protección contra venta a pérdida al retroceder el mercado</span>
+                  <h2>¿De qué está hecho el sistema?</h2>
+                  <span class="card-subtitle">Flujo de datos entre la interfaz Angular, el núcleo matemático, MCP y el almacenamiento</span>
                 </div>
               </div>
-              <span class="status-pill blue">Algoritmo FIFO</span>
+              <button type="button" class="inline-action-btn" (click)="setTab('stats')">Ver tablas técnicas →</button>
             </div>
 
-            <p class="section-desc">
-              El motor FIFO (First In, First Out) liquida primero los lotes más antiguos comprados. El umbral <strong>VWAP + 1%</strong> garantiza tu margen neto sin importar la volatilidad:
-            </p>
-
-            <div class="fifo-lots-table">
-              <div class="fifo-row header">
-                <span>Lote de Compra</span>
-                <span>Cantidad</span>
-                <span>Costo Unitario</span>
-              </div>
-              <div class="fifo-row">
-                <span>Lote #1 (Antiguo)</span>
-                <span class="tabular-nums">300 USDT</span>
-                <span class="tabular-nums mono">36.20 Bs</span>
-              </div>
-              <div class="fifo-row">
-                <span>Lote #2 (Reciente)</span>
-                <span class="tabular-nums">500 USDT</span>
-                <span class="tabular-nums mono">36.80 Bs</span>
-              </div>
-            </div>
-
-            <div class="fifo-metrics-summary">
-              <div class="metric-item">
-                <span class="metric-lbl">Total Inventario</span>
-                <span class="metric-val tabular-nums">{{ fifoTotalInventory() }} USDT</span>
-              </div>
-              <div class="metric-item">
-                <span class="metric-lbl">VWAP (Costo Medio)</span>
-                <span class="metric-val tabular-nums mono">{{ fifoVwap() | number:'1.2-3' }} Bs</span>
-              </div>
-              <div class="metric-item highlight-green">
-                <span class="metric-lbl">Venta Segura (VWAP + 1%)</span>
-                <span class="metric-val tabular-nums bold mono">{{ fifoSafeBreakEven() | number:'1.2-3' }} Bs</span>
-              </div>
-            </div>
-
-            <div class="pro-tip-box">
-              💡 <strong>Regla Táctica:</strong> En el Centro de Operaciones haz clic en <strong>Click-to-Liquidate</strong> en cualquier lote abierto para cargar el ticket de venta pre-calculado.
-            </div>
-          </article>
-
-          <!-- NUEVO MÓDULO INTERACTIVO C: Deck Táctico de Teclado Mecánico -->
-          <article class="bento-card half-width hotkeys-card">
-            <div class="card-header">
-              <div class="title-group">
-                <span class="card-badge-icon">⌨️</span>
-                <div>
-                  <h3>Teclado Táctico & Comandos Rápidos</h3>
-                  <span class="card-subtitle">Opera sin tocar el mouse con atajos de alta velocidad</span>
+            <div class="arch-flow-grid">
+              @for (layer of architectureLayers; track layer.id) {
+                <div class="arch-layer-card ai-kpi-aura" [class]="'tone-' + layer.tone">
+                  <div class="layer-top">
+                    <span class="layer-step ai-tabular">{{ layer.step }}</span>
+                    <span class="layer-badge">{{ layer.badge }}</span>
+                  </div>
+                  <h3>{{ layer.name }}</h3>
+                  <span class="layer-tech">{{ layer.tech }}</span>
+                  <p>{{ layer.summary }}</p>
                 </div>
-              </div>
-              <span class="status-pill gold">Hotkeys en Vivo</span>
-            </div>
-
-            <p class="section-desc">
-              Haz clic en cualquier atajo para simular su ejecución en el sistema:
-            </p>
-
-            <div class="hotkeys-deck-grid">
-              <button
-                type="button"
-                class="hotkey-btn"
-                [class.pressed]="simulatedHotkey() === 'Ctrl+K'"
-                (click)="triggerHotkeyFeedback('Ctrl+K')"
-              >
-                <div class="keys-combo"><kbd>Ctrl</kbd> + <kbd>K</kbd></div>
-                <div class="key-desc">Paleta Global de Comandos y saltos de módulo</div>
-              </button>
-
-              <button
-                type="button"
-                class="hotkey-btn"
-                [class.pressed]="simulatedHotkey() === 'Alt+P'"
-                (click)="triggerHotkeyFeedback('Alt+P')"
-              >
-                <div class="keys-combo"><kbd>Alt</kbd> + <kbd>P</kbd></div>
-                <div class="key-desc">Modo Privacidad: Oculta balances y PnL al instante</div>
-              </button>
-
-              <button
-                type="button"
-                class="hotkey-btn"
-                [class.pressed]="simulatedHotkey() === 'Alt+V'"
-                (click)="triggerHotkeyFeedback('Alt+V')"
-              >
-                <div class="keys-combo"><kbd>Alt</kbd> + <kbd>V</kbd></div>
-                <div class="key-desc">Activa / Desactiva el Dictado por Voz</div>
-              </button>
-
-              <button
-                type="button"
-                class="hotkey-btn"
-                [class.pressed]="simulatedHotkey() === 'Alt+1'"
-                (click)="triggerHotkeyFeedback('Alt+1')"
-              >
-                <div class="keys-combo"><kbd>Alt</kbd> + <kbd>1</kbd> / <kbd>2</kbd></div>
-                <div class="key-desc">Alterna entre formulario de Compra y Venta</div>
-              </button>
-            </div>
-
-            @if (simulatedHotkey()) {
-              <div class="hotkey-feedback-pill">
-                ⚡ Atajo simulado: <strong>{{ simulatedHotkey() }}</strong> activado con éxito.
-              </div>
-            }
-          </article>
-
-          <!-- Simulador Clásico de Spread Bruto vs Neto -->
-          <article class="bento-card full-width spread-sim-card">
-            <div class="card-header">
-              <div class="title-group">
-                <span class="card-badge-icon">🧮</span>
-                <div>
-                  <h3>Simulador de Spread Bruto vs. Neto (Regla de Oro Institucional)</h3>
-                  <span class="card-subtitle">Verifica cómo las comisiones de exchange y comisiones bancarias erosionan tu margen real</span>
-                </div>
-              </div>
-              <span class="status-pill" [class.green]="isGoldenRuleMet()" [class.red]="!isGoldenRuleMet()">
-                {{ isGoldenRuleMet() ? 'Regla de Oro Cumplida (>= 0.50%)' : 'Margen No Rentable (< 0.50%)' }}
-              </span>
-            </div>
-
-            <div class="sim-controls-grid">
-              <div class="control-box">
-                <label>Precio de Compra (Bs):</label>
-                <input type="number" step="0.1" [ngModel]="calcBuyPrice()" (ngModelChange)="calcBuyPrice.set($event)" />
-              </div>
-              <div class="control-box">
-                <label>Precio de Venta (Bs):</label>
-                <input type="number" step="0.1" [ngModel]="calcSellPrice()" (ngModelChange)="calcSellPrice.set($event)" />
-              </div>
-              <div class="checkboxes-row">
-                <label class="check-label">
-                  <input type="checkbox" [checked]="applyMakerFee()" (change)="applyMakerFee.set(!applyMakerFee())" />
-                  Binance Maker Fee (0.25%)
-                </label>
-                <label class="check-label">
-                  <input type="checkbox" [checked]="applyBankFee()" (change)="applyBankFee.set(!applyBankFee())" />
-                  Fricción Pago Móvil (0.30%)
-                </label>
-              </div>
-            </div>
-
-            <div class="sim-results-grid">
-              <div class="res-item">
-                <span class="res-lbl">Spread Bruto Nominal</span>
-                <span class="res-val tabular-nums">{{ calcGrossSpread() | number:'1.2-2' }}%</span>
-              </div>
-              <div class="res-item">
-                <span class="res-lbl">Total Comisiones y Fricción</span>
-                <span class="res-val tabular-nums text-danger">-{{ calcTotalFeePct() | number:'1.2-2' }}%</span>
-              </div>
-              <div class="res-item highlight" [class.green]="isGoldenRuleMet()" [class.red]="!isGoldenRuleMet()">
-                <span class="res-lbl">Spread Neto Real</span>
-                <span class="res-val tabular-nums bold">{{ calcNetSpread() | number:'1.2-2' }}%</span>
-              </div>
+              }
             </div>
           </article>
         </div>
       }
 
-      <!-- ===================================================================== -->
-      <!-- PESTAÑA 2: HERRAMIENTAS DEL DESK (CATÁLOGO 16 MÓDULOS + MASTERY)       -->
-      <!-- ===================================================================== -->
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 2: MAPA DE 18 MÓDULOS + ASISTENTE SITUACIONAL               -->
+      <!-- =================================================================== -->
       @if (activeTab() === 'tools') {
         <div class="tools-catalog-section">
-          <!-- Filtros y Métricas del Catálogo -->
-          <div class="tools-filter-bar">
-            <div class="tools-counts">
-              <h3>Catálogo de Módulos Operativos</h3>
-              <span class="tools-badge">{{ filteredDeskModules().length }} Módulos disponibles</span>
+          <article class="ai-content-card guide-card full-width">
+            <div class="tools-filter-bar">
+              <div>
+                <h2>Mapa completo de módulos ({{ filteredDeskModules().length }} visibles de {{ deskModuleCount() }})</h2>
+                <p class="card-subtitle">Organizados según los 3 niveles de navegación del sistema: Mesa de Ejecución, Ingeniería &amp; Tesorería y Núcleo IA.</p>
+              </div>
+
+              <div class="tools-search-inline">
+                <input
+                  type="text"
+                  placeholder="Filtrar módulo, ruta (/mesa-bcv, /agencia-360)..."
+                  aria-label="Filtrar catálogo de módulos"
+                  [ngModel]="searchQuery()"
+                  (ngModelChange)="searchQuery.set($event)"
+                />
+              </div>
             </div>
-            <div class="tools-search-inline">
-              <input
-                type="text"
-                placeholder="Filtrar por nombre, categoría o beneficio..."
-                [(ngModel)]="searchQuery"
-              />
+
+            <div class="ai-capsule tier-capsule" role="tablist" aria-label="Filtrar por nivel de navegación">
+              @for (tier of tierOptions; track tier.id) {
+                <button
+                  type="button"
+                  role="tab"
+                  class="ai-pill-tab"
+                  [class.active]="selectedTier() === tier.id"
+                  [attr.aria-selected]="selectedTier() === tier.id"
+                  (click)="setTierFilter(tier.id)"
+                >
+                  {{ tier.label }}
+                </button>
+              }
             </div>
-          </div>
+          </article>
 
-          <!-- Grid de Tarjetas Bento Apple Pro de Módulos -->
-          <div class="modules-bento-grid">
-            @for (mod of filteredDeskModules(); track mod.id) {
-              <article class="module-bento-card" [class.mastered]="isMastered(mod.id)">
-                <!-- Cabecera de la tarjeta con Toggle de Dominio -->
-                <div class="card-top">
-                  <div class="mod-meta">
-                    <span class="mod-icon">{{ mod.icon }}</span>
-                    <div>
-                      <h4 class="mod-name">{{ mod.name }}</h4>
-                      <span class="mod-category">{{ mod.category }}</span>
+          @if (filteredDeskModules().length === 0) {
+            <article class="ai-content-card guide-card empty-state-card">
+              <p>No hay módulos que coincidan con los filtros actuales.</p>
+              <button
+                type="button"
+                class="inline-action-btn"
+                (click)="searchQuery.set(''); selectedRole.set('all'); selectedTier.set('all')"
+              >
+                Restablecer filtros
+              </button>
+            </article>
+          } @else {
+            <div class="modules-bento-grid">
+              @for (mod of filteredDeskModules(); track mod.id) {
+                <article class="ai-content-card module-bento-card" [class.mastered]="isMastered(mod.id)">
+                  <div class="card-top">
+                    <div class="mod-meta">
+                      <span class="mod-icon" aria-hidden="true">{{ mod.icon }}</span>
+                      <div>
+                        <h3 class="mod-name">{{ mod.name }}</h3>
+                        <span class="mod-category">{{ mod.category }} · <code>{{ mod.route }}</code></span>
+                      </div>
                     </div>
-                  </div>
-                  <div class="mod-actions">
-                    @if (mod.badge) {
-                      <span class="mod-badge">{{ mod.badge }}</span>
-                    }
-                    <button
-                      type="button"
-                      class="mastery-toggle-btn"
-                      [class.checked]="isMastered(mod.id)"
-                      (click)="toggleMastery(mod.id)"
-                      title="Marcar módulo como dominado"
-                    >
-                      <span>{{ isMastered(mod.id) ? '✓ Dominado' : '○ Por dominar' }}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <p class="mod-tagline">{{ mod.tagline }}</p>
-
-                <!-- Por qué importa -->
-                <div class="mod-why-box">
-                  <strong>¿Por qué importa?</strong>
-                  <p>{{ mod.whyItMatters }}</p>
-                </div>
-
-                <!-- Pasos tácticos -->
-                <div class="mod-steps-box">
-                  <span class="steps-title">Protocolo de Uso Paso a Paso:</span>
-                  <ol class="steps-list">
-                    @for (step of mod.stepByStep; track step) {
-                      <li>{{ step }}</li>
-                    }
-                  </ol>
-                </div>
-
-                <!-- Entradas y Salidas -->
-                <div class="io-tags-row">
-                  <div class="io-group">
-                    <span class="io-lbl">Entradas clave:</span>
-                    <div class="tags-wrap">
-                      @for (inp of mod.keyInputs; track inp) {
-                        <span class="io-tag inp">{{ inp }}</span>
+                    <div class="mod-actions">
+                      @if (mod.badge) {
+                        <span class="mod-badge">{{ mod.badge }}</span>
                       }
+                      <span class="platform-tag" [class]="mod.mobileSupport">
+                        @if (mod.mobileSupport === 'portrait-native') {
+                          Móvil Portrait
+                        } @else if (mod.mobileSupport === 'desktop-only') {
+                          Solo Escritorio
+                        } @else {
+                          Web &amp; Desktop
+                        }
+                      </span>
+                      <button
+                        type="button"
+                        class="mastery-toggle-btn"
+                        [class.checked]="isMastered(mod.id)"
+                        (click)="toggleMastery(mod.id)"
+                      >
+                        {{ isMastered(mod.id) ? '✓ Dominado' : '○ Marcar' }}
+                      </button>
                     </div>
                   </div>
-                  <div class="io-group">
-                    <span class="io-lbl">Salidas deterministas:</span>
-                    <div class="tags-wrap">
-                      @for (out of mod.keyOutputs; track out) {
-                        <span class="io-tag out">{{ out }}</span>
+
+                  <p class="mod-tagline">{{ mod.tagline }}</p>
+
+                  <div class="mod-why-box">
+                    <strong>Para qué sirve</strong>
+                    <p>{{ mod.whyItMatters }}</p>
+                  </div>
+
+                  <div class="mod-steps-box">
+                    <span class="steps-title">Cómo se maneja paso a paso</span>
+                    <ol class="steps-list">
+                      @for (step of mod.stepByStep; track step) {
+                        <li>{{ step }}</li>
                       }
+                    </ol>
+                  </div>
+
+                  <div class="io-tags-row">
+                    <div class="io-group">
+                      <span class="io-lbl">Entradas</span>
+                      <div class="tags-wrap">
+                        @for (inp of mod.keyInputs; track inp) {
+                          <span class="io-tag inp">{{ inp }}</span>
+                        }
+                      </div>
+                    </div>
+                    <div class="io-group">
+                      <span class="io-lbl">Salidas</span>
+                      <div class="tags-wrap">
+                        @for (out of mod.keyOutputs; track out) {
+                          <span class="io-tag out">{{ out }}</span>
+                        }
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <!-- Errores comunes y Pro Tip -->
-                <div class="tips-box">
-                  <div class="tip-line mistake">
-                    <span>⚠️</span>
-                    <span><strong>Error común:</strong> {{ mod.commonMistakes }}</span>
+                  <div class="tips-box">
+                    <div class="tip-line mistake">
+                      <span aria-hidden="true">⚠️</span>
+                      <span><strong>Error común:</strong> {{ mod.commonMistakes }}</span>
+                    </div>
+                    <div class="tip-line protip">
+                      <span aria-hidden="true">💡</span>
+                      <span><strong>Consejo de mesa:</strong> {{ mod.proTip }}</span>
+                    </div>
                   </div>
-                  <div class="tip-line protip">
-                    <span>💡</span>
-                    <span><strong>Pro-Tip de Mesa:</strong> {{ mod.proTip }}</span>
+
+                  <div class="card-footer-action">
+                    <a [routerLink]="mod.route" class="live-action-btn">
+                      <span>Abrir {{ mod.name }}</span>
+                      <span>→</span>
+                    </a>
                   </div>
-                </div>
+                </article>
+              }
+            </div>
+          }
 
-                <!-- Botón de Acción Directa en Vivo -->
-                <div class="card-footer-action">
-                  <a [routerLink]="mod.route" class="live-action-btn">
-                    <span>⚡ Abrir {{ mod.name }} en Vivo</span>
-                    <span class="btn-arrow">➔</span>
-                  </a>
-                </div>
-              </article>
-            }
-          </div>
-
-          <!-- Asistente Interactivo "¿Qué Herramienta Necesito?" -->
-          <div class="interactive-scenario-assistant bento-card full-width">
+          <!-- Asistente Situacional -->
+          <article class="ai-content-card guide-card interactive-scenario-assistant full-width">
             <div class="card-header">
               <div class="title-group">
-                <span class="card-badge-icon">🧭</span>
+                <span class="card-badge-icon" aria-hidden="true">🧭</span>
                 <div>
-                  <h3>Asistente Situacional: "¿Qué Herramienta Necesito?"</h3>
-                  <span class="card-subtitle">Respuestas inmediatas ante escenarios críticos de mercado</span>
+                  <h3>Asistente situacional: ¿Qué herramienta necesito?</h3>
+                  <span class="card-subtitle">Selecciona el problema operativo actual para obtener la ruta exacta y los pasos inmediatos</span>
                 </div>
               </div>
             </div>
@@ -546,7 +433,7 @@
                   [class.active]="selectedScenarioId() === scen.id"
                   (click)="selectedScenarioId.set(scen.id)"
                 >
-                  <span>{{ scen.icon }}</span>
+                  <span aria-hidden="true">{{ scen.icon }}</span>
                   <span>{{ scen.question }}</span>
                 </button>
               }
@@ -554,291 +441,939 @@
 
             <div class="scenario-resolution-box">
               <div class="res-header">
-                <h4>{{ activeHelpScenario().question }}</h4>
+                <div>
+                  <h4>{{ activeHelpScenario().question }}</h4>
+                  <span class="scenario-mcp-ref">MCP asociado: <code>{{ activeHelpScenario().mcpServer }}</code> · <code>{{ activeHelpScenario().mcpTool }}</code></span>
+                </div>
                 <a [routerLink]="activeHelpScenario().toolRoute" class="scenario-link-pill">
-                  Ir a {{ activeHelpScenario().toolName }} ➔
+                  Ir a {{ activeHelpScenario().toolName }} →
                 </a>
               </div>
               <p class="res-text">{{ activeHelpScenario().solution }}</p>
               <div class="res-steps">
-                <h5>Pasos de acción inmediata:</h5>
-                <ul>
+                <h5>Acción inmediata</h5>
+                <ol>
                   @for (step of activeHelpScenario().steps; track step) {
                     <li>{{ step }}</li>
                   }
-                </ul>
-              </div>
-            </div>
-          </div>
-        </div>
-      }
-
-      <!-- ===================================================================== -->
-      <!-- PESTAÑA 3: SERVIDORES MCP (ARQUITECTURA & TESTER JSON-RPC)            -->
-      <!-- ===================================================================== -->
-      @if (activeTab() === 'mcp') {
-        <div class="mcp-section">
-          <article class="bento-card full-width">
-            <div class="card-header">
-              <div class="title-group">
-                <span class="card-badge-icon">🔌</span>
-                <div>
-                  <h2>Arquitectura Model Context Protocol (MCP)</h2>
-                  <span class="card-subtitle">Conectores deterministas, seguros y auditables para agentes de IA</span>
-                </div>
-              </div>
-              <span class="status-pill blue">{{ mcpServerCount() }} Servidores Locales</span>
-            </div>
-
-            <p class="lead-text">
-              El <strong>Model Context Protocol (MCP)</strong> es el estándar abierto que permite a agentes de lenguaje consultar herramientas en tu propia máquina de manera determinista. El servidor <strong>p2p-decisor</strong> expone lógica matemática pura sin custodia ni llaves privadas.
-            </p>
-
-            <div class="mcp-tester-box">
-              <h3>Tester Interactivo de Herramientas MCP</h3>
-              <p>Selecciona una función y ejecuta una prueba JSON-RPC local en tiempo real:</p>
-
-              <div class="quick-sim-tools-row">
-                <button type="button" class="tool-chip" [class.active]="simulatedToolName() === 'calculate_spread'" (click)="selectQuickSimTool('calculate_spread')">
-                  calculate_spread
-                </button>
-                <button type="button" class="tool-chip" [class.active]="simulatedToolName() === 'evaluate_trade_risk'" (click)="selectQuickSimTool('evaluate_trade_risk')">
-                  evaluate_trade_risk
-                </button>
-                <button type="button" class="tool-chip" [class.active]="simulatedToolName() === 'check_bcv_intervention_window'" (click)="selectQuickSimTool('check_bcv_intervention_window')">
-                  check_bcv_intervention_window
-                </button>
-              </div>
-
-              <div class="json-editor-row">
-                <div class="editor-col">
-                  <label>Argumentos JSON de entrada:</label>
-                  <textarea rows="5" class="json-textarea" [ngModel]="simulatedArgsJson()" (ngModelChange)="simulatedArgsJson.set($event)"></textarea>
-                  <button type="button" class="run-mcp-btn" [disabled]="isRunningSim()" (click)="executeSimulatedMcp()">
-                    {{ isRunningSim() ? 'Ejecutando...' : '⚡ Ejecutar Tool MCP' }}
-                  </button>
-                </div>
-                <div class="editor-col">
-                  <label>Resultado de ejecución:</label>
-                  <pre class="json-result-view">{{ simulationResult() ? (simulationResult() | json) : 'Presiona "Ejecutar Tool MCP" para ver la respuesta JSON determinista.' }}</pre>
-                </div>
+                </ol>
               </div>
             </div>
           </article>
         </div>
       }
 
-      <!-- ===================================================================== -->
-      <!-- PESTAÑA 4: ENJAMBRE MULTI-AGENTE (SWARM AI)                           -->
-      <!-- ===================================================================== -->
-      @if (activeTab() === 'swarm') {
-        <div class="swarm-section">
-          <div class="swarm-header-card bento-card full-width">
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 3: ESTADÍSTICAS REALES, STACK & MATRIZ DE PLATAFORMAS       -->
+      <!-- =================================================================== -->
+      @if (activeTab() === 'stats') {
+        <div class="canvas-bento-grid">
+          <article class="ai-content-card guide-card full-width">
             <div class="card-header">
               <div class="title-group">
-                <span class="card-badge-icon">🤖</span>
+                <span class="card-badge-icon" aria-hidden="true">📊</span>
                 <div>
-                  <h2>Enjambre Multi-Agente Cuantitativo</h2>
-                  <span class="card-subtitle">Especialistas autónomos con poder de veto y peritaje forense</span>
+                  <h2>Inventario y métricas reales del proyecto</h2>
+                  <span class="card-subtitle">Conteo auditado directamente en el repositorio de código fuente (v1.5.1)</span>
                 </div>
               </div>
-              <span class="status-pill purple">{{ swarmAgentCount() }} Agentes Activos</span>
+              <span class="status-pill emerald">Datos Verificados</span>
             </div>
-            <p class="lead-text">
-              Cada agente cumple un rol estricto: el <strong>Agente Centinela</strong> vigila micro-spreads, el <strong>Agente Estratega</strong> optimiza rutas, el <strong>Oficial de Riesgo</strong> impone el veto ante violaciones de capital y el <strong>Auditor de Disputas</strong> blinda tus apelaciones.
-            </p>
-          </div>
 
-          <div class="swarm-agents-grid">
-            @for (agent of swarmAgents; track agent.id) {
-              <article class="agent-bento-card" [class]="agent.theme">
-                <div class="agent-top">
-                  <span class="agent-avatar">{{ agent.avatar }}</span>
-                  <div>
-                    <h3 class="agent-name">{{ agent.name }}</h3>
-                    <span class="agent-role-pill">{{ agent.roleBadge }}</span>
-                  </div>
-                </div>
-                <blockquote class="agent-quote">{{ agent.quote }}</blockquote>
-                <p class="agent-summary">{{ agent.summary }}</p>
+            <div class="table-scroll">
+              <table class="spec-table">
+                <thead>
+                  <tr>
+                    <th>Área</th>
+                    <th>Descripción funcional</th>
+                    <th>Métrica verificada</th>
+                    <th>Observación técnica</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of projectMetricsTable; track row.area) {
+                    <tr>
+                      <td><strong>{{ row.area }}</strong></td>
+                      <td>{{ row.metric }}</td>
+                      <td><code class="ai-tabular metric-code">{{ row.verifiedCount }}</code></td>
+                      <td>{{ row.notes }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </article>
 
-                <div class="agent-skills-box">
-                  <span class="skills-title">Habilidades y Conectores MCP:</span>
-                  <ul class="skills-list">
-                    @for (sk of agent.skills; track sk.serverId) {
-                      <li>
-                        <strong>{{ sk.serverId }}:</strong> {{ sk.detail }}
-                      </li>
-                    }
-                  </ul>
+          <article class="ai-content-card guide-card full-width">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">⚙️</span>
+                <div>
+                  <h2>Stack tecnológico y librerías base</h2>
+                  <span class="card-subtitle">Versiones exactas declaradas en package.json y paquetes monorepo</span>
                 </div>
-              </article>
-            }
-          </div>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="spec-table">
+                <thead>
+                  <tr>
+                    <th>Capa</th>
+                    <th>Tecnología</th>
+                    <th>Versión</th>
+                    <th>Responsabilidad</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of techStackTable; track row.layer) {
+                    <tr>
+                      <td><strong>{{ row.layer }}</strong></td>
+                      <td>{{ row.technology }}</td>
+                      <td><code class="ai-tabular">{{ row.version }}</code></td>
+                      <td>{{ row.responsibility }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="ai-content-card guide-card full-width">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">🧩</span>
+                <div>
+                  <h2>Capacidades por plataforma (Web, Electron, Android y Daemons)</h2>
+                  <span class="card-subtitle">Qué corre en cada entorno y dónde reside cada puente operativo</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="spec-table">
+                <thead>
+                  <tr>
+                    <th>Capacidad</th>
+                    <th>Web / PWA</th>
+                    <th>Electron Desktop</th>
+                    <th>Android Capacitor 8.5</th>
+                    <th>Daemons 24/7</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of platformCapabilityMatrix; track row.capability) {
+                    <tr>
+                      <td><strong>{{ row.capability }}</strong></td>
+                      <td>{{ row.webPwa }}</td>
+                      <td>{{ row.electronDesktop }}</td>
+                      <td>{{ row.androidCapacitor }}</td>
+                      <td>{{ row.headlessDaemons }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="ai-content-card guide-card full-width">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">🎨</span>
+                <div>
+                  <h2>Sistema visual Spatial Liquid Glass (4 temas)</h2>
+                  <span class="card-subtitle">Variables dinámicas heredadas sin colores fijos para cambiar de tema en vivo</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="spec-table">
+                <thead>
+                  <tr>
+                    <th>Tema (data-theme)</th>
+                    <th>Superficies base</th>
+                    <th>Acentos y semántica</th>
+                    <th>Uso recomendado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (t of themeSpecTable; track t.id) {
+                    <tr>
+                      <td><strong>{{ t.label }}</strong> <code>{{ t.id }}</code></td>
+                      <td>{{ t.basePalette }}</td>
+                      <td>{{ t.accentPalette }}</td>
+                      <td>{{ t.useCase }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </article>
         </div>
       }
 
-      <!-- ===================================================================== -->
-      <!-- PESTAÑA 5: BLINDAJE BANCARIO, SUDEBAN Y COPIA EN 3 BURBUJAS           -->
-      <!-- ===================================================================== -->
-      @if (activeTab() === 'security') {
-        <div class="security-section">
-          <article class="bento-card full-width">
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 4: SANDBOXES INTERACTIVOS EN VIVO (VOZ, FIFO, SPREAD, KEYS) -->
+      <!-- =================================================================== -->
+      @if (activeTab() === 'sandboxes') {
+        <div class="canvas-bento-grid">
+          <article class="ai-content-card guide-card full-width plate-banner-card">
+            <div class="split-banner">
+              <div class="split-banner-copy">
+                <h2>Laboratorios interactivos en tiempo real</h2>
+                <p class="lead-text">
+                  Prueba aquí el analizador real de voz de la aplicación, simula colas de lotes FIFO con costos editables, verifica la Regla de Oro del Spread con IGTF 3% y ensaya los atajos tácticos de teclado sin tocar datos reales.
+                </p>
+              </div>
+              <img
+                src="assets/guide/plate-arbitrage.jpg"
+                alt="Visualización geométrica de liquidez y enrutamiento triangular de arbitraje"
+                class="banner-thumb-img"
+              />
+            </div>
+          </article>
+
+          <!-- Sandbox 1: VoiceDictationService Real -->
+          <article class="ai-content-card guide-card full-width voice-sandbox-card">
             <div class="card-header">
               <div class="title-group">
-                <span class="card-badge-icon">🛡️</span>
+                <span class="card-badge-icon" aria-hidden="true">🎙️</span>
+                <div>
+                  <h3>Simulador real de Dictado Universal por Voz</h3>
+                  <span class="card-subtitle">Conectado directamente a VoiceDictationService (Mesa P2P, Finanzas 360 Sin-Ticket y Remesas)</span>
+                </div>
+              </div>
+              <span class="status-pill violet">{{ voiceSandboxAnalysis().intentLabel }}</span>
+            </div>
+
+            <div class="sandbox-preset-chips">
+              <span class="chips-label">Ejemplos reales:</span>
+              @for (preset of voiceSandboxPresets; track preset.label) {
+                <button
+                  type="button"
+                  class="chip-btn"
+                  (click)="setSandboxPreset(preset.phrase)"
+                >
+                  {{ preset.label }}
+                </button>
+              }
+            </div>
+
+            <div class="sandbox-input-wrapper">
+              <span class="mic-icon" aria-hidden="true">🎙️</span>
+              <input
+                type="text"
+                class="sandbox-input"
+                aria-label="Texto de prueba para el analizador de voz"
+                [ngModel]="sandboxInput()"
+                (ngModelChange)="sandboxInput.set($event)"
+                placeholder="Escribe o prueba un comando hablado..."
+              />
+            </div>
+
+            @if (voiceSandboxAnalysis().intent === 'p2p') {
+              <div class="tokens-extraction-grid">
+                <div class="token-tile">
+                  <span class="token-name">Destino</span>
+                  <span class="token-val bold">Mesa P2P (/log)</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Operación</span>
+                  <span class="token-val bold">{{ voiceSandboxAnalysis().p2p.type === 'buy' ? 'COMPRA' : 'VENTA' }}</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Monto Cripto</span>
+                  <span class="token-val ai-tabular">{{ voiceSandboxAnalysis().p2p.usdtAmount ?? '—' }} {{ voiceSandboxAnalysis().p2p.pair || 'USDT' }}</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Tasa</span>
+                  <span class="token-val ai-tabular">{{ voiceSandboxAnalysis().p2p.price ? voiceSandboxAnalysis().p2p.price + ' Bs' : '—' }}</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Banco</span>
+                  <span class="token-val">{{ voiceSandboxAnalysis().p2p.bankCode || 'Sin especificar' }}</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Referencia</span>
+                  <span class="token-val mono">{{ voiceSandboxAnalysis().p2p.reference || '—' }}</span>
+                </div>
+              </div>
+            } @else if (voiceSandboxAnalysis().intent === 'finance360') {
+              <div class="tokens-extraction-grid">
+                <div class="token-tile">
+                  <span class="token-name">Destino</span>
+                  <span class="token-val bold">Finanzas 360</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Pilar &amp; Ámbito</span>
+                  <span class="token-val bold">{{ voiceSandboxAnalysis().finance360.pillar }} · {{ voiceSandboxAnalysis().finance360.scope }}</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Concepto</span>
+                  <span class="token-val">{{ voiceSandboxAnalysis().finance360.title }}</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Monto</span>
+                  <span class="token-val ai-tabular bold">{{ voiceSandboxAnalysis().finance360.amount }} {{ voiceSandboxAnalysis().finance360.currency }}</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Categoría / Beneficiario</span>
+                  <span class="token-val">{{ voiceSandboxAnalysis().finance360.expenseCategory }}{{ voiceSandboxAnalysis().finance360.beneficiaryName ? ' · ' + voiceSandboxAnalysis().finance360.beneficiaryName : '' }}</span>
+                </div>
+                <div class="token-tile highlight-gold">
+                  <span class="token-name">Sin-Ticket / Fee</span>
+                  <span class="token-val bold">{{ voiceSandboxAnalysis().finance360.sinTicket ? 'Sin ticket' : 'Con soporte' }} · {{ voiceSandboxAnalysis().finance360.feeRatePct }}%</span>
+                </div>
+              </div>
+            } @else {
+              <div class="tokens-extraction-grid">
+                <div class="token-tile highlight-gold">
+                  <span class="token-name">Destino detectado</span>
+                  <span class="token-val bold">Cotizador de Remesas FX (/remittances)</span>
+                </div>
+                <div class="token-tile">
+                  <span class="token-name">Acción</span>
+                  <span class="token-val">Abre el cotizador multi-corredor y calcula envío/recepción con IGTF.</span>
+                </div>
+              </div>
+            }
+          </article>
+
+          <!-- Sandbox 2: Simulador Editable FIFO & VWAP -->
+          <article class="ai-content-card guide-card fifo-simulator-card">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">📐</span>
+                <div>
+                  <h3>Simulador FIFO &amp; VWAP editable</h3>
+                  <span class="card-subtitle">Edita cantidades y costos para calcular tu piso seguro de venta</span>
+                </div>
+              </div>
+              <span class="status-pill blue">VWAP + 1%</span>
+            </div>
+
+            <div class="fifo-editable-grid">
+              <div class="fifo-lot-editor">
+                <span class="lot-heading">Lote #1 (Antiguo)</span>
+                <label>
+                  Cantidad (USDT)
+                  <input type="number" min="0" step="10" [ngModel]="fifoLot1Qty()" (ngModelChange)="updateFifoLot1Qty($event)" />
+                </label>
+                <label>
+                  Costo (Bs)
+                  <input type="number" min="0" step="0.5" [ngModel]="fifoLot1Price()" (ngModelChange)="updateFifoLot1Price($event)" />
+                </label>
+              </div>
+
+              <div class="fifo-lot-editor">
+                <span class="lot-heading">Lote #2 (Reciente)</span>
+                <label>
+                  Cantidad (USDT)
+                  <input type="number" min="0" step="10" [ngModel]="fifoLot2Qty()" (ngModelChange)="updateFifoLot2Qty($event)" />
+                </label>
+                <label>
+                  Costo (Bs)
+                  <input type="number" min="0" step="0.5" [ngModel]="fifoLot2Price()" (ngModelChange)="updateFifoLot2Price($event)" />
+                </label>
+              </div>
+            </div>
+
+            <div class="fifo-weight-bar" aria-label="Proporción de inventario entre Lote 1 y Lote 2">
+              <div class="weight-l1" [style.width.%]="fifoLot1SharePct()">Lote #1 ({{ fifoLot1SharePct() }}%)</div>
+              <div class="weight-l2" [style.width.%]="100 - fifoLot1SharePct()">Lote #2 ({{ 100 - fifoLot1SharePct() }}%)</div>
+            </div>
+
+            <div class="fifo-metrics-summary">
+              <div class="metric-item">
+                <span class="metric-lbl">Inventario Total</span>
+                <span class="metric-val ai-tabular">{{ fifoTotalInventory() | number: '1.0-2' }} USDT</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-lbl">VWAP Medio</span>
+                <span class="metric-val ai-tabular mono">{{ fifoVwap() | number: '1.2-2' }} Bs</span>
+              </div>
+              <div class="metric-item highlight-green">
+                <span class="metric-lbl">Venta Segura (+1%)</span>
+                <span class="metric-val ai-tabular bold mono">{{ fifoSafeBreakEven() | number: '1.2-2' }} Bs</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Sandbox 3: Simulador de Spread Bruto vs Neto (+ IGTF) -->
+          <article class="ai-content-card guide-card spread-sim-card">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">🧮</span>
+                <div>
+                  <h3>Spread Bruto vs. Neto &amp; IGTF 3%</h3>
+                  <span class="card-subtitle">Valida si la brecha sobrevive comisiones antes de publicar</span>
+                </div>
+              </div>
+              <span class="status-pill" [class.emerald]="isGoldenRuleMet()" [class.red]="!isGoldenRuleMet()">
+                {{ isGoldenRuleMet() ? 'Viable (&gt;= 0.50%)' : 'No Rentable (&lt; 0.50%)' }}
+              </span>
+            </div>
+
+            <div class="sim-controls-grid">
+              <div class="control-box">
+                <label for="guide-buy-price">Precio de Compra (Bs)</label>
+                <input id="guide-buy-price" type="number" step="0.5" [ngModel]="calcBuyPrice()" (ngModelChange)="updateCalcBuyPrice($event)" />
+              </div>
+              <div class="control-box">
+                <label for="guide-sell-price">Precio de Venta (Bs)</label>
+                <input id="guide-sell-price" type="number" step="0.5" [ngModel]="calcSellPrice()" (ngModelChange)="updateCalcSellPrice($event)" />
+              </div>
+            </div>
+
+            <div class="checkboxes-row">
+              <label class="check-label">
+                <input type="checkbox" [checked]="applyMakerFee()" (change)="applyMakerFee.set(!applyMakerFee())" />
+                Binance Maker (0.25%)
+              </label>
+              <label class="check-label">
+                <input type="checkbox" [checked]="applyBankFee()" (change)="applyBankFee.set(!applyBankFee())" />
+                Pago Móvil (0.30%)
+              </label>
+              <label class="check-label">
+                <input type="checkbox" [checked]="applyIgtfFee()" (change)="applyIgtfFee.set(!applyIgtfFee())" />
+                IGTF (3.00%)
+              </label>
+            </div>
+
+            <div class="sim-results-grid">
+              <div class="res-item">
+                <span class="res-lbl">Spread Bruto</span>
+                <span class="res-val ai-tabular">{{ calcGrossSpread() | number: '1.2-2' }}%</span>
+              </div>
+              <div class="res-item">
+                <span class="res-lbl">Fricción Total</span>
+                <span class="res-val ai-tabular text-danger">-{{ calcTotalFeePct() | number: '1.2-2' }}%</span>
+              </div>
+              <div class="res-item highlight" [class.green]="isGoldenRuleMet()" [class.red]="!isGoldenRuleMet()">
+                <span class="res-lbl">Spread Neto</span>
+                <span class="res-val ai-tabular bold">{{ calcNetSpread() | number: '1.2-2' }}%</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Sandbox 4: Atajos Tácticos -->
+          <article class="ai-content-card guide-card full-width hotkeys-card">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">⌨️</span>
+                <div>
+                  <h3>Teclado Táctico &amp; Comandos Rápidos</h3>
+                  <span class="card-subtitle">Haz clic en cualquier combinación para probar su descripción operativa</span>
+                </div>
+              </div>
+              @if (simulatedHotkey()) {
+                <span class="status-pill gold">Atajo activo: {{ simulatedHotkey() }}</span>
+              }
+            </div>
+
+            <div class="hotkeys-deck-grid">
+              @for (hk of tacticalHotkeys; track hk.id) {
+                <button
+                  type="button"
+                  class="hotkey-btn"
+                  [class.pressed]="simulatedHotkey() === hk.id"
+                  (click)="triggerHotkeyFeedback(hk.id)"
+                >
+                  <div class="keys-combo">
+                    @for (k of hk.keys; track k) {
+                      <kbd>{{ k }}</kbd>
+                    }
+                    <span class="hotkey-scope">{{ hk.scope }}</span>
+                  </div>
+                  <div class="key-desc">{{ hk.description }}</div>
+                </button>
+              }
+            </div>
+          </article>
+        </div>
+      }
+
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 5: ECOSISTEMA MCP (14 DOMINIOS, CONECTORES Y TESTER)        -->
+      <!-- =================================================================== -->
+      @if (activeTab() === 'mcp') {
+        <div class="mcp-section">
+          <article class="ai-content-card guide-card full-width">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">🔌</span>
+                <div>
+                  <h2>Arquitectura Model Context Protocol (MCP)</h2>
+                  <span class="card-subtitle">14 dominios y 72 herramientas deterministas en @p2p/mcp-server ({{ mcpLiveToolCount() }} en fallback web)</span>
+                </div>
+              </div>
+              <a routerLink="/mcp" class="inline-action-btn">Abrir Centro MCP →</a>
+            </div>
+
+            <p class="lead-text">
+              El <strong>Model Context Protocol (MCP)</strong> permite que asistentes de IA y editores consulten reglas, tasas BCV, cálculos FIFO y forense sin acceso a tus llaves de Binance ni custodia de fondos. El servidor maestro <strong>p2p-decisor</strong> agrupa la entrada principal mientras 13 sub-dominios segmentan riesgo, banca, Finanzas 360, arbitraje y cumplimiento.
+            </p>
+
+            <!-- Filtros por categoría MCP -->
+            <div class="ai-capsule mcp-cat-capsule">
+              @for (cat of mcpCategoryOptions(); track cat.id) {
+                <button
+                  type="button"
+                  class="ai-pill-tab"
+                  [class.active]="selectedMcpCategory() === cat.id"
+                  (click)="selectedMcpCategory.set(cat.id)"
+                >
+                  {{ cat.label }} ({{ cat.count }})
+                </button>
+              }
+            </div>
+
+            <!-- Catálogo Interactivo de los 14 Dominios MCP -->
+            <div class="mcp-catalog-split">
+              <div class="mcp-server-list" role="listbox" aria-label="Servidores MCP disponibles">
+                @for (srv of filteredMcpServers(); track srv.id) {
+                  <button
+                    type="button"
+                    class="mcp-server-item"
+                    [class.active]="activeMcpServer()?.id === srv.id"
+                    (click)="selectedMcpServerId.set(srv.id)"
+                  >
+                    <div class="srv-item-head">
+                      <span>{{ srv.icon }} <strong>{{ srv.id }}</strong></span>
+                      <span class="srv-count ai-tabular">{{ srv.toolCount }} tools</span>
+                    </div>
+                    <small>{{ srv.category }} · {{ srv.runtimeScope === 'desktop-server' ? 'Servidor Desktop' : srv.status }}</small>
+                  </button>
+                }
+              </div>
+
+              @if (activeMcpServer(); as srv) {
+                <div class="mcp-server-detail">
+                  <div class="detail-head">
+                    <div>
+                      <h3>{{ srv.icon }} {{ srv.name }}</h3>
+                      <span class="card-subtitle">{{ srv.category }} · Transporte: <code>{{ srv.transport }}</code> · Estado: <strong>{{ srv.status }}</strong></span>
+                    </div>
+                    <span class="status-pill blue ai-tabular">{{ srv.tools.length }} Tools</span>
+                  </div>
+
+                  <p class="detail-purpose">{{ srv.purpose }}</p>
+                  <p class="detail-how"><strong>Cómo opera:</strong> {{ srv.howItWorks }}</p>
+
+                  <div class="mcp-tools-list">
+                    @for (tool of srv.tools; track tool.name) {
+                      <div class="mcp-tool-row">
+                        <div class="tool-row-head">
+                          <code>{{ tool.name }}</code>
+                          @if (tool.useCase) {
+                            <span class="tool-usecase">{{ tool.useCase }}</span>
+                          }
+                        </div>
+                        <p>{{ tool.description }}</p>
+                        @if (tool.params) {
+                          <div class="tool-io-meta">
+                            <span><strong>Params:</strong> <code>{{ tool.params }}</code></span>
+                            <span><strong>Salida:</strong> <code>{{ tool.returns }}</code></span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </article>
+
+          <!-- Tester Interactivo JSON-RPC -->
+          <article class="ai-content-card guide-card full-width mcp-tester-box">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">🧪</span>
+                <div>
+                  <h3>Tester interactivo JSON-RPC en vivo</h3>
+                  <span class="card-subtitle">Ejecuta llamadas locales a través de McpService.testTool() con esquemas válidos</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="quick-sim-tools-row">
+              <button type="button" class="tool-chip" [class.active]="simulatedToolName() === 'calculate_spread'" (click)="selectQuickSimTool('calculate_spread')">
+                calculate_spread
+              </button>
+              <button type="button" class="tool-chip" [class.active]="simulatedToolName() === 'evaluate_trade_risk'" (click)="selectQuickSimTool('evaluate_trade_risk')">
+                evaluate_trade_risk
+              </button>
+              <button type="button" class="tool-chip" [class.active]="simulatedToolName() === 'get_bcv_rates'" (click)="selectQuickSimTool('get_bcv_rates')">
+                get_bcv_rates
+              </button>
+              <button type="button" class="tool-chip" [class.active]="simulatedToolName() === 'check_bcv_intervention_window'" (click)="selectQuickSimTool('check_bcv_intervention_window')">
+                check_bcv_intervention_window
+              </button>
+            </div>
+
+            <div class="json-editor-row">
+              <div class="editor-col">
+                <label for="guide-mcp-args">Argumentos JSON de entrada ({{ simulatedToolName() }})</label>
+                <textarea
+                  id="guide-mcp-args"
+                  rows="6"
+                  class="json-textarea"
+                  [ngModel]="simulatedArgsJson()"
+                  (ngModelChange)="simulatedArgsJson.set($event)"
+                ></textarea>
+                <button type="button" class="run-mcp-btn" [disabled]="isRunningSim()" (click)="executeSimulatedMcp()">
+                  {{ isRunningSim() ? 'Ejecutando...' : 'Ejecutar Tool MCP' }}
+                </button>
+              </div>
+              <div class="editor-col">
+                <span class="editor-col-label">Respuesta determinista</span>
+                <pre class="json-result-view">{{ simulationResult() ? (simulationResult() | json) : 'Presiona "Ejecutar Tool MCP" para inspeccionar la respuesta JSON.' }}</pre>
+              </div>
+            </div>
+          </article>
+
+          <!-- Conectores Externos & 8 Presets Federados -->
+          <article class="ai-content-card guide-card full-width">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">🔗</span>
+                <div>
+                  <h3>Conectores nativos y 8 presets federados</h3>
+                  <span class="card-subtitle">Integraciones de escritorio con aislamiento de entorno y bóveda Windows DPAPI</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="spec-table">
+                <thead>
+                  <tr>
+                    <th>Conector</th>
+                    <th>Prioridad</th>
+                    <th>Alcance</th>
+                    <th>Propósito</th>
+                    <th>Herramientas clave</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (conn of externalConnectors; track conn.id) {
+                    <tr>
+                      <td><strong>{{ conn.name }}</strong></td>
+                      <td><code class="ai-tabular">{{ conn.priority }}</code></td>
+                      <td>{{ conn.scope }}</td>
+                      <td>{{ conn.purpose }}</td>
+                      <td><code>{{ conn.tools.join(', ') }}</code></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="presets-mini-grid">
+              @for (preset of federationPresets; track preset.name) {
+                <div class="preset-mini-card">
+                  <strong>{{ preset.name }}</strong>
+                  <code>{{ preset.transport }}</code>
+                  <p>{{ preset.role }}</p>
+                </div>
+              }
+            </div>
+          </article>
+        </div>
+      }
+
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 6: ENJAMBRE MULTI-AGENTE & 8 PROVEEDORES LLM                -->
+      <!-- =================================================================== -->
+      @if (activeTab() === 'swarm') {
+        <div class="swarm-section">
+          <article class="ai-content-card guide-card full-width">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">🤖</span>
+                <div>
+                  <h2>Enjambre Multi-Agente Cuantitativo</h2>
+                  <span class="card-subtitle">4 especialistas coordinados en Copiloto IA y Agent Studio con supervisión humana</span>
+                </div>
+              </div>
+              <div class="header-links-pair">
+                <a routerLink="/copilot" class="inline-action-btn">Abrir Copiloto →</a>
+                <a routerLink="/agents" class="inline-action-btn">Agent Studio →</a>
+              </div>
+            </div>
+
+            <p class="lead-text">
+              Cada agente se apoya en dominios MCP concretos: el <strong>Agente Centinela</strong> vigila tasas y bancos, el <strong>Agente Estratega</strong> calcula precios y rutas, el <strong>Oficial de Riesgo</strong> ejerce veto innegociable sobre límites y el <strong>Auditor de Disputas</strong> arma expedientes probatorios.
+            </p>
+
+            <div class="swarm-agents-grid">
+              @for (agent of swarmAgentViews(); track agent.id) {
+                <article class="agent-bento-card" [class]="agent.theme">
+                  <div class="agent-top">
+                    <span class="agent-avatar" aria-hidden="true">{{ agent.avatar }}</span>
+                    <div>
+                      <h3 class="agent-name">{{ agent.name }}</h3>
+                      <span class="agent-role-pill">{{ agent.roleBadge }}</span>
+                    </div>
+                  </div>
+                  <blockquote class="agent-quote">{{ agent.quote }}</blockquote>
+                  <p class="agent-summary">{{ agent.summary }}</p>
+
+                  <div class="agent-skills-box">
+                    <span class="skills-title">Conectores MCP vinculados</span>
+                    <ul class="skills-list">
+                      @for (sk of agent.skills; track sk.serverId) {
+                        <li><strong>{{ sk.serverId }}:</strong> {{ sk.detail }}</li>
+                      }
+                    </ul>
+                  </div>
+                </article>
+              }
+            </div>
+          </article>
+
+          <article class="ai-content-card guide-card full-width">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">🧠</span>
+                <div>
+                  <h3>Gateway Multi-LLM (8 proveedores con streaming SSE y Ollama local $0)</h3>
+                  <span class="card-subtitle">Motor unificado ai-core con conmutación instantánea desde Conexiones &amp; APIs</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="spec-table">
+                <thead>
+                  <tr>
+                    <th>Proveedor</th>
+                    <th>Modelos soportados</th>
+                    <th>Modo de ejecución</th>
+                    <th>Fortaleza operativa</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (llm of llmProviders; track llm.id) {
+                    <tr>
+                      <td><strong>{{ llm.name }}</strong></td>
+                      <td>{{ llm.models }}</td>
+                      <td><code>{{ llm.mode }}</code></td>
+                      <td>{{ llm.strength }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      }
+
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 7: BLINDAJE BANCARIO, SUDEBAN, OCR, IMAP & EVIDENCIA         -->
+      <!-- =================================================================== -->
+      @if (activeTab() === 'security') {
+        <div class="security-section">
+          <article class="ai-content-card guide-card full-width">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">🛡️</span>
                 <div>
                   <h2>Blindaje y Seguridad Bancaria</h2>
-                  <span class="card-subtitle">Protección contra TRIANGULACIÓN, bloqueos de SUDEBAN y peritaje OCR</span>
+                  <span class="card-subtitle">Erradicación de TRIANGULACIÓN, reglas SUDEBAN, peritaje OCR/IMAP y bóveda cifrada</span>
                 </div>
               </div>
               <span class="status-pill red">Seguridad Nivel 1</span>
             </div>
 
+            <div class="split-showcase-row">
+              <div class="visual-plate-frame">
+                <img
+                  src="assets/guide/plate-security.jpg"
+                  alt="Escudo geométrico multicapa representando verificación óptica OCR, malla criptográfica y bóveda local"
+                  class="visual-plate-img"
+                />
+                <span class="plate-caption">Defensa en profundidad: OCR Tesseract v7 + Conciliación IMAP + Evidence Vault SHA-256.</span>
+              </div>
+
+              <div class="sudeban-ring-panel">
+                <h3>Regla de dispersión SUDEBAN (40 / 35 / 25)</h3>
+                <p>Evita alertas por concentración o ráfagas en una única cuenta bancaria:</p>
+                <div class="ring-and-legend">
+                  <svg viewBox="0 0 120 120" class="dispersion-ring" aria-hidden="true">
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="var(--line)" stroke-width="14" />
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="var(--gold)" stroke-width="14" stroke-dasharray="110.6 165.9" stroke-dashoffset="0" transform="rotate(-90 60 60)" />
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="var(--accent)" stroke-width="14" stroke-dasharray="96.8 179.7" stroke-dashoffset="-110.6" transform="rotate(-90 60 60)" />
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="var(--accent-2)" stroke-width="14" stroke-dasharray="69.1 207.4" stroke-dashoffset="-207.4" transform="rotate(-90 60 60)" />
+                    <text x="60" y="57" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">70%</text>
+                    <text x="60" y="72" text-anchor="middle" fill="var(--muted)" font-size="8">Tope</text>
+                  </svg>
+                  <ul class="dispersion-legend">
+                    <li><span class="dot gold"></span><strong>40% Banesco:</strong> Riel principal de alta liquidez.</li>
+                    <li><span class="dot emerald"></span><strong>35% Mercantil:</strong> Balanceo de flujo comercial.</li>
+                    <li><span class="dot blue"></span><strong>25% BDV:</strong> Cobertura Pago Móvil masivo.</li>
+                    <li class="legend-note">Detén cualquier cuenta al alcanzar 70% de su cupo diario tolerado y respeta 15 min de pausa tras ráfagas de 5 operaciones.</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
             <div class="security-grid-cols">
               <div class="sec-col">
-                <h4>Erradicación de la TRIANGULACIÓN</h4>
+                <h3>Erradicación de la TRIANGULACIÓN</h3>
                 <p>
-                  La <strong>TRIANGULACIÓN</strong> ocurre cuando una víctima es engañada para transferir fondos a tu cuenta mientras el estafador se lleva los USDT en Binance. Para erradicarla:
+                  La <strong>TRIANGULACIÓN</strong> ocurre cuando un estafador engaña a un tercero inocente para transferir a tu cuenta mientras reclama tus USDT.
                 </p>
                 <ol>
-                  <li>Exige que el titular de la cuenta bancaria coincida exactamente con el usuario verificado en Binance.</li>
-                  <li>Usa el <strong>Escáner Forense OCR</strong> para cotejar cédula y monto.</li>
-                  <li>Rechaza de inmediato pagos recibidos desde cuentas de terceros no autorizadas.</li>
+                  <li>Exige concordancia exacta entre el titular bancario y el usuario verificado en Binance.</li>
+                  <li>Audita la captura en <a routerLink="/receipts">Escáner OCR</a> y valida el correo bancario por IMAP VE.</li>
+                  <li>Rechaza de inmediato pagos desde cuentas de terceros y archiva en Evidence Vault.</li>
                 </ol>
               </div>
 
               <div class="sec-col">
-                <h4>Gobernanza SUDEBAN & Prevención de Bloqueos</h4>
-                <p>
-                  Las alertas de <strong>SUDEBAN</strong> se activan por volumen inusual en una sola cuenta y micro-transferencias repetitivas en ráfaga (burst):
-                </p>
+                <h3>Control AML, OFAC SDN &amp; Respaldo</h3>
                 <ul>
-                  <li>Distribuye tu volumen fiduciario aplicando la regla 40/35/25 (Banesco, Mercantil y BDV).</li>
-                  <li>Respeta el tiempo de enfriamiento de 15 minutos tras ráfagas de 5 operaciones seguidas.</li>
-                  <li>Detén la cuenta cuando alcance el 70% del cupo diario tolerado.</li>
+                  <li>Sincroniza la lista sancionada <strong>OFAC SDN</strong> y consulta hashes ciegos en la malla ZK.</li>
+                  <li>Emite la <strong>Justificación Bancaria PDF multipágina</strong> desde <a routerLink="/stats">Estadísticas</a> cuando requieras sustentar origen de fondos.</li>
+                  <li><strong>Respaldo de datos:</strong> Puedes <strong>exportar</strong> snapshots cifrados AES-GCM en JSON o sincronizar recibos con Google Drive desde el centro de control.</li>
                 </ul>
               </div>
             </div>
 
-            <!-- Visualizador del Protocolo de Copia en 3 Burbujas -->
+            <!-- Protocolo de 3 Burbujas -->
             <div class="three-bubbles-showcase">
-              <h4>El Sistema de Copiado en 3 Burbujas para WhatsApp / Telegram</h4>
-              <p>
-                Para evitar que el cliente pegue datos corruptos en su aplicación bancaria, el CRM envía los datos en 3 mensajes separados:
-              </p>
+              <h3>Protocolo de Copiado en 3 Burbujas (WhatsApp / Telegram)</h3>
+              <p>El CRM divide las coordenadas bancarias en tres mensajes independientes para reducir errores de copiado:</p>
               <div class="bubbles-mockup">
                 <div class="chat-bubble">
-                  <span class="bubble-tag">Burbuja 1 (Identificación):</span>
+                  <span class="bubble-tag">Burbuja 1 (Cédula / RIF)</span>
                   <code>V-18945231</code>
-                  <span class="copy-hint">El cliente hace 1 toque y pega la cédula sin espacios</span>
+                  <span class="copy-hint">1 toque para pegar sin letras ni espacios extras</span>
                 </div>
                 <div class="chat-bubble">
-                  <span class="bubble-tag">Burbuja 2 (Canal Bancario):</span>
+                  <span class="bubble-tag">Burbuja 2 (Teléfono y Banco)</span>
                   <code>04141234567 Banesco</code>
-                  <span class="copy-hint">El cliente pega teléfono y banco receptor</span>
+                  <span class="copy-hint">Canal destino exacto</span>
                 </div>
                 <div class="chat-bubble highlight">
-                  <span class="bubble-tag">Burbuja 3 (Monto Exacto):</span>
-                  <code>1845.50</code>
-                  <span class="copy-hint">Monto fiduciario sin símbolos que puedan causar rechazo</span>
+                  <span class="bubble-tag">Burbuja 3 (Monto Exacto)</span>
+                  <code>43250.00</code>
+                  <span class="copy-hint">Sin símbolos que rompan la app bancaria</span>
                 </div>
               </div>
-            </div>
-
-            <div class="backup-advice-box">
-              <h4>Respaldo de datos y Privacidad</h4>
-              <p>
-                Toda tu base contable e historial reside en el almacenamiento local de tu navegador. Recuerda <strong>exportar</strong> periódicamente tu copia de seguridad cifrada en formato JSON o sincronizar con Google Drive desde el Centro de Control.
-              </p>
             </div>
           </article>
         </div>
       }
 
-      <!-- ===================================================================== -->
-      <!-- PESTAÑA 6: CHECKLIST Y PROTOCOLO DE JORNADA EN 5 PASOS                -->
-      <!-- ===================================================================== -->
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 8: MÓVIL ANDROID, VOZ & CHECKLIST SOP DE 6 PASOS            -->
+      <!-- =================================================================== -->
       @if (activeTab() === 'workflow') {
         <div class="workflow-section">
-          <article class="bento-card full-width">
+          <article class="ai-content-card guide-card full-width">
             <div class="card-header">
               <div class="title-group">
-                <span class="card-badge-icon">🎯</span>
+                <span class="card-badge-icon" aria-hidden="true">🎯</span>
                 <div>
                   <h2>Checklist Operativo Paso a Paso</h2>
-                  <span class="card-subtitle">La Rutina del Trader: Desde la Apertura de Mesa hasta el Cierre Contable</span>
+                  <span class="card-subtitle">La Rutina del Trader: 6 controles interactivos desde apertura hasta Corte de Turno</span>
                 </div>
               </div>
-              <span class="status-pill green">SOP Estandarizado</span>
+              <span class="status-pill emerald">SOP Estandarizado</span>
             </div>
 
-            <p class="lead-text">
-              El éxito de un desk profesional se basa en la disciplina operativa. Sigue este protocolo en cada jornada:
-            </p>
+            <div class="sop-steps-grid">
+              @for (step of sopSteps; track step.id) {
+                <article class="sop-step-card" [class.mastered]="isMastered(step.id)">
+                  <div class="sop-step-head">
+                    <span class="step-num ai-tabular">{{ step.stepNum }}</span>
+                    <button
+                      type="button"
+                      class="mastery-toggle-btn"
+                      [class.checked]="isMastered(step.id)"
+                      (click)="toggleMastery(step.id)"
+                    >
+                      {{ isMastered(step.id) ? '✓ Verificado' : '○ Marcar paso' }}
+                    </button>
+                  </div>
+                  <h3>{{ step.title }}</h3>
+                  <p>{{ step.summary }}</p>
+                  <div class="sop-verify">
+                    <strong>Criterio:</strong> {{ step.verification }}
+                  </div>
+                  <a [routerLink]="step.route" class="sop-route-link">{{ step.routeLabel }} →</a>
+                </article>
+              }
+            </div>
+          </article>
 
-            <div class="five-steps-workflow-grid">
-              <div class="workflow-step-card">
-                <div class="step-num">1</div>
-                <h4>Radar & Macro BCV</h4>
-                <p>Verifica la ventana de intervención bancaria y el spread neto libre de bots de centavo en el Radar L2.</p>
+          <article class="ai-content-card guide-card full-width">
+            <div class="card-header">
+              <div class="title-group">
+                <span class="card-badge-icon" aria-hidden="true">📱</span>
+                <div>
+                  <h2>Guía de Campo: Android Capacitor 8.5 &amp; Modo Móvil-Lite</h2>
+                  <span class="card-subtitle">Cómo opera la aplicación en el teléfono para trabajo de calle sin saturar la pantalla</span>
+                </div>
               </div>
+            </div>
 
-              <div class="workflow-step-card">
-                <div class="step-num">2</div>
-                <h4>Escudo Bancario</h4>
-                <p>Revisa los cupos disponibles en Banesco, Mercantil y BDV antes de habilitar anuncios Maker.</p>
-              </div>
-
-              <div class="workflow-step-card">
-                <div class="step-num">3</div>
-                <h4>Ejecución Rápida & FIFO</h4>
-                <p>Carga órdenes con dictado de voz y liquida lotes con el botón Click-to-Liquidate protegiendo el VWAP + 1%.</p>
-              </div>
-
-              <div class="workflow-step-card">
-                <div class="step-num">4</div>
-                <h4>Verificación Anti-Colisión</h4>
-                <p>Comprueba que la referencia no esté duplicada y audita el comprobante OCR antes de liberar.</p>
-              </div>
-
-              <div class="workflow-step-card highlight">
-                <div class="step-num">5</div>
-                <h4>Corte de Turno a Finanzas 360</h4>
-                <p>Ejecuta el Profit Sweep trasvasando únicamente las ganancias netas positivas a la Bóveda Pyme.</p>
-              </div>
+            <div class="mobile-features-grid">
+              @for (feat of mobileFeatures; track feat.title) {
+                <div class="mobile-feature-card">
+                  <div class="mf-head">
+                    <h3>{{ feat.title }}</h3>
+                    <span class="mod-badge">{{ feat.badge }}</span>
+                  </div>
+                  <p>{{ feat.description }}</p>
+                </div>
+              }
             </div>
           </article>
         </div>
       }
 
-      <!-- ===================================================================== -->
-      <!-- PESTAÑA 7: TÉRMINOS DE USO, PRIVACIDAD & GESTIÓN DE RIESGO           -->
-      <!-- ===================================================================== -->
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 9: PRIVACIDAD SOBERANA, SEGURIDAD DE LLAVES & LEGAL         -->
+      <!-- =================================================================== -->
       @if (activeTab() === 'terms') {
         <div class="terms-section">
-          <article class="bento-card full-width">
+          <article class="ai-content-card guide-card full-width">
             <div class="card-header">
               <div class="title-group">
-                <span class="card-badge-icon">⚖️</span>
+                <span class="card-badge-icon" aria-hidden="true">⚖️</span>
                 <div>
-                  <h2>Términos de Uso, Privacidad Soberana & Gestión de Riesgo</h2>
-                  <span class="card-subtitle">Manifiesto de Soberanía Técnica y Cero Telemetría</span>
+                  <h2>Términos de Uso, Privacidad Soberana &amp; Gestión de Riesgo</h2>
+                  <span class="card-subtitle">Manifiesto técnico de cero telemetría, cifrado local y responsabilidad operativa</span>
                 </div>
               </div>
               <span class="status-pill gold">Soberanía de Datos</span>
             </div>
 
-            <div class="terms-content-box">
-              <h3>Cero Telemetría y Almacenamiento Local Soberano</h3>
-              <p>
-                <strong>P2P Decisor</strong> aplica una política inquebrantable de <strong>Cero Telemetría</strong>. No existen servidores analíticos, trackers de comportamiento ni transmisión de saldos o transacciones a entidades externas. Toda la información financiera permanece exclusivamente en tu equipo.
-              </p>
+            <div class="terms-content-grid">
+              <div class="terms-block">
+                <h3>Cero Telemetría y Almacenamiento Local Soberano</h3>
+                <p>
+                  <strong>P2P Decisor</strong> mantiene una política de <strong>Cero Telemetría</strong>. No existen trackers ocultos de comportamiento ni envío automático de saldos hacia terceros. Tus operaciones, clientes y balances permanecen en almacenamiento local del navegador o en la base SQLite WAL de tu máquina Electron.
+                </p>
+              </div>
 
-              <h3>Naturaleza Jurídica del Software</h3>
-              <p>
-                Este software es una herramienta técnica de soporte al cálculo y toma de decisiones comerciales. <strong>No constituye asesoría financiera, corretaje de valores ni custodia fiduciaria</strong>. Cada usuario es responsable único y soberano de sus decisiones comerciales, el cumplimiento de la normativa cambiaria y tributaria de su jurisdicción, y la custodia de su patrimonio.
-              </p>
+              <div class="terms-block">
+                <h3>Custodia de Secretos (Windows DPAPI &amp; Puentes Opt-In)</h3>
+                <p>
+                  Las llaves opcionales (API de IA, Telegram, IMAP bancario o Binance Merchant SAPI) se resguardan mediante bóveda local cifrada (Windows DPAPI en escritorio y SecureVault en app). Los subprocesos federados MCP ejecutan con sanitización estricta de entorno para impedir filtración de credenciales. La sincronización en la nube (Google Auth/Supabase o Drive) es completamente opcional y exige conexión HTTPS.
+                </p>
+              </div>
+
+              <div class="terms-block full-span">
+                <h3>Naturaleza Jurídica del Software</h3>
+                <p>
+                  Este software es una herramienta técnica de cálculo cuantitativo, organización contable y soporte a la decisión. <strong>No constituye asesoría financiera, corretaje de valores ni custodia fiduciaria</strong>. Cada operador conserva control absoluto y responsabilidad exclusiva sobre sus órdenes, el cumplimiento regulatorio y tributario aplicable en su jurisdicción y la custodia de sus fondos.
+                </p>
+              </div>
             </div>
           </article>
         </div>
