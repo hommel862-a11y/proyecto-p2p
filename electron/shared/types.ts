@@ -1491,6 +1491,7 @@ export interface ElectronAPI {
     listAuditLogs(params?: { limit?: number; category?: string }): Promise<unknown[]>;
     saveOperationRecord(record: unknown): Promise<boolean>;
     listOperationRecords(params?: { limit?: number }): Promise<unknown[]>;
+    deleteOperationRecord(id: string): Promise<boolean>;
     saveFxSettlement(record: unknown): Promise<{
       saved: boolean;
       duplicate: boolean;

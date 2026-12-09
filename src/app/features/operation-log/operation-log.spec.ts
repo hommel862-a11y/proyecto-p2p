@@ -678,5 +678,76 @@ describe('buildOperationsCsv (CSV ledger export)', () => {
     expect(c.form().vesAmount).toBe(16400);
     expect(c.form().receiptReference).toBe('11223399');
   });
+
+  it('hydrates and mirrors operations to Electron SQLite WAL bridge when available', async () => {
+    const sqliteSaved: unknown[] = [];
+    const sqliteDeleted: string[] = [];
+    const existingSqliteOp = op({
+      id: 'sqlite-op-1',
+      timestamp: '2026-12-09T09:00:00.000Z',
+      type: 'buy',
+      vesAmount: 40000,
+      usdtAmount: 50,
+      price: 800,
+      errorFree: true,
+    });
+
+    const prevElectron = (window as unknown as { electron?: unknown }).electron;
+    (window as unknown as { electron?: unknown }).electron = {
+      db: {
+        listOperationRecords: vi.fn().mockResolvedValue([
+          { id: existingSqliteOp.id, rawJson: JSON.stringify(existingSqliteOp) },
+        ]),
+        saveOperationRecord: vi.fn().mockImplementation(async (rec: unknown) => {
+          sqliteSaved.push(rec);
+          return true;
+        }),
+        deleteOperationRecord: vi.fn().mockImplementation(async (id: string) => {
+          sqliteDeleted.push(id);
+          return true;
+        }),
+      },
+    };
+
+    try {
+      const f = TestBed.createComponent(OperationLog);
+      const c = f.componentInstance;
+      await c.hydrateFromSqliteWal();
+
+      expect(c.sqliteWalHydrated()).toBe(true);
+      expect(c.operations().some((o) => o.id === 'sqlite-op-1')).toBe(true);
+
+      c.patchForm({ type: 'sell', pair: 'USDT', vesAmount: 20500, usdtAmount: 25, price: 820, errorFree: true });
+      c.submitFromUi();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(sqliteSaved.length).toBeGreaterThanOrEqual(1);
+      expect(c.mcpLedgerSyncState()).toBe('NATIVE_SYNCED');
+
+      c.remove('sqlite-op-1');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(sqliteDeleted).toContain('sqlite-op-1');
+    } finally {
+      (window as unknown as { electron?: unknown }).electron = prevElectron;
+    }
+  });
+
+  it('generates an immutable SHA-256 ShiftClosureReport when closing an active shift session', async () => {
+    const f = TestBed.createComponent(OperationLog);
+    const c = f.componentInstance;
+
+    c.startShiftSession();
+    c.patchForm({ type: 'buy', pair: 'USDT', vesAmount: 20000, usdtAmount: 25, price: 800, errorFree: true });
+    c.submitFromUi();
+    c.patchForm({ type: 'sell', pair: 'USDT', vesAmount: 20600, usdtAmount: 25, price: 824, errorFree: true });
+    c.submitFromUi();
+
+    await c.closeShiftSession();
+    const report = c.activeShiftClosureReport();
+    expect(report).not.toBeNull();
+    expect(report!.operationsCount).toBe(2);
+    expect(report!.realizedPnlVes).toBe(600);
+    expect(report!.sha256Fingerprint.length).toBeGreaterThanOrEqual(16);
+    expect(report!.bankBalances.length).toBeGreaterThan(0);
+  });
 });
 

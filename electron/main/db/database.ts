@@ -1940,6 +1940,15 @@ export class P2PDatabaseService {
     }));
   }
 
+  /**
+   * Deletes an operation record by ID from SQLite relational ledger.
+   */
+  deleteOperationRecord(id: string): boolean {
+    if (!id) return false;
+    const res = this.db.prepare('DELETE FROM operation_records WHERE id = ?').run(id);
+    return res.changes > 0;
+  }
+
   listRecentInboundBankEvents(limit = 50): InboundBankEventRecord[] {
     const safeLimit = Math.max(1, Math.min(limit, 200));
     const rows = this.db

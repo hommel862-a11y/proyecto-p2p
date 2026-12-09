@@ -102,6 +102,8 @@ export function createP2PApi(ipc: IpcInvoke, onEvent?: IpcOn): P2PApi {
         ipc('p2p:db-save-operation-record', record) as Promise<boolean>,
       listOperationRecords: (params?: any) =>
         ipc('p2p:db-list-operation-records', params) as Promise<unknown[]>,
+      deleteOperationRecord: (id: string) =>
+        ipc('p2p:db-delete-operation-record', id) as Promise<boolean>,
       saveFxSettlement: (record: unknown) =>
         ipc('p2p:db-save-fx-settlement', record) as Promise<{
           saved: boolean;
@@ -392,6 +394,7 @@ export const ALLOWED_CHANNELS = [
   'p2p:db-list-audit-logs',
   'p2p:db-save-operation-record',
   'p2p:db-list-operation-records',
+  'p2p:db-delete-operation-record',
   'p2p:db-save-fx-settlement',
   'p2p:db-list-fx-settlements',
   'p2p:db-save-bank-account',

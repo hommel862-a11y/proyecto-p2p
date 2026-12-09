@@ -733,6 +733,121 @@
     </div>
   }
 
+  <!-- Modal Acta Inmutable de Corte de Turno (SHA-256) -->
+  @if (activeShiftClosureReport(); as report) {
+    <div
+      class="modal-backdrop"
+      (click)="$event.target === $event.currentTarget && activeShiftClosureReport.set(null)"
+      (keydown.escape)="activeShiftClosureReport.set(null)"
+      tabindex="0"
+      role="button"
+      aria-label="Cerrar acta de corte de turno"
+    >
+      <div
+        class="modal-dialog apple-dock-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-shift-closure-title"
+        style="max-width: 740px; width: 95vw; padding: 24px;"
+      >
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <h3 id="modal-shift-closure-title" style="margin: 0;">📜 Acta Inmutable de Corte de Turno</h3>
+            <span class="apple-pill-mini live font-mono">{{ report.operationsCount }} ops</span>
+          </div>
+          <button
+            type="button"
+            class="apple-pill-btn apple-btn-secondary"
+            style="padding: 4px 10px; color: var(--text);"
+            (click)="activeShiftClosureReport.set(null)"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div
+          class="font-mono"
+          style="padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--accent); font-size: 0.74rem; margin-bottom: 12px; word-break: break-all;"
+        >
+          <strong>🔐 Huella SHA-256:</strong> {{ report.sha256Fingerprint }}<br />
+          <span class="text-muted">
+            Turno: {{ report.sessionId }} · Ventana: {{ report.startedAt.slice(0, 16).replace('T', ' ') }} → {{ report.closedAt.slice(0, 16).replace('T', ' ') }}
+            @if (report.evidenceFilename) {
+              · Bóveda: {{ report.evidenceFilename }}
+            }
+          </span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px;">
+          <div style="padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line);">
+            <small class="text-muted">PnL Turno (VES)</small>
+            <div class="font-mono" style="font-weight: 800; font-size: 0.94rem;" [style.color]="report.realizedPnlVes >= 0 ? 'var(--accent)' : 'var(--danger)'">
+              {{ report.realizedPnlVes > 0 ? '+' : '' }}{{ report.realizedPnlVes | ves }}
+            </div>
+          </div>
+          <div style="padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line);">
+            <small class="text-muted">PnL Turno (USDT)</small>
+            <div class="font-mono" style="font-weight: 800; font-size: 0.94rem;" [style.color]="report.realizedPnlUsdt >= 0 ? 'var(--accent)' : 'var(--danger)'">
+              {{ report.realizedPnlUsdt > 0 ? '+' : '' }}{{ report.realizedPnlUsdt | usdt }}
+            </div>
+          </div>
+          <div style="padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line);">
+            <small class="text-muted">Stock Cierre FIFO</small>
+            <div class="font-mono" style="font-weight: 800; font-size: 0.94rem; color: var(--gold);">
+              {{ report.closingOpenInventoryUsdt | usdt }}
+            </div>
+          </div>
+          <div style="padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line);">
+            <small class="text-muted">Disciplina / Win Rate</small>
+            <div class="font-mono" style="font-weight: 800; font-size: 0.94rem; color: var(--text);">
+              {{ report.disciplinePct }}% · WR {{ report.winRatePct }}%
+            </div>
+          </div>
+        </div>
+
+        @if (report.bankBalances.length > 0) {
+          <div style="max-height: 160px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--panel-2); margin-bottom: 14px;">
+            <div class="text-muted" style="font-size: 0.72rem; font-weight: 700; margin-bottom: 6px;">
+              Arqueo Teórico por Riel Bancario al Cierre
+            </div>
+            @for (b of report.bankBalances; track b.bankName) {
+              <div class="font-mono" style="display: flex; justify-content: space-between; font-size: 0.74rem; padding: 3px 0; border-bottom: 1px solid var(--line);">
+                <span>{{ b.bankName }}</span>
+                <span>{{ b.theoreticalBalanceVes | ves }}</span>
+              </div>
+            }
+          </div>
+        }
+
+        <div style="display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;">
+          <button
+            type="button"
+            class="apple-pill-btn apple-btn-primary"
+            (click)="sweepTodayProfitToFinance360()"
+          >
+            🏦 Barrer Utilidad a Finanzas 360
+          </button>
+          <button
+            type="button"
+            class="apple-pill-btn apple-btn-secondary"
+            style="color: var(--text);"
+            (click)="downloadShiftClosureJson()"
+          >
+            📥 Descargar Acta JSON
+          </button>
+          <button
+            type="button"
+            class="apple-pill-btn apple-btn-secondary"
+            style="color: var(--text);"
+            (click)="activeShiftClosureReport.set(null)"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
   <app-backup-panel
     [syncingBinanceSapi]="accountProfile?.syncing() ?? false"
     (downloadJson)="downloadBackup()"

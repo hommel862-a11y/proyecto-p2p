@@ -1289,6 +1289,19 @@ export function registerIpcHandlers(): void {
     },
   );
 
+  ipcMain.removeHandler('p2p:db-delete-operation-record');
+  ipcMain.handle(
+    'p2p:db-delete-operation-record',
+    (_event: IpcMainInvokeEvent, id: string): boolean => {
+      try {
+        return db.deleteOperationRecord(id);
+      } catch (err) {
+        console.warn('[IPC] Error in p2p:db-delete-operation-record:', err);
+        return false;
+      }
+    },
+  );
+
   ipcMain.removeHandler('p2p:db-save-fx-settlement');
   ipcMain.handle(
     'p2p:db-save-fx-settlement',

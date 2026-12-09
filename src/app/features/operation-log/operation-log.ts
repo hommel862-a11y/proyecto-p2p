@@ -132,6 +132,63 @@ const EMPTY_DRAFT: OpDraft = {
   payerName: '',
 };
 
+export interface ShiftClosureReport {
+  readonly reportId: string;
+  readonly sessionId: string;
+  readonly startedAt: string;
+  readonly closedAt: string;
+  readonly operationsCount: number;
+  readonly realizedPnlVes: number;
+  readonly realizedPnlUsdt: number;
+  readonly winRatePct: number;
+  readonly disciplinePct: number;
+  readonly closingOpenInventoryUsdt: number;
+  readonly closingVwapVes: number;
+  readonly bankBalances: readonly {
+    readonly bankName: string;
+    readonly bankCode: string;
+    readonly theoreticalBalanceVes: number;
+    readonly spentTodayVes: number;
+    readonly receivedTodayVes: number;
+  }[];
+  readonly sha256Fingerprint: string;
+  readonly evidenceFilename?: string;
+}
+
+interface ElectronOpsDbBridge {
+  saveOperationRecord?: (record: unknown) => Promise<boolean>;
+  listOperationRecords?: (params?: { limit?: number }) => Promise<unknown[]>;
+  deleteOperationRecord?: (id: string) => Promise<boolean>;
+}
+
+const SHIFT_CLOSURES_KEY = 'p2p.shift-closures.v1';
+
+function getElectronOpsDb(): ElectronOpsDbBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as unknown as { electron?: { db?: ElectronOpsDbBridge } }).electron?.db;
+}
+
+async function computeSha256Hex(payload: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+    const bytes = new TextEncoder().encode(payload);
+    const hashBuf = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // Deterministic non-crypto fallback only if WebCrypto subtle is unavailable
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < payload.length; i++) {
+    const ch = payload.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 /**
  * C3 — Operation log + PnL panel. Stores records via {@link StorageService}; PnL/capital/
  * exposure/streak all come from the pure {@link computeLogSummary} in `@p2p/core`.
@@ -273,6 +330,107 @@ export class OperationLog {
     readonly generatedAt: string;
   } | null>(null);
   readonly compilingDisputeDossier = signal<boolean>(false);
+  readonly activeShiftClosureReport = signal<ShiftClosureReport | null>(null);
+  readonly sqliteWalHydrated = signal<boolean>(false);
+
+  async hydrateFromSqliteWal(limit = 500): Promise<void> {
+    const db = getElectronOpsDb();
+    if (!db?.listOperationRecords) return;
+    try {
+      const rows = await db.listOperationRecords({ limit });
+      if (!Array.isArray(rows)) return;
+      const fromSqlite: Operation[] = [];
+      for (const row of rows) {
+        if (!row || typeof row !== 'object') continue;
+        const r = row as Record<string, unknown>;
+        if (typeof r['rawJson'] === 'string' && r['rawJson'].trim()) {
+          try {
+            const parsed = JSON.parse(r['rawJson']) as Operation;
+            if (parsed && parsed.id && parsed.timestamp) {
+              fromSqlite.push(parsed);
+              continue;
+            }
+          } catch {
+            // Fall through to structured column reconstruction
+          }
+        }
+        if (r['id'] && r['timestamp']) {
+          const rawSide = String(r['side'] ?? 'BUY').toUpperCase();
+          fromSqlite.push({
+            id: String(r['id']),
+            timestamp: String(r['timestamp']),
+            type: rawSide === 'SELL' ? 'sell' : rawSide === 'ASSIGN' ? 'assign' : 'buy',
+            pair: 'USDT',
+            vesAmount: Number(r['fiatAmount'] ?? 0),
+            usdtAmount: Number(r['cryptoAmount'] ?? 0),
+            price: Number(r['price'] ?? 0),
+            merchantNote: String(r['reference'] ?? ''),
+            fees: 0,
+            notes: '',
+            errorFree: true,
+            payerName: r['counterparty'] ? String(r['counterparty']) : undefined,
+          });
+        }
+      }
+
+      if (fromSqlite.length > 0) {
+        const byId = new Map<string, Operation>();
+        for (const op of this.operations()) {
+          byId.set(op.id, op);
+        }
+        for (const op of fromSqlite) {
+          if (!byId.has(op.id)) {
+            byId.set(op.id, op);
+          }
+        }
+        const merged = Array.from(byId.values()).sort(
+          (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
+        );
+        this.operations.set(merged);
+        this.persist(merged);
+      }
+      this.sqliteWalHydrated.set(true);
+      this.mcpLedgerSyncState.set('NATIVE_SYNCED');
+    } catch {
+      // Non-blocking: localStorage ledger remains fully operational
+    }
+  }
+
+  private mirrorOperationToSqlite(op: Operation): void {
+    const db = getElectronOpsDb();
+    if (!db?.saveOperationRecord) return;
+    void db
+      .saveOperationRecord(op)
+      .then((ok) => {
+        if (ok) {
+          this.mcpLedgerSyncState.set('NATIVE_SYNCED');
+        }
+      })
+      .catch(() => {
+        // Non-blocking SQLite mirror
+      });
+  }
+
+  private deleteOperationFromSqlite(id: string): void {
+    const db = getElectronOpsDb();
+    if (!db?.deleteOperationRecord) return;
+    void db.deleteOperationRecord(id).catch(() => {
+      // Non-blocking SQLite mirror
+    });
+  }
+
+  downloadShiftClosureJson(): void {
+    const report = this.activeShiftClosureReport();
+    if (!report) return;
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `acta-corte-turno-${report.sessionId.slice(0, 12)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.toast.success('Acta inmutable de corte de turno descargada en JSON.');
+  }
 
   readonly activeSapiInTransitOrders = computed(() => {
     const orders = this.accountProfile?.syncedOrders() ?? [];
@@ -683,6 +841,8 @@ export class OperationLog {
       });
       this.toast.info('Formulario de operación prellenado desde el comprobante.');
     }
+
+    void this.hydrateFromSqliteWal();
   }
 
   readonly filteredOperations = computed(() => {
@@ -803,14 +963,96 @@ export class OperationLog {
     this.toast.success(`Turno iniciado (Meta: ${target} operaciones).`, 'Control de Turno');
   }
 
-  closeShiftSession(): void {
+  async closeShiftSession(): Promise<void> {
     const closed = this.sessionService.closeSession({
       disciplineRating: this.summary().zeroErrorStreak >= 5 ? 5 : 4,
     });
-    if (closed) {
-      this.onlyActiveSessionFilter.set(false);
-      this.toast.info('Turno de operaciones finalizado y auditado.', 'Fin de Turno');
+    if (!closed) return;
+
+    this.onlyActiveSessionFilter.set(false);
+
+    const shiftOps = this.operations().filter((o) => o.sessionId === closed.id);
+    const shiftSummary = computeLogSummary(shiftOps);
+    const overallSummary = this.summary();
+    const disciplinePct =
+      shiftOps.length === 0
+        ? 100
+        : Math.round(
+            (shiftOps.filter((o) => o.errorFree !== false).length / shiftOps.length) * 100,
+          );
+    const bankBalances = this.accountsService
+      .usages()
+      .filter((u) => u.account.status !== 'DISABLED')
+      .map((u) => ({
+        bankName: u.account.bankName,
+        bankCode: u.account.bankCode,
+        theoreticalBalanceVes: roundMoney(u.currentBalanceVes, 2),
+        spentTodayVes: roundMoney(u.spentTodayVes, 2),
+        receivedTodayVes: roundMoney(u.receivedTodayVes, 2),
+      }));
+
+    const closedAt = closed.endTime ?? new Date().toISOString();
+    const payloadCore = {
+      reportId: `SHIFT-${closed.id.slice(0, 8).toUpperCase()}`,
+      sessionId: closed.id,
+      startedAt: closed.startTime,
+      closedAt,
+      operationsCount: shiftOps.length,
+      realizedPnlVes: shiftSummary.pnlVes,
+      realizedPnlUsdt: shiftSummary.pnlUsdt,
+      winRatePct: shiftSummary.fifo.winRatePct,
+      disciplinePct,
+      closingOpenInventoryUsdt: overallSummary.fifo.openInventoryAmount,
+      closingVwapVes: overallSummary.fifo.openInventoryAvgPriceVes,
+      bankBalances,
+    };
+
+    const sha256Fingerprint = await computeSha256Hex(JSON.stringify(payloadCore));
+    let evidenceFilename: string | undefined;
+
+    try {
+      const vaultRes = await this.mcpService.exportEvidenceDossier({
+        filename: `shift-closure-${closed.id.replace(/[^a-zA-Z0-9_-]/g, '')}.json`,
+        kind: 'dossier',
+        payload: { ...payloadCore, sha256Fingerprint },
+      });
+      const vObj = (vaultRes.result ?? {}) as Record<string, unknown>;
+      if (vaultRes.success && vObj['simulated'] !== true && typeof vObj['filename'] === 'string') {
+        evidenceFilename = vObj['filename'];
+      }
+    } catch {
+      // Evidence vault optional in web mode
     }
+
+    const report: ShiftClosureReport = {
+      ...payloadCore,
+      sha256Fingerprint,
+      ...(evidenceFilename ? { evidenceFilename } : {}),
+    };
+    this.activeShiftClosureReport.set(report);
+
+    try {
+      const prev = this.storage.get<ShiftClosureReport[]>(SHIFT_CLOSURES_KEY) ?? [];
+      this.storage.set(SHIFT_CLOSURES_KEY, [report, ...prev].slice(0, 30));
+    } catch {
+      // Keep in-memory report active even if storage quota is full
+    }
+
+    this.audit.log(
+      'DATA_MUTATION',
+      'Acta inmutable de corte de turno emitida',
+      {
+        sessionId: closed.id,
+        operationsCount: shiftOps.length,
+        realizedPnlVes: shiftSummary.pnlVes,
+        sha256Fingerprint,
+      },
+      'info',
+    );
+    this.toast.info(
+      `Turno finalizado y sellado (SHA-256: ${sha256Fingerprint.slice(0, 12)}…).`,
+      'Fin de Turno',
+    );
   }
 
   prepareLiquidateOpenInventory(): void {
@@ -943,6 +1185,7 @@ export class OperationLog {
     const next: Operation[] = [...this.operations(), newOp];
     this.operations.set(next);
     this.persist(next);
+    this.mirrorOperationToSqlite(newOp);
     this.form.set({ ...EMPTY_DRAFT });
 
     if (newOp.receiptImage || newOp.receiptReference) {
@@ -968,14 +1211,16 @@ export class OperationLog {
           const resObj = (res.result ?? {}) as Record<string, unknown>;
           if (res.success && resObj['recorded'] === true && resObj['simulated'] !== true) {
             this.mcpLedgerSyncState.set('NATIVE_SYNCED');
-          } else if (res.success) {
+          } else if (res.success && !getElectronOpsDb()?.saveOperationRecord) {
             this.mcpLedgerSyncState.set('LOCAL_ONLY');
-          } else {
+          } else if (!res.success && !getElectronOpsDb()?.saveOperationRecord) {
             this.mcpLedgerSyncState.set('ERROR');
           }
         })
         .catch(() => {
-          this.mcpLedgerSyncState.set('ERROR');
+          if (!getElectronOpsDb()?.saveOperationRecord) {
+            this.mcpLedgerSyncState.set('ERROR');
+          }
         });
     }
 
@@ -1058,6 +1303,10 @@ export class OperationLog {
 
     this.operations.set(next);
     this.persist(next);
+    const updatedOp = next.find((o) => o.id === editId);
+    if (updatedOp) {
+      this.mirrorOperationToSqlite(updatedOp);
+    }
     this.editingOpId.set(null);
     this.form.set({ ...EMPTY_DRAFT });
 
@@ -1144,6 +1393,7 @@ export class OperationLog {
     const next = this.operations().filter((o) => o.id !== id);
     this.operations.set(next);
     this.persist(next);
+    this.deleteOperationFromSqlite(id);
 
     this.toast.info('Operación eliminada del registro.');
     this.audit.log('DATA_MUTATION', 'Operación eliminada', { id, target }, 'info');
