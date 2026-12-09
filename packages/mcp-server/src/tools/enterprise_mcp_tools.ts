@@ -290,7 +290,7 @@ export function parseBcvOfficialHtml(html: string): { usdRate: number | null; eu
   const extract = (id: string): number | null => {
     const blockRe = new RegExp(`id=["']${id}["'][\\s\\S]{0,600}?<strong>\\s*([0-9.,]+)\\s*<\\/strong>`, 'i');
     const m = blockRe.exec(html);
-    if (!m) return null;
+    if (!m || !m[1]) return null;
     const norm = m[1].replace(/\./g, '').replace(',', '.');
     const val = Number(norm);
     return Number.isFinite(val) && val > 0 ? Number(val.toFixed(4)) : null;

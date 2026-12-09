@@ -184,7 +184,8 @@ export async function fetchCotizaveOfficialReading(): Promise<BcvLiveReading | n
     return inFlightOfficialReading.promise;
   }
 
-  const run = (async (): Promise<BcvLiveReading | null> => {
+  let run!: Promise<BcvLiveReading | null>;
+  run = (async (): Promise<BcvLiveReading | null> => {
     try {
       const response = await currentFetch(COTIZAVE_RATES_URL, {
         headers: { 'X-API-Key': apiKey, Accept: 'application/json' },

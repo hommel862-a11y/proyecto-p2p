@@ -448,6 +448,18 @@ export const probeVeBankPortalLiveTool = {
   inputSchema: ProbeVeBankPortalLiveInputSchema,
   execute: async (input: z.infer<typeof ProbeVeBankPortalLiveInputSchema>) => {
     const portal = OFFICIAL_VE_BANK_PORTALS[input.bankCode];
+    if (!portal) {
+      return {
+        bankCode: input.bankCode,
+        bankName: input.bankCode,
+        url: '',
+        reachable: false,
+        latencyMs: 0,
+        status: 'PORTAL_UNREACHABLE' as const,
+        error: 'Portal bancario no registrado en lista blanca.',
+        checkedAt: new Date().toISOString(),
+      };
+    }
     const start = Date.now();
     try {
       const res = await fetch(portal.url, {

@@ -19,6 +19,7 @@ const TARGETS = [
   { name: 'app:spec', config: 'tsconfig.spec.json' },
   { name: 'core:spec', config: 'projects/core/tsconfig.spec.json' },
   { name: 'inbound:gateway', config: 'packages/inbound-gateway/tsconfig.json' },
+  { name: 'mcp:server', config: 'packages/mcp-server/tsconfig.json' },
 ];
 
 console.log('[typecheck] Running workspace-wide type check across all project targets...');

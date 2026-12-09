@@ -25,7 +25,7 @@ async function ipcCall(channel: string, args: unknown): Promise<Record<string, u
     return live as unknown as Record<string, unknown>;
   }
   if (channel === 'p2p:fetch-cotizave') {
-    const live = await getBcvRatesTool.execute({});
+    const live = await getBcvRatesTool.execute({ cacheFallback: true });
     return live as unknown as Record<string, unknown>;
   }
   const bridge = getMcpRuntimeBridge();
