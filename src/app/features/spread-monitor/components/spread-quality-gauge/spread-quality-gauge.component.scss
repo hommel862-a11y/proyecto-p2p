@@ -1,3 +1,5 @@
+@use '../../../../shared/styles/ai-liquid-glass';
+
 :host { display: block; width: 100%; min-width: 0; container-type: inline-size; }
 .font-mono { font-variant-numeric: tabular-nums; }
 
@@ -492,33 +494,25 @@
 
 :host-context([data-theme="apple-dark"]) {
   .spatial-hero-card {
-    background: rgba(17, 17, 22, 0.85);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--panel) 86%, transparent);
+    border-color: var(--line);
+    box-shadow: var(--shadow);
   }
 
   .bimonetary-readout,
   .sqs-breakdown-panel,
   .top-banks-strip,
   .compound-strip {
-    background: #16161f;
-    border-color: rgba(255, 255, 255, 0.08);
+    background: var(--panel-2);
+    border-color: var(--line);
   }
 
   .meta-metrics-row .meta-pill,
   .sqs-factor-row,
   .top-bank-pill,
   .compound-strip .compound-cycle-tile {
-    background: #14141a;
-    border-color: rgba(255, 255, 255, 0.08);
-  }
-
-  .cta-btn {
-    &.btn-buy { background: rgba(48, 209, 88, 0.12); border-color: rgba(48, 209, 88, 0.38); color: #30d158; }
-    &.btn-sell { background: rgba(255, 159, 10, 0.12); border-color: rgba(255, 159, 10, 0.38); color: #ff9f0a; }
-    &.btn-ad-studio { background: rgba(10, 132, 255, 0.14); border-color: rgba(10, 132, 255, 0.4); color: #409cff; }
+    background: var(--input-bg);
+    border-color: var(--line);
   }
 }
 
@@ -526,7 +520,7 @@
   .spatial-hero-card {
     background: var(--panel);
     border-color: var(--line);
-    box-shadow: 0 12px 32px rgba(20, 33, 61, 0.08);
+    box-shadow: var(--shadow);
   }
 
   .metric-header .eyebrow-tag,
@@ -536,109 +530,70 @@
   .top-bank-rank,
   .compound-cycle-tile .cycle-badge,
   .bimonetary-readout .crypto-figure,
-  .what-if-label {
-    color: #78530c;
+  .what-if-label,
+  .sqs-corrective-btn {
+    color: var(--gold-deep);
   }
 
   .score-source-chip,
-  .sqs-source-tag {
-    background: rgba(29, 78, 216, 0.09);
-    border-color: rgba(29, 78, 216, 0.28);
-    color: #1d4ed8;
+  .sqs-source-tag,
+  .cta-btn.btn-ad-studio {
+    color: color-mix(in srgb, var(--accent-2) 82%, var(--text));
   }
 
   .bimonetary-readout .primary-figure,
   .compound-cycle-tile .cycle-usdt,
   .top-bank-roi.positive,
-  .what-if-roi.positive {
-    color: #065f46;
-  }
-
+  .what-if-roi.positive,
   .meta-pill.roi-pill.positive,
   .verdict-pill.tone-favorable,
   .cta-btn.btn-buy {
-    background: rgba(6, 95, 70, 0.1);
-    border-color: rgba(6, 95, 70, 0.32);
-    color: #065f46;
-    .meta-label, .meta-value { color: #065f46; }
+    color: color-mix(in srgb, var(--accent) 78%, var(--text));
+    .meta-label, .meta-value { color: color-mix(in srgb, var(--accent) 78%, var(--text)); }
   }
 
   .meta-pill.roi-pill.negative,
   .verdict-pill.tone-unfavorable,
   .top-bank-roi.negative,
   .what-if-roi.negative {
-    color: #b91c1c;
-    .meta-label, .meta-value { color: #b91c1c; }
+    color: color-mix(in srgb, var(--danger) 85%, var(--text));
+    .meta-label, .meta-value { color: color-mix(in srgb, var(--danger) 85%, var(--text)); }
   }
 
   .sqs-weakest-chip,
   .sqs-weakest-tag,
   .cta-btn.btn-sell {
-    background: rgba(146, 64, 14, 0.1);
-    border-color: rgba(146, 64, 14, 0.34);
-    color: #92400e;
-  }
-
-  .sqs-corrective-btn {
-    background: rgba(120, 83, 12, 0.12);
-    border-color: rgba(120, 83, 12, 0.38);
-    color: #6b4909;
-  }
-
-  .cta-btn.btn-ad-studio {
-    background: rgba(29, 78, 216, 0.1);
-    border-color: rgba(29, 78, 216, 0.32);
-    color: #1d4ed8;
+    color: color-mix(in srgb, var(--warn) 82%, var(--text));
   }
 }
 
 :host-context([data-theme="neon-pink"]) {
   .spatial-hero-card {
-    background: var(--grad-panel, rgba(28, 6, 36, 0.58));
-    border-color: rgba(255, 45, 135, 0.5);
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85), 0 0 22px rgba(255, 45, 135, 0.22);
+    background: var(--grad-panel);
+    border-color: var(--gold-border);
+    box-shadow: var(--shadow);
   }
 
   .bimonetary-readout,
   .sqs-breakdown-panel,
   .top-banks-strip,
   .compound-strip {
-    background: rgba(24, 5, 31, 0.72);
-    border-color: rgba(255, 45, 135, 0.35);
+    background: color-mix(in srgb, var(--panel-2) 84%, transparent);
+    border-color: color-mix(in srgb, var(--gold) 36%, transparent);
   }
 
   .meta-metrics-row .meta-pill,
   .sqs-factor-row,
   .top-bank-pill,
   .compound-strip .compound-cycle-tile {
-    background: rgba(18, 4, 24, 0.85);
-    border-color: rgba(255, 45, 135, 0.28);
-  }
-
-  .verdict-pill.tone-unfavorable,
-  .meta-pill.roi-pill.negative .meta-value,
-  .meta-pill.roi-pill.negative .meta-label,
-  .top-bank-roi.negative,
-  .what-if-roi.negative {
-    color: #ff85a1;
+    background: var(--input-bg);
+    border-color: color-mix(in srgb, var(--gold) 28%, transparent);
   }
 
   .sqs-corrective-btn,
   .cta-btn.btn-ad-studio {
-    background: rgba(255, 45, 135, 0.2) !important;
-    border-color: rgba(255, 92, 165, 0.65) !important;
-    color: #ffeef8 !important;
-  }
-
-  .cta-btn.btn-buy {
-    background: rgba(0, 240, 255, 0.14) !important;
-    border-color: rgba(0, 240, 255, 0.55) !important;
-    color: #00f0ff !important;
-  }
-
-  .cta-btn.btn-sell {
-    background: rgba(255, 184, 0, 0.14) !important;
-    border-color: rgba(255, 184, 0, 0.55) !important;
-    color: #ffd166 !important;
+    background: color-mix(in srgb, var(--gold) 20%, var(--panel-2));
+    border-color: var(--gold-border);
+    color: var(--text);
   }
 }

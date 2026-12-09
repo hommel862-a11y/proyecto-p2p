@@ -167,6 +167,7 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
         flex-direction: column;
         gap: 14px;
         padding-bottom: 16px;
+        color: var(--text);
       }
 
       .m-bank-row {
@@ -181,32 +182,40 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
         flex-shrink: 0;
         min-height: 38px;
         padding: 0 14px;
-        border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        background: rgba(15, 24, 42, 0.85);
+        border-radius: var(--radius-full);
+        border: 1px solid var(--line);
+        background: color-mix(in srgb, var(--panel-2) 86%, transparent);
         color: var(--muted);
         font-size: 0.78rem;
         font-weight: 700;
         cursor: pointer;
+        transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
 
         &.is-active {
-          border-color: rgba(216, 180, 92, 0.55);
-          background: rgba(216, 180, 92, 0.18);
-          color: var(--gold-strong, #f0d48a);
+          border-color: var(--gold-border);
+          background: color-mix(in srgb, var(--gold) 18%, var(--panel-2));
+          color: var(--gold-strong);
         }
       }
 
       .m-hero-spread {
         padding: 18px 16px;
-        border-radius: 22px;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        background: linear-gradient(145deg, rgba(22, 34, 58, 0.9), rgba(10, 17, 32, 0.94));
+        border-radius: var(--radius-lg);
+        border: 1px solid var(--line-strong);
+        background: linear-gradient(
+          145deg,
+          color-mix(in srgb, var(--panel-2) 90%, transparent),
+          color-mix(in srgb, var(--panel) 95%, transparent)
+        );
+        backdrop-filter: blur(var(--blur-panel)) saturate(1.35);
+        -webkit-backdrop-filter: blur(var(--blur-panel)) saturate(1.35);
+        box-shadow: var(--shadow);
         display: flex;
         flex-direction: column;
         gap: 12px;
 
         &.is-optimal {
-          border-color: rgba(47, 208, 143, 0.45);
+          border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
         }
       }
 
@@ -227,25 +236,25 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
         font-size: 0.66rem;
         font-weight: 800;
         padding: 4px 10px;
-        border-radius: 999px;
-        background: rgba(216, 180, 92, 0.16);
-        color: var(--gold-strong, #f0d48a);
+        border-radius: var(--radius-full);
+        background: color-mix(in srgb, var(--gold) 16%, transparent);
+        color: var(--gold-strong);
 
         &.is-optimal {
-          background: rgba(47, 208, 143, 0.18);
-          color: var(--accent, #2fd08f);
+          background: color-mix(in srgb, var(--accent) 18%, transparent);
+          color: var(--accent);
         }
       }
 
       .m-spread-pct {
         font-size: 2.35rem;
         font-weight: 800;
-        color: var(--gold-strong, #f0d48a);
+        color: var(--gold-strong);
         line-height: 1;
       }
 
       .m-hero-spread.is-optimal .m-spread-pct {
-        color: var(--accent, #2fd08f);
+        color: var(--accent);
       }
 
       .m-dual-prices {
@@ -256,20 +265,20 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
 
       .m-price-box {
         padding: 12px;
-        border-radius: 14px;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: var(--radius);
+        background: var(--section-bg);
+        border: 1px solid var(--line);
         display: flex;
         flex-direction: column;
         gap: 4px;
 
         strong {
           font-size: 1.05rem;
-          color: var(--accent, #2fd08f);
+          color: var(--accent);
         }
 
         &.is-sell strong {
-          color: var(--gold-strong, #f0d48a);
+          color: var(--gold-strong);
         }
       }
 
@@ -281,9 +290,13 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
 
       .m-refresh-btn {
         min-height: 46px;
-        border-radius: 14px;
-        border: 1px solid rgba(216, 180, 92, 0.45);
-        background: linear-gradient(135deg, rgba(216, 180, 92, 0.22), rgba(47, 208, 143, 0.16));
+        border-radius: var(--radius);
+        border: 1px solid var(--gold-border);
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--gold) 22%, var(--panel-2)),
+          color-mix(in srgb, var(--accent) 16%, var(--panel))
+        );
         color: var(--text);
         font-size: 0.84rem;
         font-weight: 700;
@@ -297,9 +310,10 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
       .m-calc-card,
       .m-offers-card {
         padding: 16px;
-        border-radius: 20px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(13, 22, 38, 0.88);
+        border-radius: var(--radius-lg);
+        border: 1px solid var(--line);
+        background: color-mix(in srgb, var(--panel) 92%, transparent);
+        box-shadow: var(--shadow);
         display: flex;
         flex-direction: column;
         gap: 12px;
@@ -330,9 +344,9 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
         align-items: center;
         gap: 8px;
         padding: 10px 14px;
-        border-radius: 14px;
-        background: rgba(5, 9, 18, 0.6);
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: var(--radius);
+        background: var(--input-bg);
+        border: 1px solid var(--line);
       }
 
       .m-amount-input {
@@ -349,7 +363,7 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
       .m-unit {
         font-size: 0.82rem;
         font-weight: 800;
-        color: var(--gold, #d8b45c);
+        color: var(--gold);
       }
 
       .m-preset-row {
@@ -360,18 +374,18 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
 
       .m-preset-chip {
         min-height: 38px;
-        border-radius: 10px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        background: rgba(255, 255, 255, 0.04);
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--line);
+        background: var(--section-bg);
         color: var(--muted);
         font-size: 0.76rem;
         font-weight: 700;
         cursor: pointer;
 
         &.is-active {
-          border-color: rgba(47, 208, 143, 0.45);
-          background: rgba(47, 208, 143, 0.16);
-          color: var(--accent, #2fd08f);
+          border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+          background: color-mix(in srgb, var(--accent) 16%, transparent);
+          color: var(--accent);
         }
       }
 
@@ -380,9 +394,9 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
         align-items: center;
         justify-content: space-between;
         padding: 12px 14px;
-        border-radius: 14px;
-        background: rgba(47, 208, 143, 0.09);
-        border: 1px solid rgba(47, 208, 143, 0.25);
+        border-radius: var(--radius);
+        background: color-mix(in srgb, var(--accent) 10%, transparent);
+        border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
       }
 
       .m-profit-label {
@@ -394,10 +408,10 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
       .m-profit-usd {
         font-size: 1.15rem;
         font-weight: 800;
-        color: var(--accent, #2fd08f);
+        color: var(--accent);
 
         &.is-neg {
-          color: var(--danger, #ff5f6d);
+          color: var(--danger);
         }
       }
 
@@ -419,12 +433,18 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
         align-items: center;
         justify-content: space-between;
         padding: 12px;
-        border-radius: 14px;
-        border: 1px solid rgba(255, 255, 255, 0.07);
-        background: rgba(255, 255, 255, 0.03);
+        border-radius: var(--radius);
+        border: 1px solid var(--line);
+        background: var(--row-bg);
         color: var(--text);
         text-align: left;
         cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+
+        &:hover {
+          background: var(--row-hover);
+          border-color: var(--line-strong);
+        }
       }
 
       .m-offer-left {
@@ -444,7 +464,24 @@ const MOBILE_BANK_CHIPS: readonly BankChipOption[] = [
 
       .m-offer-price {
         font-size: 0.94rem;
-        color: var(--gold-strong, #f0d48a);
+        color: var(--gold-strong);
+      }
+
+      :host-context([data-theme='light']) {
+        .m-bank-chip.is-active,
+        .m-status-badge,
+        .m-spread-pct,
+        .m-price-box.is-sell strong,
+        .m-offer-price {
+          color: var(--gold-deep);
+        }
+      }
+
+      :host-context([data-theme='neon-pink']) {
+        .m-hero-spread {
+          background: var(--grad-panel);
+          border-color: var(--gold-border);
+        }
       }
     `,
   ],

@@ -1,3 +1,5 @@
+@use '../../../../shared/styles/ai-liquid-glass';
+
 :host { display: block; }
 
 .be-glass-desk {
@@ -248,38 +250,49 @@
 
 :host-context([data-theme="apple-dark"]) {
   .be-glass-desk {
-    background: rgba(17, 17, 22, 0.85);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--panel) 86%, transparent);
+    border-color: var(--line);
+    box-shadow: var(--shadow);
   }
 
   .be-hero-box,
   .be-thermo-card,
   .be-split-drawer {
-    background: #16161f;
-    border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  }
-
-  .be-hero-box.be-hero-target {
-    background: #16161f;
-    border-left: 3px solid var(--gold, #ffd60a);
+    background: var(--panel-2);
+    border-color: var(--line);
   }
 
   .be-thermo-stage,
   .be-legend-item,
   .be-ladder-table-wrap,
   .be-split-card {
-    background: #14141a;
-    border-color: rgba(255, 255, 255, 0.08);
+    background: var(--input-bg);
+    border-color: var(--line);
   }
 
   .be-dispatch-cta {
-    background: #16161f;
-    border-color: rgba(255, 214, 10, 0.45);
-    color: var(--gold-strong, #ffe247);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    background: var(--panel-2);
+    border-color: var(--gold-border);
+    color: var(--gold-strong);
+  }
+}
+
+:host-context([data-theme="light"]) {
+  .be-eyebrow,
+  .be-mode-pill,
+  .be-roi-badge,
+  .be-hero-price.be-price-gold,
+  .be-ladder-title,
+  .be-split-drawer-title,
+  .be-split-pill-cap,
+  .be-split-pct {
+    color: var(--gold-deep);
+  }
+}
+
+:host-context([data-theme="neon-pink"]) {
+  .be-glass-desk {
+    background: var(--grad-panel);
+    border-color: var(--gold-border);
   }
 }
