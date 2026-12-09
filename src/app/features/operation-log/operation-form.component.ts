@@ -841,6 +841,7 @@ export interface PreTradeMcpAuditSummary {
               <button
                 type="button"
                 class="apple-pill-btn apple-btn-secondary"
+                style="color: var(--text);"
                 (click)="cancelEdit.emit()"
               >
                 Cancelar Edición
@@ -849,13 +850,19 @@ export interface PreTradeMcpAuditSummary {
             <button
               type="button"
               class="apple-pill-btn apple-btn-secondary"
+              style="color: var(--text);"
               [disabled]="auditingPreTradeMcp()"
               (click)="auditMcpRequest.emit()"
               title="Auditar blacklist interna, saturación SUDEBAN y riesgo de orden vía MCP"
             >
               {{ auditingPreTradeMcp() ? '⏳ Auditando MCP...' : '🛡️ Auditar Orden MCP' }}
             </button>
-            <button type="button" class="apple-pill-btn apple-btn-secondary" (click)="resetForm()">
+            <button
+              type="button"
+              class="apple-pill-btn apple-btn-secondary"
+              style="color: var(--text);"
+              (click)="resetForm()"
+            >
               Limpiar
             </button>
             <button type="submit" class="apple-pill-btn apple-btn-primary" style="padding: 8px 22px; font-weight: 800;">
