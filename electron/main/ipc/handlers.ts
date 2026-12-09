@@ -1985,8 +1985,8 @@ export function registerIpcHandlers(): void {
         ? lookbackDays
         : undefined;
     const res = await handleMcpImap(action, days);
-    if (action === 'sync' && res && typeof res === 'object') {
-      const ingested = Number((res as Record<string, unknown>)['ingestedEvents'] ?? 0);
+    if (action === 'sync' && res && typeof res === 'object' && 'ingestedEvents' in res) {
+      const ingested = Number(res.ingestedEvents ?? 0);
       if (ingested > 0) {
         const recent = db.listRecentInboundBankEvents(Math.min(10, ingested));
         for (const ev of recent) {

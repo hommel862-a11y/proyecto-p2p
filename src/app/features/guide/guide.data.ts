@@ -483,18 +483,18 @@ export const DESK_MODULE_DOCS: readonly DeskModuleGuide[] = [
     role: 'operations',
     mobileSupport: 'responsive',
     glassStatus: '4-theme-glass',
-    badge: 'MCP Gate, 3 Slots & FIFO',
-    tagline: 'Terminal operativa con Pre-Trade MCP Gate, barrido diario FIFO a Finanzas 360, 3 slots persistentes, voz, SMS y tabla paginada.',
+    badge: 'MCP Gate, Cola IMAP, SAPI & SQLite',
+    tagline: 'Terminal operativa con Cola Bancaria Entrante (IMAP/Gateway/Portapapeles), órdenes SAPI en tránsito, Pre-Trade MCP Gate, Dossier SHA-256, SQLite WAL y Acta de Turno.',
     whyItMatters:
-      'Registrar tarde o liberar un pago sin validar lista negra y saturación SUDEBAN destruye el margen. Aquí estacionas hasta 3 borradores persistentes, auditas cada orden en 1 clic vía MCP, liquidas lotes FIFO (+1% VWAP) y barres la utilidad del día a Finanzas 360.',
+      'Registrar tarde o liberar un pago sin validar lista negra, duplicados bancarios y saturación SUDEBAN destruye el margen. Aquí recibes alertas de pagos entrantes emparejadas a tus 3 slots, hidratas órdenes Binance SAPI abiertas, auditas vía MCP, vinculas evidencia SHA-256, sincronizas con SQLite WAL y sellas cada cierre de turno.',
     stepByStep: [
-      'Dicta por voz (Alt + V), pega el SMS del banco o carga hasta 3 órdenes paralelas en Slots en Tránsito persistentes.',
-      'Pulsa Auditar Orden MCP antes de liberar fondos para cruzar blacklist interna, cupo SUDEBAN y motor cuantitativo de riesgo.',
-      'En ventas, pulsa Click-to-Liquidate sobre lotes FIFO abiertos y pagina historiales largos (50 filas/página).',
-      'En SLA & Tesorería, usa Barrer Utilidad Hoy a Finanzas 360 y verifica si el Ledger está NATIVE_SYNCED o LOCAL_ONLY.',
+      'Recibe pagos desde la Cola Bancaria Entrante (IMAP / Gateway / Portapapeles) o hidrata órdenes Binance SAPI en tránsito hacia tus 3 Slots persistentes.',
+      'Pulsa Auditar Orden MCP antes de liberar fondos para cruzar blacklist interna, cupo SUDEBAN, anti-replay y motor cuantitativo de riesgo.',
+      'Usa el botón ⚖️ en cualquier fila para compilar un Dossier de Disputa y sellarlo con SHA-256 en el Evidence Vault.',
+      'Cierra tu Turno Activo para emitir el Acta Inmutable de Corte de Turno (SHA-256) y barre la utilidad del día a Finanzas 360 en 1 clic.',
     ],
-    keyInputs: ['Voz / SMS / CSV Binance / 3 Slots', 'Lotes FIFO & CRM KYC', 'Cuenta bancaria y reglas MCP'],
-    keyOutputs: ['Veredicto Pre-Trade MCP (GO/CAUTION/BLOCK)', 'Asiento Finanzas 360 & PnL FIFO', 'CSV contable y respaldo cifrado'],
+    keyInputs: ['Cola IMAP/Gateway/Voz/SMS/SAPI', '3 Slots, Lotes FIFO & CRM KYC', 'SQLite WAL, Evidence Vault y MCP'],
+    keyOutputs: ['Veredicto Pre-Trade MCP (GO/CAUTION/BLOCK)', 'Dossier Disputa & Acta de Turno SHA-256', 'Asiento Finanzas 360 y CSV contable'],
     commonMistakes:
       'Confiar en que una orden registrada en navegador web ya está sincronizada con SQLite nativo cuando el badge indica Ledger Local.',
     proTip:
