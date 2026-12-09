@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FORMAT_PIPES } from '../../core/format';
+import { StorageService } from '../../core/storage';
 import { CounterpartyService } from '../../core/counterparty.service';
 import { AccountsService } from '../../core/accounts.service';
 import { BankNotifierService } from '../../core/bank-notifier.service';
@@ -44,6 +45,17 @@ import {
 } from '../../core/pago-movil-dispatcher';
 
 export type OpDraft = Omit<Operation, 'id' | 'timestamp'>;
+
+export interface PreTradeMcpAuditSummary {
+  readonly checkedAt: string;
+  readonly verdict: 'GO' | 'CAUTION' | 'BLOCK' | 'UNAVAILABLE';
+  readonly headline: string;
+  readonly blacklistFlagged: boolean;
+  readonly saturationPct: number | null;
+  readonly saturationRiskLevel: string | null;
+  readonly riskDecision: string | null;
+  readonly details: readonly string[];
+}
 
 @Component({
   selector: 'app-operation-form',
@@ -120,11 +132,11 @@ export type OpDraft = Omit<Operation, 'id' | 'timestamp'>;
           <button
             type="button"
             class="quick-fill-chip font-mono"
-            [class.gold]="showSlotsBar()"
+            [class.gold]="showSlotsBar() || occupiedSlotsCount() > 0"
             (click)="showSlotsBar.set(!showSlotsBar())"
             title="Órdenes en tránsito (Alt+1/2/3)"
           >
-            ⚡ Slots ({{ activeSlot() + 1 }}/3)
+            {{ occupiedSlotsCount() > 0 ? '⚡ Slots (' + (activeSlot() + 1) + '/3 · ' + occupiedSlotsCount() + ' act.)' : '⚡ Slots (' + (activeSlot() + 1) + '/3)' }}
           </button>
           <button
             type="button"
@@ -834,6 +846,15 @@ export type OpDraft = Omit<Operation, 'id' | 'timestamp'>;
                 Cancelar Edición
               </button>
             }
+            <button
+              type="button"
+              class="apple-pill-btn apple-btn-secondary"
+              [disabled]="auditingPreTradeMcp()"
+              (click)="auditMcpRequest.emit()"
+              title="Auditar blacklist interna, saturación SUDEBAN y riesgo de orden vía MCP"
+            >
+              {{ auditingPreTradeMcp() ? '⏳ Auditando MCP...' : '🛡️ Auditar Orden MCP' }}
+            </button>
             <button type="button" class="apple-pill-btn apple-btn-secondary" (click)="resetForm()">
               Limpiar
             </button>
@@ -842,11 +863,54 @@ export type OpDraft = Omit<Operation, 'id' | 'timestamp'>;
             </button>
           </div>
         </div>
+
+        @if (preTradeMcpAudit(); as auditRes) {
+          <div
+            class="mcp-pretrade-card"
+            [style.marginTop.px]="12"
+            [style.padding]="'10px 14px'"
+            [style.borderRadius.px]="12"
+            [style.background]="'var(--panel-2)'"
+            [style.border]="'1px solid ' + (auditRes.verdict === 'BLOCK' ? 'var(--danger)' : auditRes.verdict === 'GO' ? 'var(--accent)' : 'var(--gold)')"
+          >
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span
+                  class="apple-pill-mini font-mono"
+                  [class.badge-danger]="auditRes.verdict === 'BLOCK'"
+                  [class.live]="auditRes.verdict === 'GO'"
+                  [class.gold]="auditRes.verdict === 'CAUTION' || auditRes.verdict === 'UNAVAILABLE'"
+                >
+                  MCP GATE: {{ auditRes.verdict }}
+                </span>
+                <strong style="font-size: 0.82rem; color: var(--text);">{{ auditRes.headline }}</strong>
+              </div>
+              <span class="text-muted font-mono" style="font-size: 0.72rem;">
+                @if (auditRes.saturationPct !== null) {
+                  Cupo: {{ auditRes.saturationPct }}%
+                }
+                @if (auditRes.riskDecision) {
+                  · Riesgo: {{ auditRes.riskDecision }}
+                }
+              </span>
+            </div>
+            @if (auditRes.details.length > 0) {
+              <ul style="margin: 6px 0 0 16px; padding: 0; font-size: 0.75rem; color: var(--muted);">
+                @for (line of auditRes.details; track line) {
+                  <li>{{ line }}</li>
+                }
+              </ul>
+            }
+          </div>
+        }
       </form>
     </div>
   `,
 })
 export class OperationFormComponent {
+  private readonly storage = inject(StorageService);
+  private readonly transitSlotsKey = 'p2p.ops.transit_slots.v1';
+
   readonly crmService = inject(CounterpartyService);
   readonly accountsService = inject(AccountsService);
   readonly bankNotifier = inject(BankNotifierService);
@@ -869,11 +933,14 @@ export class OperationFormComponent {
     riskLevel: 'LOW',
     isThirdPartyPayment: false,
   });
+  readonly preTradeMcpAudit = input<PreTradeMcpAuditSummary | null>(null);
+  readonly auditingPreTradeMcp = input<boolean>(false);
 
   readonly formChange = output<Partial<OpDraft>>();
   readonly counterpartySelect = output<string>();
   readonly submitForm = output<void>();
   readonly cancelEdit = output<void>();
+  readonly auditMcpRequest = output<void>();
 
   readonly showReconciler = signal<boolean>(false);
   readonly showQrDispatcher = signal<boolean>(false);
@@ -885,12 +952,17 @@ export class OperationFormComponent {
   readonly autoCalcMath = signal<boolean>(true);
   readonly qrBankKey = signal<string>('MERCANTIL');
   readonly lastVoiceCommand = signal<ParsedP2pVoiceCommand | null>(null);
-  readonly activeSlot = signal<number>(0);
-  readonly slotDrafts = signal<[OpDraft, OpDraft, OpDraft]>([
-    this.createEmptyDraft('buy'),
-    this.createEmptyDraft('sell'),
-    this.createEmptyDraft('buy'),
-  ]);
+  private readonly transitActiveSlotKey = 'p2p.ops.transit_active_slot.v1';
+  private hydratedInitialForm = false;
+  readonly activeSlot = signal<number>(this.loadPersistedActiveSlot());
+  readonly slotDrafts = signal<[OpDraft, OpDraft, OpDraft]>(this.loadPersistedSlots());
+  readonly occupiedSlotsCount = computed<number>(() => {
+    let count = 0;
+    for (let i = 0; i < 3; i++) {
+      if (this.isSlotOccupied(i)) count++;
+    }
+    return count;
+  });
   readonly unregisteredPayer = signal<{
     documentId: string;
     bankName: string;
@@ -914,14 +986,74 @@ export class OperationFormComponent {
     };
   }
 
+  private loadPersistedActiveSlot(): number {
+    try {
+      const raw = this.storage.get<unknown>(this.transitActiveSlotKey);
+      return raw === 1 || raw === 2 ? raw : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private isDraftOccupied(d: OpDraft): boolean {
+    return d.usdtAmount > 0 || d.vesAmount > 0 || Boolean(d.counterpartyId) || Boolean(d.payerName);
+  }
+
+  private loadPersistedSlots(): [OpDraft, OpDraft, OpDraft] {
+    const fallback: [OpDraft, OpDraft, OpDraft] = [
+      this.createEmptyDraft('buy'),
+      this.createEmptyDraft('sell'),
+      this.createEmptyDraft('buy'),
+    ];
+    try {
+      const raw = this.storage.get<unknown>(this.transitSlotsKey);
+      if (!Array.isArray(raw) || raw.length !== 3) return fallback;
+      return [
+        { ...this.createEmptyDraft('buy'), ...(raw[0] as Partial<OpDraft>) },
+        { ...this.createEmptyDraft('sell'), ...(raw[1] as Partial<OpDraft>) },
+        { ...this.createEmptyDraft('buy'), ...(raw[2] as Partial<OpDraft>) },
+      ];
+    } catch {
+      return fallback;
+    }
+  }
+
+  private persistTransitSlots(slots: readonly [OpDraft, OpDraft, OpDraft]): void {
+    try {
+      const sanitized = slots.map((slot) => {
+        if (slot.receiptImage && slot.receiptImage.length > 32768) {
+          const { receiptImage: _omitted, ...rest } = slot;
+          return rest;
+        }
+        return { ...slot };
+      });
+      this.storage.set(this.transitSlotsKey, sanitized);
+    } catch {
+      // Keep in-memory drafts working even if storage quota is full
+    }
+  }
+
   private readonly syncSlotEffect = effect(() => {
     const currentForm = this.form();
     const idx = this.activeSlot();
+    if (!this.hydratedInitialForm) {
+      this.hydratedInitialForm = true;
+      const storedAtIdx = this.slotDrafts()[idx];
+      if (!this.isDraftOccupied(currentForm) && storedAtIdx && this.isDraftOccupied(storedAtIdx)) {
+        this.formChange.emit({ ...storedAtIdx });
+        return;
+      }
+    }
+    let updatedSlots: [OpDraft, OpDraft, OpDraft] | null = null;
     this.slotDrafts.update((arr) => {
       const next: [OpDraft, OpDraft, OpDraft] = [{ ...arr[0] }, { ...arr[1] }, { ...arr[2] }];
       next[idx] = { ...currentForm };
+      updatedSlots = next;
       return next;
     });
+    if (updatedSlots) {
+      this.persistTransitSlots(updatedSlots);
+    }
   });
 
   getSlotDraft(slotIndex: number): OpDraft {
@@ -932,8 +1064,7 @@ export class OperationFormComponent {
   }
 
   isSlotOccupied(slotIndex: number): boolean {
-    const d = this.getSlotDraft(slotIndex);
-    return d.usdtAmount > 0 || d.vesAmount > 0 || Boolean(d.counterpartyId) || Boolean(d.payerName);
+    return this.isDraftOccupied(this.getSlotDraft(slotIndex));
   }
 
   getSlotSummaryLabel(slotIndex: number): string {
@@ -960,12 +1091,18 @@ export class OperationFormComponent {
     ];
     nextSlots[prevIdx] = { ...current };
     this.slotDrafts.set(nextSlots);
+    this.persistTransitSlots(nextSlots);
     this.activeSlot.set(slotIndex);
+    try {
+      this.storage.set(this.transitActiveSlotKey, slotIndex);
+    } catch {
+      // Ignore storage quota errors
+    }
 
     const targetDraft = nextSlots[slotIndex];
     this.formChange.emit({ ...targetDraft });
     this.toast.info(
-      `Cambiaste a Orden en Tránsito #${slotIndex + 1} (${this.getSlotSummaryLabel(slotIndex)})`,
+      `Has cambiado a Orden en Tránsito #${slotIndex + 1} (${this.getSlotSummaryLabel(slotIndex)})`,
       'Multi-Slot P2P',
     );
   }

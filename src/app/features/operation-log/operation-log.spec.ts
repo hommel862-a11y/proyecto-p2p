@@ -10,6 +10,8 @@ import {
 import { P2P_STORAGE } from '../../core/storage';
 import { MemoryStorage } from '../../core/memory-storage';
 import { type Operation } from '@p2p/core';
+import { OperationFormComponent, type OpDraft } from './operation-form.component';
+import { OperationTableComponent } from './operation-table.component';
 
 function op(over: Partial<Operation> = {}): Operation {
   return {
@@ -433,7 +435,7 @@ describe('buildOperationsCsv (CSV ledger export)', () => {
 
     expect(c.fifoControlTab()).toBe('lots');
     expect(el.textContent).toContain('Lotes (');
-    expect(el.textContent).toContain('No tenés inventario abierto pendiente de liquidación.');
+    expect(el.textContent).toContain('No tienes inventario abierto pendiente de liquidación.');
 
     c.fifoControlTab.set('cycles');
     f.detectChanges();
@@ -443,6 +445,7 @@ describe('buildOperationsCsv (CSV ledger export)', () => {
     f.detectChanges();
     expect(el.textContent).toContain('Capital Comprometido');
     expect(el.textContent).toContain('Profit Factor');
+    expect(el.textContent).toContain('Barrer Utilidad Hoy a Finanzas 360');
 
     // Backup panel starts collapsed and expands on button click
     const toggleBtn = el.querySelector('app-backup-panel button[aria-expanded]') as HTMLButtonElement;
@@ -452,6 +455,135 @@ describe('buildOperationsCsv (CSV ledger export)', () => {
     f.detectChanges();
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
     expect(el.textContent).toContain('Exportar CSV (Excel)');
+  });
+
+  it('reports LOCAL_ONLY vs NATIVE_SYNCED honestly on mcpLedgerSyncState', async () => {
+    const f = TestBed.createComponent(OperationLog);
+    const c = f.componentInstance;
+
+    const addSpy = vi.spyOn(c.mcpService, 'addOperationEntry').mockResolvedValueOnce({
+      success: true,
+      result: { recorded: true, simulated: true },
+    } as Awaited<ReturnType<typeof c.mcpService.addOperationEntry>>);
+
+    c.patchForm({ type: 'buy', pair: 'USDT', vesAmount: 20000, usdtAmount: 25, price: 800, errorFree: true });
+    c.submitFromUi();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(c.mcpLedgerSyncState()).toBe('LOCAL_ONLY');
+    expect(c.mcpLedgerSynced()).toBe(false);
+
+    addSpy.mockResolvedValueOnce({
+      success: true,
+      result: { recorded: true, simulated: false },
+    } as Awaited<ReturnType<typeof c.mcpService.addOperationEntry>>);
+
+    c.patchForm({ type: 'sell', pair: 'USDT', vesAmount: 20500, usdtAmount: 25, price: 820, errorFree: true });
+    c.submitFromUi();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(c.mcpLedgerSyncState()).toBe('NATIVE_SYNCED');
+    expect(c.mcpLedgerSynced()).toBe(true);
+  });
+
+  it('audits pre-trade risk via runPreTradeMcpGate (blacklist block vs clean account)', async () => {
+    const f = TestBed.createComponent(OperationLog);
+    const c = f.componentInstance;
+    const firstAcc = c.accountsService.accounts()[0];
+
+    // Blacklisted cedula from fallback (V-28999888) must trigger BLOCK
+    c.patchForm({
+      type: 'sell',
+      pair: 'USDT',
+      vesAmount: 10000,
+      usdtAmount: 12.5,
+      price: 800,
+      payerName: 'Pedro V-28999888',
+      bankAccountId: firstAcc.id,
+    });
+    await c.runPreTradeMcpGate();
+    expect(c.preTradeMcpAudit()?.verdict).toBe('BLOCK');
+    expect(c.preTradeMcpAudit()?.blacklistFlagged).toBe(true);
+
+    // Clean order with valid price/account returns GO with measured saturation %
+    c.patchForm({
+      type: 'buy',
+      pair: 'USDT',
+      vesAmount: 8000,
+      usdtAmount: 10,
+      price: 800,
+      payerName: 'Carlos Limpio V-12345678',
+      bankAccountId: firstAcc.id,
+    });
+    await c.runPreTradeMcpGate();
+    expect(c.preTradeMcpAudit()?.blacklistFlagged).toBe(false);
+    expect(c.preTradeMcpAudit()?.saturationPct).not.toBeNull();
+    expect(['GO', 'CAUTION']).toContain(c.preTradeMcpAudit()?.verdict);
+  });
+
+  it('sweeps today realized P2P profit to Finanzas 360 in 1 click', () => {
+    const f = TestBed.createComponent(OperationLog);
+    const c = f.componentInstance;
+
+    c.patchForm({ type: 'buy', pair: 'USDT', vesAmount: 20000, usdtAmount: 25, price: 800, errorFree: true });
+    c.submitFromUi();
+    c.patchForm({ type: 'sell', pair: 'USDT', vesAmount: 20500, usdtAmount: 25, price: 820, errorFree: true });
+    c.submitFromUi();
+
+    c.sweepTodayProfitToFinance360();
+    const res = c.lastF360SweepResult();
+    expect(res?.success).toBe(true);
+    expect(res?.profitVes).toBe(500);
+    expect(res?.profitUsd).toBeGreaterThan(0);
+  });
+
+  it('persists 3-slot transit drafts in StorageService and paginates large operation tables', () => {
+    const emptyDraft: OpDraft = {
+      type: 'buy',
+      pair: 'USDT',
+      vesAmount: 0,
+      usdtAmount: 0,
+      price: 0,
+      merchantNote: '',
+      fees: 0,
+      notes: '',
+      errorFree: false,
+      bankAccountId: '',
+      counterpartyId: '',
+      payerName: '',
+    };
+
+    const formFixture1 = TestBed.createComponent(OperationFormComponent);
+    formFixture1.componentRef.setInput('form', {
+      ...emptyDraft,
+      vesAmount: 42000,
+      usdtAmount: 50,
+      price: 840,
+      payerName: 'Slot 1 Trader',
+    });
+    formFixture1.detectChanges();
+    formFixture1.componentInstance.selectSlot(1);
+
+    const formFixture2 = TestBed.createComponent(OperationFormComponent);
+    formFixture2.componentRef.setInput('form', { ...emptyDraft });
+    formFixture2.detectChanges();
+    expect(formFixture2.componentInstance.getSlotDraft(0).vesAmount).toBe(42000);
+    expect(formFixture2.componentInstance.getSlotDraft(0).payerName).toBe('Slot 1 Trader');
+
+    // Pagination over 60 rows defaults to 50 rows on page 1 and 10 on page 2
+    const rows60: Operation[] = Array.from({ length: 60 }, (_, idx) =>
+      op({ id: `pg-${idx}`, vesAmount: 1000 + idx, usdtAmount: 2, price: 500 }),
+    );
+    const tableFixture = TestBed.createComponent(OperationTableComponent);
+    tableFixture.componentRef.setInput('operations', rows60);
+    tableFixture.componentRef.setInput('visibleOps', rows60);
+    tableFixture.detectChanges();
+
+    const table = tableFixture.componentInstance;
+    expect(table.pageSize()).toBe(50);
+    expect(table.totalPages()).toBe(2);
+    expect(table.paginatedOps().length).toBe(50);
+    table.nextPage();
+    expect(table.clampedPage()).toBe(2);
+    expect(table.paginatedOps().length).toBe(10);
   });
 });
 

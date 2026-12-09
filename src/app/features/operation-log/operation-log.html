@@ -7,6 +7,26 @@
       <div class="apple-title-badge-row">
         <h2 class="apple-desk-title">Registro de Operaciones</h2>
         <span class="apple-pro-badge">Apple Pro Edition</span>
+        @if (mcpLedgerSyncState() === 'NATIVE_SYNCED') {
+          <span class="apple-pill-mini live font-mono">MCP SQLite: SYNC</span>
+        } @else if (mcpLedgerSyncState() === 'LOCAL_ONLY') {
+          <span
+            class="apple-pill-mini gold font-mono"
+            title="Guardado en Ledger local; puente MCP nativo en modo simulado o confirmación pendiente"
+          >
+            Ledger Local (Sin MCP Nativo)
+          </span>
+        } @else if (mcpLedgerSyncState() === 'ERROR') {
+          <span class="apple-pill-mini badge-danger font-mono">MCP Ledger Error</span>
+        }
+        <button
+          type="button"
+          class="quick-fill-chip font-mono"
+          (click)="goToFinanzas360()"
+          title="Abrir Tesorería Finanzas 360"
+        >
+          🏦 Finanzas 360
+        </button>
       </div>
       <p class="apple-desk-subtitle">Libro mayor institucional, motor de inventario FIFO en vivo, conciliación RPA y auditoría de disciplina</p>
     </div>
@@ -56,7 +76,7 @@
               <span class="apple-pill-mini muted">En Espera</span>
             </div>
             <div class="island-metrics text-muted">
-              <span>Iniciá turno para medir velocidad y rotación</span>
+              <span>Inicia turno para medir velocidad y rotación</span>
             </div>
           </div>
         </div>
@@ -200,10 +220,13 @@
       [openInventoryAmount]="summary().fifo.openInventoryAmount"
       [editingOpId]="editingOpId()"
       [antiTriangulation]="antiTriangulation()"
+      [preTradeMcpAudit]="preTradeMcpAudit()"
+      [auditingPreTradeMcp]="auditingPreTradeMcp()"
       (formChange)="patchForm($event)"
       (counterpartySelect)="selectCounterparty($event)"
       (submitForm)="submitFromUi()"
-      (cancelEdit)="cancelEditOperation()" />
+      (cancelEdit)="cancelEditOperation()"
+      (auditMcpRequest)="runPreTradeMcpGate()" />
 
     <aside class="ops-fifo-dock ai-content-card" aria-label="Gestión FIFO y SLA de Mesa">
       <div class="ops-fifo-head">
@@ -249,7 +272,7 @@
       @if (fifoControlTab() === 'lots') {
         @if (summary().fifo.openLots.length === 0) {
           <p class="text-muted fifo-empty-msg">
-            No tenés inventario abierto pendiente de liquidación.
+            No tienes inventario abierto pendiente de liquidación.
           </p>
         } @else {
           <div class="fifo-scroll-list">
@@ -330,6 +353,51 @@
               {{ summary().fifo.profitFactor === 1 / 0 ? '∞' : summary().fifo.profitFactor }}
             </div>
           </div>
+        </div>
+
+        <div
+          class="f360-sweep-card"
+          [style.marginTop.px]="10"
+          [style.padding]="'10px 12px'"
+          [style.borderRadius.px]="12"
+          [style.background]="'var(--panel-2)'"
+          [style.border]="'1px solid var(--line)'"
+        >
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
+            <span class="text-muted" style="font-size: 0.74rem; font-weight: 700;">PnL Realizado Hoy (VET)</span>
+            <strong class="font-mono" style="font-size: 0.78rem;" [style.color]="todaySummary().pnlVes >= 0 ? 'var(--accent)' : 'var(--danger)'">
+              {{ todaySummary().pnlVes > 0 ? '+' : '' }}{{ todaySummary().pnlVes | ves }} · {{ todaySummary().pnlUsdt > 0 ? '+' : '' }}{{ todaySummary().pnlUsdt | usdt }}
+            </strong>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button
+              type="button"
+              class="apple-pill-btn apple-btn-secondary"
+              style="flex: 1;"
+              (click)="sweepTodayProfitToFinance360()"
+            >
+              🏦 Barrer Utilidad Hoy a Finanzas 360
+            </button>
+            <button
+              type="button"
+              class="quick-fill-chip font-mono"
+              (click)="goToMcpHub()"
+              title="Abrir Diagnóstico MCP"
+            >
+              MCP
+            </button>
+          </div>
+          @if (lastF360SweepResult(); as sweep) {
+            <div style="margin-top: 6px; font-size: 0.72rem;" class="font-mono">
+              @if (sweep.success) {
+                <span class="apple-pill-mini live">
+                  Barrido: +{{ sweep.profitUsd | num }} USD ({{ sweep.profitVes | ves }})
+                </span>
+              } @else {
+                <span class="apple-pill-mini gold">{{ sweep.reason || 'Sin utilidad pendiente hoy' }}</span>
+              }
+            </div>
+          }
         </div>
 
         <div class="fifo-footer-bar">

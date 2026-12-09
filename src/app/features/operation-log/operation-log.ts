@@ -26,13 +26,15 @@ import { SessionService } from '../../core/session.service';
 import { AccountsService } from '../../core/accounts.service';
 import { CounterpartyService } from '../../core/counterparty.service';
 import { FORMAT_PIPES } from '../../core/format';
-import { OperationFormComponent, type OpDraft } from './operation-form.component';
+import { OperationFormComponent, type OpDraft, type PreTradeMcpAuditSummary } from './operation-form.component';
 import { OperationTableComponent } from './operation-table.component';
 import { BackupPanelComponent } from './backup-panel.component';
 import { OperationTimerBannerComponent } from './operation-timer-banner.component';
 import { InvoiceModalComponent } from './invoice-modal.component';
 import { SpatialTilt3dDirective } from '../../shared/ui/spatial-tilt-3d.directive';
 import { McpService } from '../../core/mcp.service';
+import { Finance360Service } from '../../core/finance-360.service';
+import { BinanceP2pService } from '../../core/binance-p2p.service';
 import { BinanceAccountProfileService } from '../../core/binance-account-profile.service';
 
 /** CSV header row (es-VE) for the operation-ledger export. */
@@ -153,9 +155,23 @@ export class OperationLog {
   readonly accountsService = inject(AccountsService);
   readonly crmService = inject(CounterpartyService);
   readonly mcpService = inject(McpService);
+  readonly finance360 = inject(Finance360Service);
+  readonly binanceP2p = inject(BinanceP2pService);
   readonly accountProfile = inject(BinanceAccountProfileService, { optional: true });
 
-  readonly mcpLedgerSynced = signal<boolean>(true);
+  readonly mcpLedgerSyncState = signal<'STANDBY' | 'NATIVE_SYNCED' | 'LOCAL_ONLY' | 'ERROR'>(
+    'STANDBY',
+  );
+  readonly mcpLedgerSynced = computed(() => this.mcpLedgerSyncState() === 'NATIVE_SYNCED');
+  readonly preTradeMcpAudit = signal<PreTradeMcpAuditSummary | null>(null);
+  readonly auditingPreTradeMcp = signal<boolean>(false);
+  readonly lastF360SweepResult = signal<{
+    success: boolean;
+    profitUsd: number;
+    profitVes: number;
+    entryId?: string;
+    reason?: string;
+  } | null>(null);
   readonly selectedBank = signal<string | null>(null);
 
   private readonly router = inject(Router);
@@ -422,6 +438,9 @@ export class OperationLog {
 
   readonly summary = computed(() => computeLogSummary(this.visibleOps()));
 
+  /** Realized PnL summary strictly for today's operations (used by 1-click Profit Sweep to Finanzas 360). */
+  readonly todaySummary = computed(() => computeLogSummary(getTodayOperations(this.operations())));
+
   readonly activeSessionOpsCount = computed(() => {
     const active = this.sessionService.activeSession();
     if (!active) return 0;
@@ -627,9 +646,17 @@ export class OperationLog {
           humanConfirm: true,
         })
         .then((res) => {
-          if (res.success) {
-            this.mcpLedgerSynced.set(true);
+          const resObj = (res.result ?? {}) as Record<string, unknown>;
+          if (res.success && resObj['recorded'] === true && resObj['simulated'] !== true) {
+            this.mcpLedgerSyncState.set('NATIVE_SYNCED');
+          } else if (res.success) {
+            this.mcpLedgerSyncState.set('LOCAL_ONLY');
+          } else {
+            this.mcpLedgerSyncState.set('ERROR');
           }
+        })
+        .catch(() => {
+          this.mcpLedgerSyncState.set('ERROR');
         });
     }
 
@@ -1317,5 +1344,269 @@ export class OperationLog {
     } catch {
       this.toast.warn('Error al invocar Google Drive MCP.');
     }
+  }
+
+  /**
+   * Auditoría pre-operación vía MCP (Lista negra interna + Saturación SUDEBAN + Motor de riesgo).
+   * Fail-closed: nunca inventa tasas ni puntajes si faltan insumos en el formulario o inventario.
+   */
+  async runPreTradeMcpGate(): Promise<void> {
+    if (this.auditingPreTradeMcp()) return;
+    this.auditingPreTradeMcp.set(true);
+
+    try {
+      const f = this.form();
+      const cp = this.selectedCounterparty();
+      const usage = this.selectedAccountUsage();
+      const depth = this.binanceP2p.marketDepth();
+      const sum = this.summary();
+      const todaySum = this.todaySummary();
+
+      const cedulaMatch = `${f.payerName ?? ''} ${f.notes} ${f.merchantNote}`.match(
+        /\b([VEJG]-?\d{6,10})\b/i,
+      );
+      const candidateCedula =
+        cp?.documentId?.trim() || (cedulaMatch ? cedulaMatch[1].toUpperCase() : undefined);
+      const candidateAlias = cp?.alias?.trim() || f.payerName?.trim() || undefined;
+      const hasIdentityInputs = Boolean(candidateCedula || cp?.phone || candidateAlias);
+
+      const effectiveRate =
+        f.price > 0
+          ? f.price
+          : depth
+            ? f.type === 'sell'
+              ? depth.bestSellPrice
+              : depth.bestBuyPrice
+            : 0;
+      const treasuryVes = this.accountsService.treasurySummary().totalBalanceVes;
+      const measuredCapitalUsdt =
+        effectiveRate > 0 && treasuryVes > 0
+          ? roundMoney(treasuryVes / effectiveRate + Math.max(0, sum.fifo.openInventoryAmount))
+          : sum.fifo.openInventoryAmount > 0
+            ? roundMoney(sum.fifo.openInventoryAmount)
+            : undefined;
+      const counterpartyScore = cp
+        ? cp.reputation === 'BLOCKED'
+          ? 10
+          : cp.reputation === 'SUSPICIOUS'
+            ? 55
+            : cp.reputation === 'TRUSTED'
+              ? 98
+              : cp.reputation === 'VERIFIED'
+                ? 92
+                : 75
+        : undefined;
+      const measuredSpreadPct =
+        depth && Number.isFinite(depth.spreadPct)
+          ? depth.spreadPct
+          : f.type === 'sell' && f.price > 0 && sum.fifo.openInventoryAvgPriceVes > 0
+            ? roundMoney(
+                ((f.price - sum.fifo.openInventoryAvgPriceVes) /
+                  sum.fifo.openInventoryAvgPriceVes) *
+                  100,
+              )
+            : undefined;
+
+      let consecutiveErrors = 0;
+      const ops = this.operations();
+      for (let i = ops.length - 1; i >= 0; i--) {
+        if (ops[i].errorFree === false) {
+          consecutiveErrors++;
+        } else {
+          break;
+        }
+      }
+      const dailyLossPct =
+        todaySum.pnlVes < 0 && sum.capitalDeployed > 0
+          ? roundMoney((Math.abs(todaySum.pnlVes) / sum.capitalDeployed) * 100)
+          : 0;
+
+      const velocity = usage
+        ? this.accountsService.accountVelocities().find((v) => v.accountId === usage.account.id)
+        : undefined;
+
+      const [blRes, satRes, riskRes] = await Promise.all([
+        hasIdentityInputs
+          ? this.mcpService.checkCounterpartyBlacklist({
+              ...(candidateCedula ? { cedula: candidateCedula } : {}),
+              ...(cp?.phone ? { phone: cp.phone } : {}),
+              ...(candidateAlias ? { alias: candidateAlias } : {}),
+            })
+          : Promise.resolve(null),
+        usage && usage.account.dailyLimitVes > 0
+          ? this.mcpService.evaluateAccountSaturation({
+              bankId: usage.account.bankCode,
+              currentDailyVes: f.type === 'sell' ? usage.receivedTodayVes : usage.spentTodayVes,
+              dailyLimitVes: usage.account.dailyLimitVes,
+              hourlyTransactionCount: velocity?.todayTransactionCount ?? 0,
+              incomingAmountVes: f.vesAmount > 0 ? f.vesAmount : 0,
+            })
+          : Promise.resolve(null),
+        f.usdtAmount > 0 && measuredCapitalUsdt !== undefined
+          ? this.mcpService.evaluateTradeRisk({
+              tradeAmountUsdt: f.usdtAmount,
+              currentCapitalUsdt: measuredCapitalUsdt,
+              ...(counterpartyScore !== undefined ? { counterpartyScore } : {}),
+              ...(measuredSpreadPct !== undefined ? { currentSpreadPct: measuredSpreadPct } : {}),
+              openOps: sum.fifo.openLots.length,
+              dailyLossPct,
+              consecutiveErrors,
+            })
+          : Promise.resolve(null),
+      ]);
+
+      const blObj = (blRes?.result ?? {}) as Record<string, unknown>;
+      const satObj = (satRes?.result ?? {}) as Record<string, unknown>;
+      const riskObj = (riskRes?.result ?? {}) as Record<string, unknown>;
+
+      const blacklistFlagged = Boolean(blObj['isFlagged']) || cp?.reputation === 'BLOCKED';
+      const saturationPct =
+        typeof satObj['saturationPercentage'] === 'number' ? satObj['saturationPercentage'] : null;
+      const saturationRiskLevel =
+        typeof satObj['riskLevel'] === 'string' ? satObj['riskLevel'] : null;
+      const riskDecision = typeof riskObj['decision'] === 'string' ? riskObj['decision'] : null;
+
+      const triSafe = this.antiTriangulation().isSafe;
+      const duplicateRef = this.duplicateRefWarning();
+      const noCheckableInputs =
+        !usage && f.usdtAmount <= 0 && !cp && !candidateCedula && !candidateAlias;
+
+      let verdict: PreTradeMcpAuditSummary['verdict'] = 'GO';
+      if (
+        blacklistFlagged ||
+        riskDecision === 'DENY' ||
+        saturationRiskLevel === 'CRITICAL' ||
+        !triSafe
+      ) {
+        verdict = 'BLOCK';
+      } else if (
+        saturationRiskLevel === 'ELEVATED' ||
+        riskDecision === 'CAUTION' ||
+        riskDecision === 'INSUFFICIENT_DATA' ||
+        riskDecision === 'UNAVAILABLE' ||
+        duplicateRef !== null
+      ) {
+        verdict = 'CAUTION';
+      } else if (noCheckableInputs) {
+        verdict = 'UNAVAILABLE';
+      }
+
+      const details: string[] = [];
+      if (blacklistFlagged) {
+        details.push(
+          `Blacklist / KYC bloqueado${candidateCedula ? ` (${candidateCedula})` : ''}: no liberar ni transferir fondos.`,
+        );
+      } else if (hasIdentityInputs) {
+        details.push(
+          `Blacklist interna sin coincidencias${candidateCedula ? ` para ${candidateCedula}` : ''}.`,
+        );
+      } else {
+        details.push('Sin cédula, teléfono ni alias de contraparte para screening de lista negra.');
+      }
+
+      if (satRes && usage) {
+        details.push(
+          `Cupo ${usage.account.bankCode}: ${saturationPct ?? 0}% proyectado (${saturationRiskLevel ?? 'SAFE'}).`,
+        );
+      } else {
+        details.push('Selecciona una cuenta bancaria con cupo diario para medir saturación SUDEBAN.');
+      }
+
+      if (riskRes) {
+        const riskReason = riskObj['reason'] ? ` — ${String(riskObj['reason'])}` : '';
+        details.push(`Motor de riesgo MCP: ${riskDecision ?? 'EVALUADO'}${riskReason}`);
+      } else if (f.usdtAmount > 0) {
+        details.push(
+          'Riesgo cuantitativo sin tasa/capital medido: ingresa precio VES o sincroniza libro L2.',
+        );
+      }
+
+      if (!triSafe) {
+        details.push('Alerta anti-triangulación: el titular pagador no coincide con el CRM.');
+      }
+      if (duplicateRef) {
+        details.push(duplicateRef);
+      }
+
+      const headline =
+        verdict === 'BLOCK'
+          ? 'Orden bloqueada por riesgo crítico o coincidencia en lista negra.'
+          : verdict === 'CAUTION'
+            ? 'Orden con advertencias: revisa cupo, referencia o evidencia pendiente.'
+            : verdict === 'UNAVAILABLE'
+              ? 'Completa monto, cuenta o contraparte antes de auditar vía MCP.'
+              : 'Orden validada sin bloqueos críticos en blacklist, cupo y riesgo.';
+
+      const summaryOut: PreTradeMcpAuditSummary = {
+        checkedAt: new Date().toISOString(),
+        verdict,
+        headline,
+        blacklistFlagged,
+        saturationPct,
+        saturationRiskLevel,
+        riskDecision,
+        details,
+      };
+      this.preTradeMcpAudit.set(summaryOut);
+
+      this.audit.log(
+        verdict === 'BLOCK' || verdict === 'CAUTION' ? 'SECURITY_ALERT' : 'DATA_MUTATION',
+        `Pre-Trade MCP Gate: ${verdict}`,
+        {
+          blacklistFlagged,
+          saturationPct,
+          saturationRiskLevel,
+          riskDecision,
+        },
+        verdict === 'BLOCK' ? 'error' : verdict === 'CAUTION' ? 'warn' : 'info',
+      );
+
+      if (verdict === 'BLOCK') {
+        this.toast.error(headline, 'MCP Pre-Trade Gate');
+      } else if (verdict === 'CAUTION' || verdict === 'UNAVAILABLE') {
+        this.toast.warn(headline, 'MCP Pre-Trade Gate');
+      } else {
+        this.toast.success(headline, 'MCP Pre-Trade Gate');
+      }
+    } catch {
+      this.toast.warn('No se pudo completar la auditoría pre-trade en MCP.');
+    } finally {
+      this.auditingPreTradeMcp.set(false);
+    }
+  }
+
+  /** Barre con 1 clic la utilidad P2P realizada del día VET hacia Finanzas 360 ('business'). */
+  sweepTodayProfitToFinance360(): void {
+    const res = this.finance360.importDailyP2pProfit('business');
+    this.lastF360SweepResult.set(res);
+    if (res.success) {
+      this.toast.success(
+        `Utilidad P2P barrida a Finanzas 360: +${res.profitUsd.toFixed(2)} USD (${res.profitVes.toLocaleString('es-VE')} Bs).`,
+      );
+      this.audit.log(
+        'DATA_MUTATION',
+        'Barrido diario de utilidad P2P a Finanzas 360',
+        {
+          entryId: res.entryId,
+          profitUsd: res.profitUsd,
+          profitVes: res.profitVes,
+        },
+        'info',
+      );
+    } else {
+      this.toast.warn(
+        res.reason === 'NO_POSITIVE_PROFIT'
+          ? 'No hay utilidad P2P positiva realizada hoy pendiente de barrer.'
+          : res.reason || 'No hay utilidad P2P realizada hoy pendiente de barrer.',
+      );
+    }
+  }
+
+  goToFinanzas360(): void {
+    void this.router.navigate(['/finanzas-360']);
+  }
+
+  goToMcpHub(): void {
+    void this.router.navigate(['/mcp']);
   }
 }

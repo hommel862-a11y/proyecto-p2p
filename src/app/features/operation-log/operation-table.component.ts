@@ -114,7 +114,7 @@ import type { Operation, Counterparty, TradeMatchRecord } from '@p2p/core';
             </tr>
           </thead>
           <tbody>
-            @for (o of visibleOps(); track o.id) {
+            @for (o of paginatedOps(); track o.id) {
               <tr>
                 <td class="font-mono text-muted">
                   {{ o.timestamp | slice: 0 : 19 | date: 'yyyy-MM-dd HH:mm' }}
@@ -270,6 +270,57 @@ import type { Operation, Counterparty, TradeMatchRecord } from '@p2p/core';
         </table>
       </div>
 
+      @if (visibleOps().length > 25) {
+        <div
+          class="table-pagination-bar"
+          style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 0.76rem;"
+          aria-label="Paginación de historial de operaciones"
+        >
+          <div style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <span class="text-muted">Por página:</span>
+            @for (sizeOpt of pageSizeOptions; track sizeOpt) {
+              <button
+                type="button"
+                class="quick-fill-chip font-mono"
+                [class.gold]="pageSize() === sizeOpt"
+                (click)="setPageSize(sizeOpt)"
+              >
+                {{ sizeOpt === 0 ? 'Todas' : sizeOpt }}
+              </button>
+            }
+          </div>
+
+          <div class="font-mono" style="display: inline-flex; align-items: center; gap: 8px;">
+            <span class="text-muted">
+              {{ pageRangeLabel() }} de {{ visibleOps().length }}
+            </span>
+            @if (pageSize() > 0 && totalPages() > 1) {
+              <button
+                type="button"
+                class="apple-pill-btn apple-btn-secondary"
+                style="padding: 4px 10px; font-size: 0.74rem;"
+                [disabled]="clampedPage() <= 1"
+                (click)="prevPage()"
+                aria-label="Página anterior"
+              >
+                ‹ Anterior
+              </button>
+              <span style="font-weight: 700;">{{ clampedPage() }}/{{ totalPages() }}</span>
+              <button
+                type="button"
+                class="apple-pill-btn apple-btn-secondary"
+                style="padding: 4px 10px; font-size: 0.74rem;"
+                [disabled]="clampedPage() >= totalPages()"
+                (click)="nextPage()"
+                aria-label="Página siguiente"
+              >
+                Siguiente ›
+              </button>
+            }
+          </div>
+        </div>
+      }
+
       <!-- Modal de Visualización de Comprobante / Capture -->
       @if (selectedReceipt(); as receiptOp) {
         <div
@@ -367,6 +418,54 @@ export class OperationTableComponent {
   readonly cloneRequest = output<Operation>();
   readonly editRequest = output<Operation>();
   readonly removeRequest = output<string>();
+
+  readonly pageSizeOptions = [25, 50, 100, 0] as const;
+  readonly pageSize = signal<number>(50);
+  readonly currentPage = signal<number>(1);
+
+  readonly totalPages = computed<number>(() => {
+    const size = this.pageSize();
+    const total = this.visibleOps().length;
+    if (size <= 0 || total === 0) return 1;
+    return Math.max(1, Math.ceil(total / size));
+  });
+
+  readonly clampedPage = computed<number>(() => {
+    return Math.min(Math.max(1, this.currentPage()), this.totalPages());
+  });
+
+  readonly paginatedOps = computed<readonly Operation[]>(() => {
+    const ops = this.visibleOps();
+    const size = this.pageSize();
+    if (size <= 0) return ops;
+    const page = this.clampedPage();
+    const start = (page - 1) * size;
+    return ops.slice(start, start + size);
+  });
+
+  readonly pageRangeLabel = computed<string>(() => {
+    const total = this.visibleOps().length;
+    if (total === 0) return '0';
+    const size = this.pageSize();
+    if (size <= 0) return `1–${total}`;
+    const page = this.clampedPage();
+    const start = (page - 1) * size + 1;
+    const end = Math.min(total, start + size - 1);
+    return `${start}–${end}`;
+  });
+
+  setPageSize(size: number): void {
+    this.pageSize.set(size);
+    this.currentPage.set(1);
+  }
+
+  prevPage(): void {
+    this.currentPage.set(Math.max(1, this.clampedPage() - 1));
+  }
+
+  nextPage(): void {
+    this.currentPage.set(Math.min(this.totalPages(), this.clampedPage() + 1));
+  }
 
   private readonly rowPnlMap = computed(() => {
     const map = new Map<string, { pnlVes: number; pnlUsdt: number }>();
