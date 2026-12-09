@@ -107,6 +107,7 @@ export class App {
     this.listenInputFocus();
     this.listenRouteForSidebarTab();
     this.listenMobileVoiceTrigger();
+    this.listenApiModalTrigger();
   }
 
   setSidebarToolsTab(tab: SidebarToolsTab): void {
@@ -280,6 +281,11 @@ export class App {
   }
 
   async handleGoogleSignIn(): Promise<void> {
+    if (!this.auth.hasCloudCredentials()) {
+      await this.auth.signInWithGoogle();
+      this.openApiModal();
+      return;
+    }
     await this.auth.signInWithGoogle();
   }
 
@@ -298,5 +304,12 @@ export class App {
     const handler = () => this.openVoiceAssistant();
     window.addEventListener('open-mobile-voice-assistant', handler);
     this.destroyRef.onDestroy(() => window.removeEventListener('open-mobile-voice-assistant', handler));
+  }
+
+  private listenApiModalTrigger(): void {
+    if (typeof window === 'undefined') return;
+    const handler = () => this.openApiModal();
+    window.addEventListener('open-api-settings-modal', handler);
+    this.destroyRef.onDestroy(() => window.removeEventListener('open-api-settings-modal', handler));
   }
 }

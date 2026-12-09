@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { NativeHttpService } from './native-http.service';
 import { StorageService } from './storage';
 import { ToastService } from './toast.service';
 
@@ -21,8 +22,40 @@ export interface CloudAuthConfig {
   readonly googleWebClientId: string;
 }
 
+export interface SupabaseConnectionResult {
+  readonly ok: boolean;
+  readonly googleEnabled: boolean;
+  readonly message: string;
+}
+
+interface SupabaseAuthSettingsResponse {
+  readonly disable_signup?: boolean;
+  readonly external?: Record<string, boolean | undefined>;
+}
+
 const AUTH_PROFILE_KEY = 'p2p.auth.profile.v1';
 const AUTH_CLOUD_CFG_KEY = 'p2p.auth.cloud_config.v1';
+
+function isForbiddenServiceRoleKey(rawKey: string): boolean {
+  const key = rawKey.trim();
+  if (!key) return false;
+  if (key.toLowerCase().startsWith('sb_secret_')) return true;
+
+  const parts = key.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const decoded =
+      typeof atob === 'function'
+        ? atob(padded)
+        : Buffer.from(padded, 'base64').toString('utf8');
+    const payload = JSON.parse(decoded) as { role?: unknown };
+    return typeof payload?.role === 'string' && payload.role.toLowerCase() === 'service_role';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Offline-First User Account & Google Sign-In Service.
@@ -36,10 +69,13 @@ const AUTH_CLOUD_CFG_KEY = 'p2p.auth.cloud_config.v1';
 export class AuthService {
   private readonly storage = inject(StorageService);
   private readonly toast = inject(ToastService);
+  private readonly http = inject(NativeHttpService, { optional: true });
 
   readonly profile = signal<UserAccountProfile>(this.loadProfile());
   readonly cloudConfig = signal<CloudAuthConfig>(this.loadCloudConfig());
   readonly isSigningIn = signal<boolean>(false);
+  readonly isTestingConnection = signal<boolean>(false);
+  readonly lastConnectionStatus = signal<SupabaseConnectionResult | null>(null);
 
   readonly isGoogleConnected = computed<boolean>(() => this.profile().provider === 'google');
   readonly hasCloudCredentials = computed<boolean>(() => {
@@ -55,50 +91,225 @@ export class AuthService {
     return 'Modo Local (Offline)';
   });
 
-  saveCloudConfig(config: CloudAuthConfig): void {
+  saveCloudConfig(config: CloudAuthConfig): boolean {
+    const rawUrl = config.supabaseUrl.trim();
+    const anonKey = config.supabaseAnonKey.trim();
+    const clientId = config.googleWebClientId.trim();
+
+    if (!rawUrl && !anonKey && !clientId) {
+      this.clearCloudConfig();
+      return true;
+    }
+
+    if (!rawUrl || !anonKey) {
+      this.toast.error('Ingresa Supabase URL y Publishable/Anon Key para guardar.', 'Supabase Auth');
+      return false;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      this.toast.error('URL de Supabase inválida. Usa el formato https://<ref>.supabase.co', 'Supabase Auth');
+      return false;
+    }
+    if (parsed.protocol !== 'https:') {
+      this.toast.error('Supabase URL debe usar HTTPS.', 'Supabase Auth');
+      return false;
+    }
+    if (isForbiddenServiceRoleKey(anonKey)) {
+      this.toast.error(
+        'Bloqueado por seguridad: nunca guardes una clave service_role o sb_secret_ en el cliente móvil/web. Usa solo Publishable / Anon Key.',
+        'Supabase Auth',
+      );
+      return false;
+    }
+
     const cleaned: CloudAuthConfig = {
-      supabaseUrl: config.supabaseUrl.trim(),
-      supabaseAnonKey: config.supabaseAnonKey.trim(),
-      googleWebClientId: config.googleWebClientId.trim(),
+      supabaseUrl: parsed.origin,
+      supabaseAnonKey: anonKey,
+      googleWebClientId: clientId,
     };
     this.cloudConfig.set(cleaned);
+    this.lastConnectionStatus.set(null);
     this.storage.set(AUTH_CLOUD_CFG_KEY, cleaned);
     this.toast.success('Configuración de cuenta Google / Supabase guardada.', 'Cuenta');
+    return true;
+  }
+
+  clearCloudConfig(): void {
+    const empty: CloudAuthConfig = {
+      supabaseUrl: '',
+      supabaseAnonKey: '',
+      googleWebClientId: '',
+    };
+    this.cloudConfig.set(empty);
+    this.lastConnectionStatus.set(null);
+    this.storage.set(AUTH_CLOUD_CFG_KEY, empty);
+    if (this.isGoogleConnected()) {
+      this.signOutToLocal();
+    } else {
+      this.toast.info('Credenciales cloud limpiadas. Operando en Modo Local.', 'Cuenta');
+    }
   }
 
   /**
-   * Signs in with Google when Supabase + Google OAuth Client ID are configured,
-   * or falls back cleanly with an actionable status message (never fakes a token).
+   * Probes public GoTrue `/auth/v1/settings` using the publishable/anon key only
+   * (never `service_role`) to confirm reachability and whether Google OAuth is enabled.
    */
-  async signInWithGoogle(emailHint?: string, displayNameHint?: string): Promise<boolean> {
+  async testSupabaseConnection(override?: Partial<CloudAuthConfig>): Promise<SupabaseConnectionResult> {
+    if (this.isTestingConnection()) {
+      return (
+        this.lastConnectionStatus() ?? {
+          ok: false,
+          googleEnabled: false,
+          message: 'Prueba en curso...',
+        }
+      );
+    }
+
+    const current = this.cloudConfig();
+    const urlStr = (override?.supabaseUrl ?? current.supabaseUrl).trim();
+    const anonKey = (override?.supabaseAnonKey ?? current.supabaseAnonKey).trim();
+
+    if (!urlStr || !anonKey) {
+      const res: SupabaseConnectionResult = {
+        ok: false,
+        googleEnabled: false,
+        message: 'Ingresa Supabase URL y Publishable/Anon Key antes de probar.',
+      };
+      this.lastConnectionStatus.set(res);
+      this.toast.warn(res.message, 'Supabase Auth');
+      return res;
+    }
+
+    if (isForbiddenServiceRoleKey(anonKey)) {
+      const res: SupabaseConnectionResult = {
+        ok: false,
+        googleEnabled: false,
+        message: 'Clave rechazada: usa solo Publishable / Anon Key, nunca service_role.',
+      };
+      this.lastConnectionStatus.set(res);
+      this.toast.error(res.message, 'Supabase Auth');
+      return res;
+    }
+
+    let origin: string;
+    try {
+      const parsed = new URL(urlStr);
+      if (parsed.protocol !== 'https:') {
+        const res: SupabaseConnectionResult = {
+          ok: false,
+          googleEnabled: false,
+          message: 'Supabase URL debe comenzar con https://',
+        };
+        this.lastConnectionStatus.set(res);
+        this.toast.error(res.message, 'Supabase Auth');
+        return res;
+      }
+      origin = parsed.origin;
+    } catch {
+      const res: SupabaseConnectionResult = {
+        ok: false,
+        googleEnabled: false,
+        message: 'Formato de Supabase URL inválido.',
+      };
+      this.lastConnectionStatus.set(res);
+      this.toast.error(res.message, 'Supabase Auth');
+      return res;
+    }
+
+    this.isTestingConnection.set(true);
+    try {
+      const endpoint = `${origin}/auth/v1/settings`;
+      const headers = {
+        apikey: anonKey,
+        Accept: 'application/json',
+      };
+
+      const data = this.http
+        ? await this.http.get<SupabaseAuthSettingsResponse>(endpoint, {
+            headers,
+            timeoutMs: 8000,
+          })
+        : await (async () => {
+            const resp = await fetch(endpoint, { headers, signal: AbortSignal.timeout(8000) });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            return (await resp.json()) as SupabaseAuthSettingsResponse;
+          })();
+
+      const isValidGoTrueShape =
+        Boolean(data) &&
+        typeof data === 'object' &&
+        'external' in data &&
+        data.external !== null &&
+        typeof data.external === 'object';
+
+      if (!isValidGoTrueShape) {
+        const result: SupabaseConnectionResult = {
+          ok: false,
+          googleEnabled: false,
+          message: 'El endpoint no devolvió una respuesta válida de Supabase Auth (/auth/v1/settings).',
+        };
+        this.lastConnectionStatus.set(result);
+        this.toast.error(result.message, 'Supabase Auth');
+        return result;
+      }
+
+      const googleEnabled = data.external?.['google'] === true;
+      const message = googleEnabled
+        ? 'Supabase Auth conectado · Proveedor Google ACTIVO.'
+        : 'Supabase Auth conectado · Falta activar Google en Authentication -> Providers.';
+      const result: SupabaseConnectionResult = { ok: true, googleEnabled, message };
+      this.lastConnectionStatus.set(result);
+      if (googleEnabled) {
+        this.toast.success(message, 'Supabase Auth');
+      } else {
+        this.toast.warn(message, 'Supabase Auth');
+      }
+      return result;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const result: SupabaseConnectionResult = {
+        ok: false,
+        googleEnabled: false,
+        message: `No se pudo contactar Supabase Auth: ${msg}`,
+      };
+      this.lastConnectionStatus.set(result);
+      this.toast.error(result.message, 'Supabase Auth');
+      return result;
+    } finally {
+      this.isTestingConnection.set(false);
+    }
+  }
+
+  /**
+   * Verifies cloud readiness honestly without fabricating an authenticated session.
+   * Full OAuth sign-in requires a verified token exchange on device.
+   */
+  async signInWithGoogle(): Promise<boolean> {
     if (this.isSigningIn()) return false;
     this.isSigningIn.set(true);
 
     try {
       if (!this.hasCloudCredentials()) {
         this.toast.warn(
-          'Configura Supabase URL, Anon Key y Google Web Client ID para activar el inicio con Google.',
+          'Configura Supabase URL, Publishable/Anon Key y Google Web Client ID para activar el inicio con Google.',
           'Cuenta Google',
         );
         return false;
       }
 
-      // Ready for @capgo/capacitor-social-login + supabase.auth.signInWithIdToken
-      const email = (emailHint ?? '').trim();
-      const name = (displayNameHint ?? '').trim() || (email ? email.split('@')[0] : 'Operador P2P');
-      const next: UserAccountProfile = {
-        id: this.profile().id,
-        provider: 'google',
-        displayName: name,
-        email: email || null,
-        avatarInitials: this.computeInitials(name),
-        syncEnabled: true,
-        lastSyncedAt: new Date().toISOString(),
-        createdAt: this.profile().createdAt,
-      };
-      this.persistProfile(next);
-      this.toast.success(`Sesión iniciada como ${name}.`, 'Cuenta Google');
-      return true;
+      const probe = await this.testSupabaseConnection();
+      if (!probe.ok || !probe.googleEnabled) {
+        return false;
+      }
+
+      this.toast.info(
+        'Supabase Auth y proveedor Google verificados. Falta integrar el flujo OAuth nativo en el dispositivo; operando en Modo Local seguro.',
+        'Cuenta Google',
+      );
+      return false;
     } finally {
       this.isSigningIn.set(false);
     }

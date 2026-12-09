@@ -106,11 +106,21 @@ export class NativeHttpService {
       }
     }
 
+    const timeoutMs = options?.timeoutMs;
+    const timeoutSignal =
+      typeof timeoutMs === 'number' && timeoutMs > 0 && typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+        ? AbortSignal.timeout(timeoutMs)
+        : undefined;
+    const signal =
+      options?.signal && timeoutSignal && 'any' in AbortSignal
+        ? AbortSignal.any([options.signal, timeoutSignal])
+        : (options?.signal ?? timeoutSignal);
+
     const res = await fetch(fetchUrl, {
       method,
       headers,
       body: body ? JSON.stringify(body) : undefined,
-      signal: options?.signal,
+      signal,
     });
 
     if (!res.ok) {

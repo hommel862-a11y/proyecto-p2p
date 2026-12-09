@@ -9,6 +9,7 @@ import { BinanceAccountProfileService } from '../../core/binance-account-profile
 import { ToastService } from '../../core/toast.service';
 import { StorageService } from '../../core/storage';
 import { SecureVaultService } from '../../core/secure-vault.service';
+import { AuthService } from '../../core/auth.service';
 
 export interface AiModelOption {
   id: string;
@@ -492,6 +493,95 @@ export const AI_MODELS_BY_PROVIDER: Record<string, AiModelOption[]> = {
               </button>
             </div>
           </section>
+
+          <!-- 5. Supabase Auth & Google Account Sync (Offline-First) -->
+          <section class="api-card">
+            <div class="api-card-head">
+              <div class="api-title-row">
+                <span class="api-badge" [class.badge-active]="auth.hasCloudCredentials()">
+                  {{ auth.hasCloudCredentials() ? '🟢 LISTO' : '🟡 OFFLINE' }}
+                </span>
+                <strong>Cuenta Google &amp; Supabase Auth</strong>
+              </div>
+              <span class="api-desc">
+                Opcional para respaldo en la nube y acceso móvil con Google. Usa únicamente tu clave pública (Publishable / Anon Key), nunca service_role.
+              </span>
+            </div>
+
+            <div class="api-input-group">
+              <label for="supabase-url-input">Supabase Project URL</label>
+              <input
+                id="supabase-url-input"
+                type="url"
+                [value]="supabaseUrlInput()"
+                (input)="onSupabaseUrlInput($event)"
+                placeholder="https://tu-proyecto.supabase.co"
+                class="font-mono form-control"
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="api-input-group">
+              <label for="supabase-anon-input">Publishable / Anon Key</label>
+              <div class="input-with-action">
+                <input
+                  id="supabase-anon-input"
+                  [type]="showSupabaseAnonKey() ? 'text' : 'password'"
+                  [value]="supabaseAnonKeyInput()"
+                  (input)="onSupabaseAnonInput($event)"
+                  placeholder="sb_publishable_... o eyJ..."
+                  class="font-mono form-control"
+                  autocomplete="off"
+                />
+                <button
+                  type="button"
+                  class="btn-icon-action"
+                  (click)="showSupabaseAnonKey.set(!showSupabaseAnonKey())"
+                  [title]="showSupabaseAnonKey() ? 'Ocultar clave' : 'Mostrar clave'"
+                >
+                  {{ showSupabaseAnonKey() ? '👁️‍🗨️' : '👁️' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="api-input-group">
+              <label for="google-client-id-input">Google Web Client ID (OAuth)</label>
+              <input
+                id="google-client-id-input"
+                type="text"
+                [value]="googleWebClientIdInput()"
+                (input)="onGoogleClientIdInput($event)"
+                placeholder="1234567890-xxxx.apps.googleusercontent.com"
+                class="font-mono form-control"
+                autocomplete="off"
+              />
+            </div>
+
+            @if (auth.lastConnectionStatus(); as st) {
+              <p class="api-desc" [style.color]="st.ok && st.googleEnabled ? '#10b981' : '#f59e0b'">
+                {{ st.message }}
+              </p>
+            }
+
+            <div class="api-actions-row">
+              <button type="button" class="btn-save" (click)="saveSupabaseCloud()">
+                Guardar Cuenta
+              </button>
+              <button
+                type="button"
+                class="btn-test"
+                (click)="testSupabaseCloud()"
+                [disabled]="auth.isTestingConnection()"
+              >
+                {{ auth.isTestingConnection() ? 'Probando...' : '🔐 Probar Supabase' }}
+              </button>
+              @if (auth.hasCloudCredentials() || supabaseUrlInput() || supabaseAnonKeyInput()) {
+                <button type="button" class="btn-test" (click)="clearSupabaseCloud()">
+                  Limpiar
+                </button>
+              }
+            </div>
+          </section>
         </div>
 
         <div class="dialog-footer">
@@ -759,11 +849,17 @@ export class ApiSettingsModalComponent implements OnInit {
   readonly binance = inject(BinanceP2pService);
   readonly binanceProfile = inject(BinanceAccountProfileService);
   readonly telegram = inject(TelegramWorkerService);
+  readonly auth = inject(AuthService);
   private readonly storage = inject(StorageService);
   private readonly vault = inject(SecureVaultService);
   private readonly toast = inject(ToastService);
 
   readonly modalClose = output<void>();
+
+  readonly supabaseUrlInput = signal<string>(this.auth.cloudConfig().supabaseUrl);
+  readonly supabaseAnonKeyInput = signal<string>(this.auth.cloudConfig().supabaseAnonKey);
+  readonly googleWebClientIdInput = signal<string>(this.auth.cloudConfig().googleWebClientId);
+  readonly showSupabaseAnonKey = signal<boolean>(false);
 
   readonly binanceApiKeyInput = signal<string>('');
   readonly binanceApiSecretInput = signal<string>('');
@@ -1239,5 +1335,39 @@ export class ApiSettingsModalComponent implements OnInit {
     } finally {
       this.isTestingGemini.set(false);
     }
+  }
+
+  onSupabaseUrlInput(event: Event): void {
+    this.supabaseUrlInput.set((event.target as HTMLInputElement).value);
+  }
+
+  onSupabaseAnonInput(event: Event): void {
+    this.supabaseAnonKeyInput.set((event.target as HTMLInputElement).value);
+  }
+
+  onGoogleClientIdInput(event: Event): void {
+    this.googleWebClientIdInput.set((event.target as HTMLInputElement).value);
+  }
+
+  saveSupabaseCloud(): void {
+    this.auth.saveCloudConfig({
+      supabaseUrl: this.supabaseUrlInput(),
+      supabaseAnonKey: this.supabaseAnonKeyInput(),
+      googleWebClientId: this.googleWebClientIdInput(),
+    });
+  }
+
+  async testSupabaseCloud(): Promise<void> {
+    await this.auth.testSupabaseConnection({
+      supabaseUrl: this.supabaseUrlInput(),
+      supabaseAnonKey: this.supabaseAnonKeyInput(),
+    });
+  }
+
+  clearSupabaseCloud(): void {
+    this.auth.clearCloudConfig();
+    this.supabaseUrlInput.set('');
+    this.supabaseAnonKeyInput.set('');
+    this.googleWebClientIdInput.set('');
   }
 }

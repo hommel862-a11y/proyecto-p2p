@@ -650,6 +650,13 @@ export class MobileDashboardViewComponent {
   }
 
   async triggerGoogleSignIn(): Promise<void> {
+    if (!this.auth.hasCloudCredentials()) {
+      await this.auth.signInWithGoogle();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('open-api-settings-modal'));
+      }
+      return;
+    }
     await this.auth.signInWithGoogle();
   }
 
