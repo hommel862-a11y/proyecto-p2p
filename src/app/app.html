@@ -513,21 +513,31 @@
     </div>
   }
 
-  @if (voiceAssistantOpen()) {
-    <app-mobile-voice-assistant (closed)="closeVoiceAssistant()" />
+  @defer (when voiceAssistantOpen()) {
+    @if (voiceAssistantOpen()) {
+      <app-mobile-voice-assistant (closed)="closeVoiceAssistant()" />
+    }
   }
 
-  @if (apiModalOpen()) {
-    <app-api-settings-modal (modalClose)="closeApiModal()" />
+  @defer (when apiModalOpen()) {
+    @if (apiModalOpen()) {
+      <app-api-settings-modal (modalClose)="closeApiModal()" />
+    }
   }
 
-  @if (tourModalOpen()) {
-    <app-product-tour-modal (modalClose)="closeTourModal()" />
+  @defer (when tourModalOpen()) {
+    @if (tourModalOpen()) {
+      <app-product-tour-modal (modalClose)="closeTourModal()" />
+    }
   }
 
   <app-toast />
-  <app-hotkeys-modal />
-  <app-command-palette />
+  @defer (when hotkeys.isCheatSheetOpen()) {
+    <app-hotkeys-modal />
+  }
+  @defer (when hotkeys.isPaletteOpen()) {
+    <app-command-palette />
+  }
   <app-clipboard-payment-banner />
   <app-binance-operator-hud />
 </div>

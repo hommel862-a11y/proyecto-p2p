@@ -88,7 +88,6 @@ import {
   type FxEmptyCallbackParams,
   type PairingActionParams,
 } from '@p2p/core';
-import Tesseract from 'tesseract.js';
 import { DecisionJournalService, IN_MEMORY_JOURNAL_REASON } from './decision-journal.service';
 import { FinanceTelegramBridgeService } from './services/finance-telegram-bridge.service';
 import { FinanceAiIngestorService } from './services/finance-ai-ingestor.service';
@@ -2332,6 +2331,7 @@ export class TelegramWorkerService implements OnDestroy {
       // 4. Extracción OCR local vía Tesseract
       let text = '';
       try {
+        const { default: Tesseract } = await import('tesseract.js');
         const ocrResult = await Tesseract.recognize(imageBlob, 'spa+eng');
         text = ocrResult?.data?.text || '';
       } catch (ocrErr) {

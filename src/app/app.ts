@@ -1,4 +1,4 @@
-import { Component, signal, computed, inject, DestroyRef } from '@angular/core';
+import { Component, EnvironmentInjector, signal, computed, inject, DestroyRef } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { Router, NavigationEnd, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { ToastComponent } from './core/toast.component';
@@ -12,7 +12,6 @@ import { CotizaveService } from './core/cotizave.service';
 import { BinanceP2pService } from './core/binance-p2p.service';
 import { BinanceExecutionBridgeService } from './core/binance-execution-bridge.service';
 import { BinanceOperatorHudComponent } from './shared/components/binance-operator-hud.component';
-import { TelegramWorkerService } from './core/telegram-worker.service';
 import { PlatformCapabilityService } from './core/platform-capability.service';
 import { AuthService } from './core/auth.service';
 import { MobileVoiceAssistantComponent } from './shared/components/mobile-voice-assistant.component';
@@ -45,7 +44,7 @@ export class App {
   readonly cotizave = inject(CotizaveService);
   readonly binance = inject(BinanceP2pService);
   readonly executionBridge = inject(BinanceExecutionBridgeService);
-  readonly telegram = inject(TelegramWorkerService);
+  private readonly envInjector = inject(EnvironmentInjector);
   readonly platform = inject(PlatformCapabilityService);
   readonly auth = inject(AuthService);
   readonly mcpToolCount = MCP_MASTER_TOOL_COUNT;
@@ -110,6 +109,28 @@ export class App {
     this.listenRouteForSidebarTab();
     this.listenMobileVoiceTrigger();
     this.listenApiModalTrigger();
+    this.scheduleTelegramWorkerHydration();
+  }
+
+  private scheduleTelegramWorkerHydration(): void {
+    if (typeof window === 'undefined') return;
+    let destroyed = false;
+    const timer = setTimeout(() => {
+      if (destroyed) return;
+      void import('./core/telegram-worker.service')
+        .then(({ TelegramWorkerService }) => {
+          if (!destroyed) {
+            this.envInjector.get(TelegramWorkerService);
+          }
+        })
+        .catch(() => {
+          /* ignore background hydration failure when offline/torn down */
+        });
+    }, 1500);
+    this.destroyRef.onDestroy(() => {
+      destroyed = true;
+      clearTimeout(timer);
+    });
   }
 
   setSidebarToolsTab(tab: SidebarToolsTab): void {
