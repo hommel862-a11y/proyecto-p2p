@@ -36,6 +36,12 @@ import { McpService } from '../../core/mcp.service';
 import { Finance360Service } from '../../core/finance-360.service';
 import { BinanceP2pService } from '../../core/binance-p2p.service';
 import { BinanceAccountProfileService } from '../../core/binance-account-profile.service';
+import {
+  InboundPaymentQueueService,
+  matchPaymentToSlots,
+  findDuplicateOperationForPayment,
+  type InboundPaymentItem,
+} from '../../core/inbound-payment-queue.service';
 
 /** CSV header row (es-VE) for the operation-ledger export. */
 export const CSV_HEADER =
@@ -158,6 +164,90 @@ export class OperationLog {
   readonly finance360 = inject(Finance360Service);
   readonly binanceP2p = inject(BinanceP2pService);
   readonly accountProfile = inject(BinanceAccountProfileService, { optional: true });
+  readonly inboundQueue = inject(InboundPaymentQueueService);
+
+  readonly pendingInboundPayments = computed(() => {
+    const ops = this.operations();
+    const persistedSlots = this.storage.get<OpDraft[]>('p2p.ops.transit_slots.v1');
+    const slots: OpDraft[] =
+      Array.isArray(persistedSlots) && persistedSlots.length === 3
+        ? persistedSlots
+        : [this.form(), { ...EMPTY_DRAFT }, { ...EMPTY_DRAFT }];
+    return this.inboundQueue.pendingItems().map((item) => ({
+      item,
+      duplicateOp: findDuplicateOperationForPayment(item, ops),
+      slotMatch: matchPaymentToSlots(item, slots),
+    }));
+  });
+
+  applyInboundPaymentToSlot(item: InboundPaymentItem): void {
+    const dup = findDuplicateOperationForPayment(item, this.operations());
+    if (dup) {
+      this.toast.error(
+        `Bloqueo Anti-Replay: la referencia #${item.reference} ya existe en una operación previa (${dup.vesAmount.toLocaleString('es-VE')} Bs).`,
+        'Seguridad Anti-Fraude',
+      );
+      return;
+    }
+
+    const bankNorm = (item.bank || '').trim().toUpperCase();
+    const matchedAcc = bankNorm
+      ? this.accountsService
+          .accounts()
+          .find(
+            (a) =>
+              a.status !== 'DISABLED' &&
+              (a.bankCode.toUpperCase() === bankNorm ||
+                a.bankName.toUpperCase().includes(bankNorm) ||
+                bankNorm.includes(a.bankCode.toUpperCase())),
+          )
+      : undefined;
+
+    const current = this.form();
+    const refLabel = item.reference ? `Ref: ${item.reference}` : '';
+    const nextVes = item.amountVes > 0 ? item.amountVes : current.vesAmount;
+    const nextUsdt =
+      current.price > 0 && nextVes > 0 ? Number((nextVes / current.price).toFixed(4)) : current.usdtAmount;
+
+    this.patchForm({
+      vesAmount: nextVes,
+      usdtAmount: nextUsdt,
+      merchantNote: refLabel ? `${refLabel}${bankNorm ? ` · ${bankNorm}` : ''}` : current.merchantNote,
+      receiptReference: item.reference || current.receiptReference,
+      payerName: item.payerName || item.payerIdDoc || current.payerName,
+      bankAccountId: matchedAcc?.id || current.bankAccountId,
+      notes: [current.notes, item.payerIdDoc ? `CI: ${item.payerIdDoc}` : '', `Origen: ${item.source}`]
+        .filter(Boolean)
+        .join(' · '),
+    });
+
+    this.inboundQueue.markApplied(item.id);
+    this.toast.success(
+      `Pago #${item.reference || 'N/A'} (${nextVes.toLocaleString('es-VE')} Bs) cargado en borrador. Confirma manualmente antes de registrar.`,
+      'Cola Bancaria Entrante',
+    );
+    this.audit.log(
+      'DATA_MUTATION',
+      'Pago bancario entrante cargado en formulario para confirmación humana',
+      { reference: item.reference, bank: item.bank, amountVes: nextVes, source: item.source },
+      'info',
+    );
+    void this.runPreTradeMcpGate();
+  }
+
+  dismissInboundPayment(id: string): void {
+    this.inboundQueue.dismiss(id);
+  }
+
+  async refreshInboundBankQueue(): Promise<void> {
+    const added = await this.inboundQueue.refreshFromElectronDb(30);
+    this.toast.info(
+      added > 0
+        ? `Se incorporaron ${added} pagos bancarios pendientes a la cola de confirmación.`
+        : 'Cola bancaria actualizada sin nuevos eventos pendientes.',
+      'Conciliación Bancaria',
+    );
+  }
 
   readonly mcpLedgerSyncState = signal<'STANDBY' | 'NATIVE_SYNCED' | 'LOCAL_ONLY' | 'ERROR'>(
     'STANDBY',

@@ -1136,7 +1136,29 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(
     'p2p:db-record-bank-event',
     (_event: IpcMainInvokeEvent, event: unknown): { isDuplicate: boolean; eventId: number } => {
-      return db.recordInboundBankEvent(event as any);
+      const res = db.recordInboundBankEvent(event as any);
+      if (!res.isDuplicate && event && typeof event === 'object') {
+        const payload = { ...(event as Record<string, unknown>), id: res.eventId };
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) {
+            win.webContents.send('p2p:inbound-bank-payment', payload);
+          }
+        }
+      }
+      return res;
+    },
+  );
+
+  ipcMain.removeHandler('p2p:db-list-inbound-bank-events');
+  ipcMain.handle(
+    'p2p:db-list-inbound-bank-events',
+    (_event: IpcMainInvokeEvent, params?: { limit?: number }): unknown[] => {
+      try {
+        return db.listRecentInboundBankEvents(params?.limit ?? 30);
+      } catch (err) {
+        console.warn('[IPC] Error in p2p:db-list-inbound-bank-events:', err);
+        return [];
+      }
     },
   );
 
@@ -1949,7 +1971,21 @@ export function registerIpcHandlers(): void {
       typeof lookbackDays === 'number' && Number.isInteger(lookbackDays) && lookbackDays >= 1 && lookbackDays <= 14
         ? lookbackDays
         : undefined;
-    return handleMcpImap(action, days);
+    const res = await handleMcpImap(action, days);
+    if (action === 'sync' && res && typeof res === 'object') {
+      const ingested = Number((res as Record<string, unknown>)['ingestedEvents'] ?? 0);
+      if (ingested > 0) {
+        const recent = db.listRecentInboundBankEvents(Math.min(10, ingested));
+        for (const ev of recent) {
+          for (const win of BrowserWindow.getAllWindows()) {
+            if (!win.isDestroyed()) {
+              win.webContents.send('p2p:inbound-bank-payment', ev);
+            }
+          }
+        }
+      }
+    }
+    return res;
   });
 
   ipcMain.removeHandler('p2p:mcp-evidence');

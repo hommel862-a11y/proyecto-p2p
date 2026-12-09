@@ -90,6 +90,12 @@ export function createP2PApi(ipc: IpcInvoke, onEvent?: IpcOn): P2PApi {
           isDuplicate: boolean;
           eventId: number;
         }>,
+      listInboundBankEvents: (params?: { limit?: number }) =>
+        ipc('p2p:db-list-inbound-bank-events', params) as Promise<unknown[]>,
+      onInboundBankPayment: (callback: (payload: any) => void) => {
+        if (!onEvent) return () => {};
+        return onEvent('p2p:inbound-bank-payment', (payload) => callback(payload));
+      },
       saveAuditLog: (record: any) => ipc('p2p:db-save-audit-log', record) as Promise<boolean>,
       listAuditLogs: (params?: any) => ipc('p2p:db-list-audit-logs', params) as Promise<unknown[]>,
       saveOperationRecord: (record: unknown) =>
@@ -381,6 +387,7 @@ export const ALLOWED_CHANNELS = [
   'p2p:db-get-order',
   'p2p:db-list-active-orders',
   'p2p:db-record-bank-event',
+  'p2p:db-list-inbound-bank-events',
   'p2p:db-save-audit-log',
   'p2p:db-list-audit-logs',
   'p2p:db-save-operation-record',
@@ -488,6 +495,7 @@ export const ALLOWED_CHANNELS = [
 // Allow-listed server-to-renderer push event channels
 export const ALLOWED_LISTEN_CHANNELS = [
   'p2p:clipboard-payment-detected',
+  'p2p:inbound-bank-payment',
   'copilot:alpha-opportunity-detected',
   'copilot:proactive-event-alert',
   'copilot:stream-event',

@@ -208,6 +208,91 @@
   }
 
   <!-- ═══════════════════════════════════════════════════
+       2.5 Cola Unificada de Pagos Bancarios Entrantes (IMAP / Gateway / Portapapeles)
+       ═══════════════════════════════════════════════════ -->
+  @if (pendingInboundPayments().length > 0) {
+    <section
+      class="apple-dock-card"
+      aria-label="Cola de pagos bancarios pendientes de confirmación humana"
+      style="padding: 14px 18px; border: 1px solid var(--gold);"
+    >
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span class="apple-pill-mini gold font-mono">
+            📥 PAGO DETECTADO — PENDIENTE CONFIRMACIÓN HUMANA ({{ pendingInboundPayments().length }})
+          </span>
+          <span class="text-muted" style="font-size: 0.78rem;">
+            Ninguna orden se registra ni libera automáticamente sin tu confirmación manual.
+          </span>
+        </div>
+        <button
+          type="button"
+          class="quick-fill-chip font-mono"
+          (click)="refreshInboundBankQueue()"
+        >
+          🔄 Refrescar Cola
+        </button>
+      </div>
+
+      <div style="display: grid; gap: 8px;">
+        @for (entry of pendingInboundPayments().slice(0, 3); track entry.item.id) {
+          <div
+            style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line);"
+          >
+            <div style="display: flex; flex-direction: column; gap: 3px;">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <span class="apple-pill-mini live font-mono">{{ entry.item.bank }}</span>
+                <strong class="font-mono" style="color: var(--text); font-size: 0.88rem;">
+                  {{ entry.item.amountVes | ves }}
+                </strong>
+                @if (entry.item.reference) {
+                  <span class="font-mono text-muted" style="font-size: 0.76rem;">
+                    Ref: #{{ entry.item.reference }}
+                  </span>
+                }
+                <span class="apple-pill-mini muted font-mono" style="font-size: 0.66rem;">
+                  {{ entry.item.source }}
+                </span>
+                @if (entry.duplicateOp) {
+                  <span class="apple-pill-mini badge-danger font-mono">
+                    🚫 ANTI-REPLAY: REFERENCIA YA REGISTRADA
+                  </span>
+                }
+              </div>
+              <small class="text-muted" style="font-size: 0.74rem;">
+                {{ entry.slotMatch.reason }}
+                @if (entry.item.payerName || entry.item.payerIdDoc) {
+                  · Pagador: {{ entry.item.payerName || entry.item.payerIdDoc }}
+                }
+              </small>
+            </div>
+
+            <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+              <button
+                type="button"
+                class="apple-pill-btn apple-btn-primary"
+                [disabled]="entry.duplicateOp !== null"
+                (click)="applyInboundPaymentToSlot(entry.item)"
+                [title]="entry.duplicateOp ? 'Referencia bloqueada por Anti-Replay' : 'Cargar pago en borrador y auditar vía MCP'"
+              >
+                ⚡ Cargar en Slot
+              </button>
+              <button
+                type="button"
+                class="apple-pill-btn apple-btn-secondary"
+                style="color: var(--text);"
+                (click)="dismissInboundPayment(entry.item.id)"
+              >
+                Descartar
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- ═══════════════════════════════════════════════════
        3. Cockpit Split 55/45 — Registro Táctico + FIFO/SLA Tabulado
        ═══════════════════════════════════════════════════ -->
   <div class="ops-split-cockpit">

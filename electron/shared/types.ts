@@ -1477,6 +1477,8 @@ export interface ElectronAPI {
     getOrder(orderId: string): Promise<unknown>;
     listActiveOrders(): Promise<unknown[]>;
     recordBankEvent(event: unknown): Promise<{ isDuplicate: boolean; eventId: number }>;
+    listInboundBankEvents(params?: { limit?: number }): Promise<unknown[]>;
+    onInboundBankPayment(callback: (payload: unknown) => void): () => void;
     saveAuditLog(record: {
       id: string;
       timestamp: string;
