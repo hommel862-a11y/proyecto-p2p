@@ -73,6 +73,20 @@ async function ensureMigrationsTable(client: PgClientLike): Promise<void> {
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await client.query(`
+    ALTER TABLE public.arm_schema_migrations ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE public.arm_schema_migrations FORCE ROW LEVEL SECURITY;
+    REVOKE ALL PRIVILEGES ON TABLE public.arm_schema_migrations FROM PUBLIC;
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL PRIVILEGES ON TABLE public.arm_schema_migrations FROM anon;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL PRIVILEGES ON TABLE public.arm_schema_migrations FROM authenticated;
+      END IF;
+    END $$;
+  `);
 }
 
 async function fetchAppliedMigrationMap(client: PgClientLike): Promise<Map<string, string>> {
@@ -165,7 +179,7 @@ export async function verifyPgStoragePrerequisites(
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public'
-          AND c.relname IN ('leads', 'outbox_events', 'payment_receipts', 'bank_rails')
+          AND c.relkind IN ('r', 'p')
       ), false) AS rls_active
   `);
 

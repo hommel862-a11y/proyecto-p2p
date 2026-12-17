@@ -136,23 +136,71 @@ CREATE TABLE IF NOT EXISTS arm_attribution_events (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Enforce Row-Level Security (RLS) per Brand ID so P2P & Commerce assets never mix
+-- Enforce Row-Level Security (ENABLE + FORCE) per Brand ID so P2P & Commerce assets never mix
 ALTER TABLE brands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE brands FORCE ROW LEVEL SECURITY;
 ALTER TABLE creative_briefs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE creative_briefs FORCE ROW LEVEL SECURITY;
 ALTER TABLE media_assets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE media_assets FORCE ROW LEVEL SECURITY;
 ALTER TABLE campaigns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE campaigns FORCE ROW LEVEL SECURITY;
 ALTER TABLE ad_treasury_ledger ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ad_treasury_ledger FORCE ROW LEVEL SECURITY;
 ALTER TABLE hitl_approvals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hitl_approvals FORCE ROW LEVEL SECURITY;
 ALTER TABLE arm_attribution_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE arm_attribution_events FORCE ROW LEVEL SECURITY;
 
+-- Fail-closed tenant isolation: empty/unset app.current_brand_id denies all rows.
+DROP POLICY IF EXISTS brand_isolation_policy_brands ON brands;
+CREATE POLICY brand_isolation_policy_brands ON brands
+    USING (id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid))
+    WITH CHECK (id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid));
+
+DROP POLICY IF EXISTS brand_isolation_policy_briefs ON creative_briefs;
 CREATE POLICY brand_isolation_policy_briefs ON creative_briefs
-    USING (brand_id::text = COALESCE(current_setting('app.current_brand_id', true), brand_id::text));
+    USING (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid))
+    WITH CHECK (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid));
 
+DROP POLICY IF EXISTS brand_isolation_policy_assets ON media_assets;
 CREATE POLICY brand_isolation_policy_assets ON media_assets
-    USING (brand_id::text = COALESCE(current_setting('app.current_brand_id', true), brand_id::text));
+    USING (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid))
+    WITH CHECK (brand_id = (SELECT NULLIF(pg_catalog.current_brand_id', true), '')::uuid));
 
+DROP POLICY IF EXISTS brand_isolation_policy_campaigns ON campaigns;
 CREATE POLICY brand_isolation_policy_campaigns ON campaigns
-    USING (brand_id::text = COALESCE(current_setting('app.current_brand_id', true), brand_id::text));
+    USING (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid))
+    WITH CHECK (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid));
 
+DROP POLICY IF EXISTS brand_isolation_policy_treasury ON ad_treasury_ledger;
 CREATE POLICY brand_isolation_policy_treasury ON ad_treasury_ledger
-    USING (brand_id::text = COALESCE(current_setting('app.current_brand_id', true), brand_id::text));
+    USING (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid))
+    WITH CHECK (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid));
+
+DROP POLICY IF EXISTS brand_isolation_policy_hitl ON hitl_approvals;
+CREATE POLICY brand_isolation_policy_hitl ON hitl_approvals
+    USING (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid))
+    WITH CHECK (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid));
+
+DROP POLICY IF EXISTS brand_isolation_policy_attribution ON arm_attribution_events;
+CREATE POLICY brand_isolation_policy_attribution ON arm_attribution_events
+    USING (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid))
+    WITH CHECK (brand_id = (SELECT NULLIF(pg_catalog.current_setting('app.current_brand_id', true), '')::uuid));
+
+-- Revoke excessive public/anon/authenticated privileges when roles exist
+DO $$
+DECLARE
+    role_name TEXT;
+BEGIN
+    REVOKE ALL PRIVILEGES ON TABLE brands, creative_briefs, media_assets, campaigns, ad_treasury_ledger, hitl_approvals, arm_attribution_events FROM PUBLIC;
+    FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated']
+    LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+            EXECUTE format(
+                'REVOKE ALL PRIVILEGES ON TABLE brands, creative_briefs, media_assets, campaigns, ad_treasury_ledger, hitl_approvals, arm_attribution_events FROM %I',
+                role_name
+            );
+        END IF;
+    END LOOP;
+END $$;

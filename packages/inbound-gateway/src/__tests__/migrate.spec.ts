@@ -150,6 +150,33 @@ describe('PostgreSQL Option B migration runner (no Docker / no psql)', () => {
       expect(status.vectorAvailable).toBe(true);
       expect(status.rlsActive).toBe(true);
       expect(status.pendingMigrations).toEqual(['001_init_arm_schema.sql']);
+      expect(
+        client.executedSql.some(
+          (sql) =>
+            sql.includes("n.nspname = 'public'") &&
+            sql.includes("c.relkind IN ('r', 'p')"),
+        ),
+      ).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('hardens public.arm_schema_migrations with ENABLE/FORCE RLS and revokes anon/authenticated grants', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'p2p-mig-rls-'));
+    try {
+      writeFileSync(join(dir, '001_init_arm_schema.sql'), 'SELECT 1;', 'utf8');
+      const client = new MockMigrationClient();
+      await runPgMigrations(client, { migrationsDir: dir });
+
+      expect(
+        client.executedSql.some(
+          (sql) =>
+            sql.includes('ALTER TABLE public.arm_schema_migrations ENABLE ROW LEVEL SECURITY') &&
+            sql.includes('ALTER TABLE public.arm_schema_migrations FORCE ROW LEVEL SECURITY') &&
+            sql.includes('REVOKE ALL PRIVILEGES ON TABLE public.arm_schema_migrations FROM PUBLIC'),
+        ),
+      ).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
